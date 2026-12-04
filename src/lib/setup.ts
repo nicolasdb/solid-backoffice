@@ -19,7 +19,7 @@
  */
 import { getAccess, isValidWebId, PRESETS, setAccess, type AgentGrant, type Mode } from "./acl";
 import { createOnly, followedBy, type FileError } from "./files";
-import { ensureContainer } from "./pod";
+import { ensureContainer, exists } from "./pod";
 import { findRunCollective } from "./collective";
 import { NS } from "./vocab";
 
@@ -105,6 +105,8 @@ export function collectiveIri(podUrl: string, slug: string): string {
  * no agent and no procedures (the pipeline's folders are not created).
  */
 export function buildCollectiveTtl(choices: SetupChoices, _podUrl?: string): string {
+  // WebIDs are spliced into Turtle below: checked for every caller.
+  checkChoices(choices);
   const confronters = choices.sharing ? uniq(choices.confronters ?? []) : [];
   const lines = [
     `<#${choices.slug}>`,
@@ -284,7 +286,8 @@ export async function runPlan(
   for (const [index, step] of plan.entries()) {
     let changed = true;
     if (step.kind === "container") {
-      await ensureContainer(step.url);
+      if (await exists(step.url)) changed = false;
+      else await ensureContainer(step.url);
     } else if (step.kind === "file") {
       try {
         await createOnly(step.url, step.body, step.contentType);
