@@ -81,12 +81,21 @@ describe("followMove", () => {
     await expect(followMove(ME, POD, OLD, NEW)).rejects.toThrow(/does not say you belong/);
   });
 
-  it("is idempotent: done already, nothing more is written or sent", async () => {
+  it("is idempotent: done already, no profile or choice write", async () => {
     profile.memberOf = [NEW];
     choices = new Map([[NEW, FOLDER]]);
+    shared = false;
     const out = await followMove(ME, POD, OLD, NEW);
     expect(out).toEqual({ profile: false, choice: false, announced: false });
     expect(calls).toEqual(["read https://pod.example/hs/config.ttl"]);
+  });
+
+  it("retries the announcement when the profile and choice already moved", async () => {
+    profile.memberOf = [NEW];
+    choices = new Map([[NEW, FOLDER]]);
+    const out = await followMove(ME, POD, OLD, NEW);
+    expect(out).toEqual({ profile: false, choice: false, announced: true });
+    expect(calls).toEqual(["read https://pod.example/hs/config.ttl", "send https://pod.example/hs/inbox/ Announce"]);
   });
 
   it("does not announce when the folder is not shared", async () => {

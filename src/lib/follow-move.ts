@@ -65,7 +65,9 @@ export interface Followed {
  * `sc:collective` in `settings/collectives.ttl`, (3) a new `as:Announce` to
  * the collective's inbox when you share a folder with it, (4) the `as:Move`
  * message deleted. Run again after a failure it finishes what is left, and
- * once done it changes nothing (no second announcement).
+ * once done the profile and choice are untouched; the announcement is sent
+ * whenever the folder is shared, so a retry after a failed send still
+ * announces (an extra one is harmless: the puller dedups).
  */
 export async function followMove(webId: string, podUrl: string, from: string, to: string, messageUrl?: string | null): Promise<Followed> {
   // A notification is a trigger: anyone can POST to an inbox. The collective's own pod decides.
@@ -87,7 +89,7 @@ export async function followMove(webId: string, podUrl: string, from: string, to
   if (pendingChoice) await moveChoice(podUrl, from, to);
 
   let announced = false;
-  if ((named || pendingChoice) && folder) {
+  if (folder) {
     const collective = await loadCollective(to);
     if (collective.sharing && (await sharedWith(folder, webId, podUrl, collective.agent))) {
       await sendToInbox(collective.inbox, buildAnnounce(webId, folder, collective.group));
