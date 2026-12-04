@@ -17,10 +17,12 @@
  * - ONE WEBID PER GRANT. The agent and the confronters are named one by one;
  *   never a group (ADR 006 §2). Every rule goes through `acl.ts`.
  */
-import { getAccess, isValidWebId, PRESETS, setAccess, type AgentGrant, type Mode } from "./acl";
+import { Parser } from "n3";
+import { getAccess, isValidWebId, PRESETS, readAccess, setAccess, type AgentGrant, type Mode } from "./acl";
+import { authFetch } from "./auth";
 import { createOnly, followedBy, type FileError } from "./files";
 import { ensureContainer, exists } from "./pod";
-import { findRunCollective } from "./collective";
+import { findRunCollective, type Collective } from "./collective";
 import { NS } from "./vocab";
 
 /** What the person chose on the set-up form. */
@@ -342,4 +344,55 @@ async function addRules(url: string, podUrl: string, owner: string, wanted: Rule
   }
   await setAccess(url, owner, next, current.inherited ? null : current.etag);
   return true;
+}
+
+/* ── A set-up left half-done ───────────────────────────────────────────── */
+
+/**
+ * The choices a collective's description holds, to run the set-up again over
+ * it: the short name from its IRI's fragment, and the confronters from its
+ * Turtle (the parsed collective does not keep them; none without it).
+ */
+export function choicesFrom(collective: Collective, turtle?: string): SetupChoices {
+  const slug = new URL(collective.group).hash.slice(1);
+  const choices: SetupChoices = { slug, name: collective.name, sharing: collective.sharing };
+  if (collective.slogan) choices.slogan = collective.slogan;
+  if (collective.description) choices.description = collective.description;
+  if (collective.sharing) {
+    choices.agent = collective.agent;
+    const quads = turtle ? new Parser({ baseIRI: collective.configUrl }).parse(turtle) : [];
+    choices.confronters = quads
+      .filter((q) => q.subject.value === collective.group && q.predicate.value === NS.sc + "confronter")
+      .map((q) => q.object.value);
+  }
+  return choices;
+}
+
+/**
+ * Whether a collective's set-up got to its last step: `collective.ttl` has
+ * rules of its own that let anyone read it. Only for the collective/ layout;
+ * a `config.ttl` was set up by hand.
+ */
+export async function isSetUp(collective: Collective, owner: string): Promise<boolean> {
+  if (collective.layout !== "collective") return true;
+  const access = await readAccess(collective.configUrl, owner);
+  return !access.inherited && access.public.includes("read");
+}
+
+/** Runs the set-up again with what `collective.ttl` says, to finish it. */
+export async function finishSetUp(
+  collective: Collective,
+  owner: string,
+  onProgress?: (p: SetupProgress) => void
+): Promise<void> {
+  const res = await authFetch(collective.configUrl, { headers: { Accept: "text/turtle" } });
+  if (!res.ok) throw new Error(`Could not read ${collective.configUrl} (${res.status}).`);
+  const podUrl = new URL("./", collective.configUrl).href;
+  await setUpCollective(podUrl, owner, choicesFrom(collective, await res.text()), onProgress);
+}
+
+/** The line said once the set-up is done. */
+export function setUpLine(name: string, progress: SetupProgress[]): string {
+  const folders = progress.filter((p) => p.step.kind === "container").length;
+  return `${name} is set up: ${folders} folders, their rules, collective.ttl public.`;
 }
