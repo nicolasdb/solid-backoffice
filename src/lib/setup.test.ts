@@ -208,10 +208,20 @@ describe("setUpCollective", () => {
     await setup.setUpCollective(POD, OWNER, SHARING);
     const again = calls.slice(before).map((c) => c.replace(POD, ""));
     expect(again).toEqual(SHARING_ORDER.slice(SHARING_ORDER.indexOf("rules collective/briefs/")));
-    // A third run writes nothing at all.
+    // A third run writes nothing at all, and says so.
     const n = calls.length;
-    await setup.setUpCollective(POD, OWNER, SHARING);
+    const seen: boolean[] = [];
+    await setup.setUpCollective(POD, OWNER, SHARING, (p) => seen.push(p.changed));
     expect(calls.length).toBe(n);
+    expect(seen).toHaveLength(SHARING_ORDER.length);
+    expect(seen.every((c) => !c)).toBe(true);
+  });
+
+  it("reports every step as written on a first run", async () => {
+    const seen: boolean[] = [];
+    await setup.setUpCollective(POD, OWNER, SHARING, (p) => seen.push(p.changed));
+    expect(seen).toHaveLength(SHARING_ORDER.length);
+    expect(seen.every(Boolean)).toBe(true);
   });
 
   it("adds the puller's Read to an existing inbox's rules, keeping its grants", async () => {
