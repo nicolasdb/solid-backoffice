@@ -128,7 +128,12 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
       continue;
     }
     const collective = result.value;
-    if (seen.has(collective.group)) continue;
+    if (seen.has(collective.group)) {
+      // Profile names both the old and the new IRI: the one read directly (no note) wins.
+      const at = found.findIndex((c) => c.group === collective.group);
+      if (found[at].movedFrom && !collective.movedFrom) found[at] = collective;
+      continue;
+    }
     seen.add(collective.group);
     found.push(collective);
   }
@@ -138,7 +143,7 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
   const choices: Promise<FolderChoices> = found.length ? readChoices(podUrl).catch(() => new Map()) : Promise.resolve(new Map());
   const views = Promise.all(
     found.map(async (collective): Promise<CollectiveView> => {
-      const picked = (await choices).get(collective.group);
+      const picked = (await choices).get(collective.group) ?? (collective.movedFrom ? (await choices).get(collective.movedFrom) : undefined);
       // A membership-only collective suggests nothing. A folder picked for
       // it earlier is still checked: it may stay shared with an agent the
       // collective names, and only you can stop that.
