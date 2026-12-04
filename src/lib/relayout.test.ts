@@ -20,6 +20,7 @@ let store: Map<string, Doc>;
 let log: string[];
 let version: number;
 let failPut: string | null;
+let failDelete: string | null;
 
 const isAcl = (url: string) => url.endsWith(".acl");
 const rel = (url: string) => (url.startsWith(POD) ? url.slice(POD.length) : url);
@@ -46,6 +47,7 @@ async function server(input: string | URL, init: RequestInit = {}): Promise<Resp
     return new Response(null, { status: 201 });
   }
   if (method === "DELETE") {
+    if (failDelete === url) return new Response(null, { status: 500 });
     if (!doc) return new Response(null, { status: 404 });
     log.push(`DELETE ${rel(url)}`);
     store.delete(url);
@@ -67,7 +69,7 @@ async function served(url: string, init?: RequestInit): Promise<Response> {
 }
 vi.mock("./auth", () => ({ authFetch: served }));
 
-const { canMove, moveCollective, rewriteRoster } = await import("./relayout");
+const { canMove, moveCollective, rewriteRoster, leftovers, finishMoveTail } = await import("./relayout");
 const { findRunCollective, loadCollective, forwardingTarget, parseCollectiveConfig } = await import("./collective");
 const { parseRosterEntries } = await import("./admin");
 const { forgetAclLocations, parseAcl } = await import("./acl");
@@ -115,6 +117,7 @@ const readersOn = (url: string) => parseAcl(store.get(url + ".acl")!.body, url +
 beforeEach(() => {
   version = 0;
   failPut = null;
+  failDelete = null;
   log = [];
   store = new Map();
   forgetAclLocations();
@@ -250,5 +253,44 @@ describe("moveCollective", () => {
     put(POD + "collective.ttl", MEMBERSHIP_ONLY.replace("#openfab", "#other"));
     await expect(moveCollective(await old(), OWNER)).rejects.toThrow(/does not describe/);
     expect(log).toEqual([]);
+  });
+
+  it("stopped after the note: the moved collective lists what is left, and finishing clears it, then nothing", async () => {
+    oldPod(MEMBERSHIP_ONLY);
+    failDelete = POD + "membres.ttl";
+    await expect(moveCollective(await old(), OWNER)).rejects.toThrow(/membres\.ttl/);
+    failDelete = null;
+    forgetReads();
+    const run = (await findRunCollective(POD))!;
+    expect(run).toMatchObject({ layout: "collective", movedFrom: POD + "config.ttl#openfab" });
+    expect(await leftovers(run)).toEqual([POD + "membres.ttl", POD + "depots/", POD + "principles/"]);
+
+    log = [];
+    const lines: string[] = [];
+    const { collective, kept } = await finishMoveTail(run, OWNER, (l) => lines.push(l));
+    expect(log).toEqual([
+      "DELETE membres.ttl", // its .acl goes with it here, as on CSS
+      "DELETE depots/",
+      "PUT collective/principles/ (empty)",
+      "PUT collective/principles/.acl",
+      "PUT collective/principles/charter.md",
+      "DELETE principles/charter.md",
+      "DELETE principles/",
+    ]);
+    expect(kept).toEqual([]);
+    expect(lines[0]).toMatch(/old roster/);
+    expect(collective.movedFrom).toBe(POD + "config.ttl#openfab");
+
+    forgetReads();
+    expect(await leftovers(run)).toEqual([]);
+    log = [];
+    await finishMoveTail(run, OWNER);
+    expect(log).toEqual([]);
+  });
+
+  it("finishes nothing on a collective that has not moved", async () => {
+    oldPod(MEMBERSHIP_ONLY);
+    expect(await leftovers(await old())).toEqual([]);
+    await expect(finishMoveTail(await old(), OWNER)).rejects.toThrow(/not moved/);
   });
 });

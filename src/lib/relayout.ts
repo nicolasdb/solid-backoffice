@@ -33,7 +33,7 @@ import { memberReadTargets, parseRosterEntries, readersOf, readPerson } from "./
 import { listFolder, nameOf } from "./files";
 import { deleteTree, move, type MoveError } from "./move";
 import { readTurtle } from "./read";
-import { collectiveIri, GUIDE_README, MEMBERS_TTL, runPlan, setupPlan, slugProblem, type SetupChoices } from "./setup";
+import { choicesFrom, collectiveIri, GUIDE_README, MEMBERS_TTL, runPlan, setupPlan, slugProblem } from "./setup";
 import { NS } from "./vocab";
 
 export type MoveCheck = { ok: true } | { ok: false; reason: string };
@@ -85,22 +85,6 @@ export async function canMove(collective: Collective): Promise<MoveCheck> {
     }
   }
   return { ok: true };
-}
-
-/** The set-up's choices for a collective of the layout before, read from it and its config.ttl. */
-export function choicesFrom(collective: Collective, configTurtle: string): SetupChoices {
-  const quads = new Parser({ baseIRI: collective.configUrl }).parse(configTurtle);
-  const confronters = quads
-    .filter((q) => q.subject.value === collective.group && (q.predicate.value === NS.sc + "confronter" || q.predicate.value === NS.hsLegacy + "confronter"))
-    .map((q) => q.object.value);
-  return {
-    slug: slugOf(collective),
-    name: collective.name,
-    ...(collective.slogan ? { slogan: collective.slogan } : {}),
-    ...(collective.description ? { description: collective.description } : {}),
-    sharing: collective.sharing,
-    ...(collective.sharing ? { agent: collective.agent, confronters } : {}),
-  };
 }
 
 /** `schema:url`, the invitation address an agent hands out, in either schema.org scheme. */
@@ -251,13 +235,65 @@ export async function moveCollective(collective: Collective, owner: string, onPr
   onProgress?.("Leave in config.ttl the line that says where it moved");
 
   // 5. What the layout before leaves.
+  const kept = await cleanUp(pod, owner, collective.roster, onProgress);
+
+  return { collective: await loadCollective(from), kept };
+}
+
+/** The roster files the layout before used, at the pod root. */
+const OLD_ROSTERS = ["membres.ttl", "members.ttl"];
+
+async function present(url: string): Promise<boolean> {
+  const res = await authFetch(url, { method: "HEAD" });
+  if (res.status === 404) return false;
+  if (!res.ok) throw new Error(`Could not check ${url} (${res.status}).`);
+  return true;
+}
+
+/**
+ * What the layout before left at the pod root of a moved collective, for
+ * "Finish the move": an old roster, an empty pipeline folder, `principles/`
+ * or `guide/`. A pipeline folder that is not empty is not counted: the
+ * move leaves it on purpose.
+ */
+export async function leftovers(collective: Collective): Promise<string[]> {
+  if (collective.layout !== "collective" || !collective.movedFrom) return [];
+  const pod = podOf(collective);
+  const found: string[] = [];
+  for (const name of OLD_ROSTERS) if (await present(pod + name)) found.push(pod + name);
+  for (const folder of OLD_PIPELINE) {
+    const items = await itemsIn(pod + folder);
+    if (items !== null && !items.length) found.push(pod + folder);
+  }
+  for (const [old] of OLD_MOVED) if ((await itemsIn(pod + old)) !== null) found.push(pod + old);
+  return found;
+}
+
+/**
+ * The end of a move that stopped after the forwarding note: the same clean-up
+ * as `moveCollective`'s last step, run again until nothing is left. The
+ * old roster is found by its usual names, since config.ttl no longer says.
+ */
+export async function finishMoveTail(collective: Collective, owner: string, onProgress?: (line: string) => void): Promise<MoveResult> {
+  if (collective.layout !== "collective" || !collective.movedFrom) throw new Error(`${collective.name} has not moved: there is nothing to finish.`);
+  const pod = podOf(collective);
+  const rosters = [];
+  for (const name of OLD_ROSTERS) if (await present(pod + name)) rosters.push(pod + name);
+  const kept = await cleanUp(pod, owner, rosters, onProgress);
+  return { collective: await loadCollective(collective.movedFrom), kept };
+}
+
+/** Deletes the old rosters and empty pipeline folders; moves `principles/` and `guide/` under `collective/`. */
+async function cleanUp(pod: string, owner: string, oldRosters: string | string[], onProgress?: (line: string) => void): Promise<string[]> {
+  const roster = pod + "collective/members.ttl";
   const kept: string[] = [];
-  if (collective.roster !== roster && collective.roster.startsWith(pod)) {
+  for (const old of [oldRosters].flat()) {
+    if (old === roster || !old.startsWith(pod)) continue;
     // Its rules' address is asked before it goes: after, nothing answers.
-    const acl = await aclLocation(collective.roster, true).catch(() => null);
-    await del(collective.roster);
+    const acl = await aclLocation(old, true).catch(() => null);
+    await del(old);
     if (acl) await del(acl);
-    onProgress?.(`Delete the old roster, ${nameOf(collective.roster)}`);
+    onProgress?.(`Delete the old roster, ${nameOf(old)}`);
   }
   for (const folder of OLD_PIPELINE) {
     const items = await itemsIn(pod + folder);
@@ -292,7 +328,7 @@ export async function moveCollective(collective: Collective, owner: string, onPr
     onProgress?.(`Move what ${old} held to ${next}`);
   }
 
-  return { collective: await loadCollective(from), kept };
+  return kept;
 }
 
 /** The guide's README as the set-up wrote it, untouched: the old guide's own file replaces it. */

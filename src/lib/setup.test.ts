@@ -41,6 +41,10 @@ vi.mock("./files", async (importOriginal) => {
 });
 vi.mock("./acl", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./acl")>()),
+  readAccess: async (url: string) => {
+    const own = acls.get(url);
+    return own ? { ...own, inherited: false } : { agents: [], public: [], authenticated: [], inherited: true };
+  },
   getAccess: async (url: string) => {
     const own = acls.get(url);
     return own ? { ...own, inherited: false, etag: "e", unknown: [] } : { agents: [], public: [], authenticated: [], inherited: true, etag: null, unknown: [] };
@@ -51,6 +55,10 @@ vi.mock("./acl", async (importOriginal) => ({
     acls.set(url, next);
   },
 }));
+vi.mock("./auth", () => ({
+  authFetch: async (url: string) => new Response(served.get(url) ?? "", { status: served.has(url) ? 200 : 404 }),
+}));
+const served = new Map<string, string>();
 vi.mock("./collective", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./collective")>()),
   findRunCollective: async () => running,
@@ -263,5 +271,40 @@ describe("accepting a member on the new layout", () => {
     await setup.setUpCollective(POD, OWNER, ONLY);
     const c = parseCollectiveConfig(setup.buildCollectiveTtl(ONLY, POD), POD + "collective.ttl");
     expect(await memberReadTargets(c, OWNER)).toEqual([POD + "collective/"]);
+  });
+});
+
+describe("a set-up left half-done", () => {
+  const ENTRY = POD + "collective.ttl";
+
+  it("reads the choices back from collective.ttl, confronters included", () => {
+    const ttl = setup.buildCollectiveTtl(SHARING, POD);
+    const c = parseCollectiveConfig(ttl, ENTRY);
+    expect(setup.choicesFrom(c, ttl)).toEqual({ ...SHARING, confronters: [CONF] });
+    expect(setup.choicesFrom(c).confronters).toEqual([]);
+    const only = parseCollectiveConfig(setup.buildCollectiveTtl({ ...ONLY, description: "D" }, POD), ENTRY);
+    expect(setup.choicesFrom(only)).toEqual({ ...ONLY, description: "D" });
+  });
+
+  it("is unfinished until collective.ttl is public, and finishing writes only that rule", async () => {
+    failAt = `rules ${ENTRY}`;
+    await expect(setup.setUpCollective(POD, OWNER, SHARING)).rejects.toThrow(/failed/);
+    const ttl = setup.buildCollectiveTtl(SHARING, POD);
+    const c = parseCollectiveConfig(ttl, ENTRY);
+    expect(await setup.isSetUp(c, OWNER)).toBe(false);
+
+    failAt = null;
+    served.set(ENTRY, ttl);
+    running = c;
+    const before = calls.length;
+    const seen: import("./setup").SetupProgress[] = [];
+    await setup.finishSetUp(c, OWNER, (p) => seen.push(p));
+    expect(calls.slice(before)).toEqual([`rules ${ENTRY}`]);
+    expect(await setup.isSetUp(c, OWNER)).toBe(true);
+    expect(setup.setUpLine(c.name, seen)).toBe('Maps "of" Making is set up: 8 folders, their rules, collective.ttl public.');
+  });
+
+  it("counts a config.ttl as set up: it was written by hand", async () => {
+    expect(await setup.isSetUp({ layout: "root" } as never, OWNER)).toBe(true);
   });
 });
