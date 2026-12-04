@@ -23,6 +23,7 @@ import { announce } from "./ui/a11y";
 import { esc, renderError, toast } from "./ui/patterns";
 import { bindButton, bindForm } from "./bind";
 import { runSummary, type RunView } from "./admin";
+import { bindSetup, renderSetupStep } from "./setup-view";
 import { collectiveFromInput, pendingInvite, setInvite } from "./invite";
 import { routeHref } from "./router";
 import { answerLabel, answerPill, declared, stateLabel, statePill, step } from "./steps";
@@ -50,6 +51,7 @@ export function renderCollectivesView(data: Loaded): string {
       ${notJoined.map(([c, i]) => joinStep(c, i, profile)).join("")}
       ${broken.map((b) => `<section class="step">${renderBroken(b)}</section>`).join("")}
       ${stepFindCollective(collectives.length === 0)}
+      ${!run && !runError ? renderSetupStep() : ""}
       ${
         other.length
           ? `<p class="meta">Other memberships in your profile, not managed here:
@@ -88,6 +90,8 @@ export function bindCollectives(app: HTMLElement, data: Loaded, ctx: ViewContext
     }
     setInvite(address);
   }, rerender);
+
+  bindSetup(app, ctx);
 
   broken.forEach((entry) => {
     const id = `dismiss-broken-${encodeURIComponent(entry.address)}`;
