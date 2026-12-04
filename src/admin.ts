@@ -26,6 +26,7 @@ import {
   type Person,
 } from "./lib/admin";
 import { declaresMembership, type Collective } from "./lib/collective";
+import { finishSetUp, isSetUp, setUpLine, type SetupProgress } from "./lib/setup";
 import { describePodError } from "./lib/pod";
 import { webIdName } from "./ui/address";
 import { announce } from "./ui/a11y";
@@ -57,6 +58,8 @@ export interface RunView {
   /** What could not be read, per part of the screen. */
   inboxError: string | null;
   membersError: string | null;
+  /** Set up here but stopped before collective.ttl was made public: offer to finish. */
+  unfinished?: boolean;
 }
 
 export async function loadRun(collective: Collective, owner: string): Promise<RunView> {
@@ -72,6 +75,8 @@ export async function loadRun(collective: Collective, owner: string): Promise<Ru
     return Promise.all(joins.map(async (message) => ({ message, person: await readPerson(message.actor!) })));
   });
   const roster = readRoster(collective);
+  // Cheap (the rules of one file); unknown counts as finished, never as a step to redo.
+  const setUp = isSetUp(collective, owner).catch(() => true);
 
   let members: MemberView[] = [];
   let nicks = new Map<string, string>();
@@ -85,7 +90,7 @@ export async function loadRun(collective: Collective, owner: string): Promise<Ru
       membersError = describePodError(err);
     }
   );
-  const [messages, joins] = await Promise.all([inbox, joinsRead, membersRead]);
+  const [messages, joins, , finished] = await Promise.all([inbox, joinsRead, membersRead, setUp]);
   const listed = new Set(members.map((m) => m.webId));
 
   // Held nicks, plus those proposed to earlier requests on this screen: two
@@ -110,7 +115,7 @@ export async function loadRun(collective: Collective, owner: string): Promise<Ru
   const others = messages.filter(
     (m) => !joins.some((j) => j.message === m) && !((m.type === "Announce" || m.type === "Undo") && m.actor && listed.has(m.actor))
   );
-  return { collective, owner, requests, members, others, inboxError, membersError };
+  return { collective, owner, requests, members, others, inboxError, membersError, ...(finished ? {} : { unfinished: true }) };
 }
 
 /* ── Rendering ─────────────────────────────────────────────────────────── */
@@ -288,6 +293,7 @@ function renderOther(message: InboxMessage, i: number): string {
 /** "2 members · 1 request", or what could not be read. */
 export function runSummary(view: RunView): string {
   const { requests, members } = view;
+  if (view.unfinished) return "Set-up not finished: open it to finish";
   return [
     view.membersError ? "members: could not be read" : `${members.length} ${members.length === 1 ? "member" : "members"}`,
     view.inboxError ? "inbox: could not be read" : `${requests.length} ${requests.length === 1 ? "request" : "requests"}`,
@@ -361,6 +367,7 @@ export function renderRunView(view: RunView): string {
        ${isLocal() ? `<p class="meta">This link points to your development server: it works only on this computer.</p>` : ""}`,
       "run-head"
     )}
+    ${view.unfinished ? finishStep() : ""}
 
     <nav class="jump" aria-label="Sections">
       <button type="button" class="chip" data-jump="run-requests">Requests <span>${requestCount}</span></button>
@@ -392,12 +399,34 @@ export function renderRunView(view: RunView): string {
     </div>`;
 }
 
+/** One quiet step while the set-up stopped before collective.ttl was public. */
+function finishStep(): string {
+  return `
+    <section class="step is-quiet">
+      <h2 class="step-title">Finish setting up</h2>
+      <p class="hint">The set-up stopped before its last step: only you can read the collective's description, so nobody can find it yet. Finishing writes only what is missing.</p>
+      <p><button type="button" id="finish-setup">Finish setting up</button></p>
+      <p class="step-error error" role="alert" hidden></p>
+    </section>`;
+}
+
 /* ── Wiring ────────────────────────────────────────────────────────────── */
 
 export function bindRun(app: HTMLElement, view: RunView, rerender: () => void): void {
   const { collective, owner } = view;
 
   bindCopy(app);
+
+  const finish = app.querySelector<HTMLButtonElement>("#finish-setup");
+  if (finish) {
+    bindButton(finish, async () => {
+      const done: SetupProgress[] = [];
+      await finishSetUp(collective, owner, (p) => done.push(p));
+      const line = setUpLine(collective.name, done);
+      toast(line);
+      announce(line);
+    }, rerender);
+  }
 
   app.querySelectorAll<HTMLButtonElement>("[data-jump]").forEach((button) => {
     button.addEventListener("click", () => {

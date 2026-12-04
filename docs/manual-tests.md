@@ -702,6 +702,28 @@ member through the new flow.
    one block, its spacing kept, scrolled sideways on a phone; headings and
    paragraphs spaced. Both themes.
 
+## Set up a collective · the collective/ layout
+
+Not yet run. On backoffice.nicolasdb.eu, two throwaway accounts with no
+`collective.ttl` or `config.ttl`.
+
+1. Collectives shows "Set up a collective on this pod" as a quiet step under
+   joining. The short name follows the title until typed, and is said to be
+   permanent.
+2. Sharing off: title "Test", submit. A line says it is set up; the run card
+   appears. In Pods: `collective.ttl`, `inbox/`, `collective/members.ttl`,
+   `collective/guide/README.md`, no pipeline folders.
+3. Private window: `collective.ttl` and `collective/guide/README.md` open;
+   `collective/` and `collective/members.ttl` answer 401.
+4. From a second account, open the invitation link, ask to join; accept it
+   on the first. The member opens `collective/members.ttl` and is in it.
+5. Second throwaway, sharing on, an agent WebID and one confronter. Rules:
+   `snapshots/` agent Can edit; `confrontations/`, `actions/`, `briefs/`
+   confronter Can edit; `principles/` both read; `inbox/` signed-in
+   Append, agent Read.
+6. Cut the network after a few lines, reconnect, open the collective: "Finish
+   setting up" writes only what is missing, and no grant on `inbox/` is lost.
+
 ## Creating a collective · OpenFab on Maps of Making
 
 Not yet run. On the Maps of Making provider, signed in as a new OpenFab
