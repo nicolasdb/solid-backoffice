@@ -34,7 +34,7 @@ import { setPublicAccess } from "./acl";
 import { NS } from "./vocab";
 
 export { NS };
-export { buildJoin, buildAnnounce, buildUndoAnnounce } from "./activity";
+export { buildJoin, buildAnnounce, buildUndoAnnounce, buildMove } from "./activity";
 
 const FOAF_NAME = NS.foaf + "name";
 const FOAF_MEMBER = NS.foaf + "member";
@@ -720,6 +720,12 @@ export const profileEdits = {
   removeDelegate: (agent: string) => removing(DELEGATES, agent, (t: Thing) => removeUrl(t, DELEGATES, agent)),
   join: (group: string) => (t: ReturnType<typeof createThing>) =>
     getUrlAll(t, MEMBER_OF).includes(group) ? t : addUrl(t, MEMBER_OF, group),
+  /** The collective moved: one write replaces the old IRI with the new one (kept if already there). */
+  move: (from: string, to: string) =>
+    removing(MEMBER_OF, from, (t: Thing) => {
+      const without = removeUrl(t, MEMBER_OF, from);
+      return getUrlAll(without, MEMBER_OF).includes(to) ? without : addUrl(without, MEMBER_OF, to);
+    }),
   leave: (group: string) => removing(MEMBER_OF, group, (t: Thing) => removeUrl(t, MEMBER_OF, group)),
   setInbox: (inbox: string) => (t: ReturnType<typeof createThing>) => setUrl(t, INBOX, inbox),
 };
