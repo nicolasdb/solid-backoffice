@@ -23,6 +23,7 @@ import { routeHref } from "./router";
 import { restoreRules, shareFolder, shareableFolders, stopPlan, stopSharingAs, type StopChoice, type StopPlan } from "./lib/sharing";
 import { presetOf, type AccessRules } from "./lib/acl";
 import { chooseFolder } from "./lib/shared-folders";
+import { followMove } from "./lib/follow-move";
 import { accessSentence } from "./access-panel";
 import { buildAnnounce, buildJoin, buildUndoAnnounce, profileEdits, sendToInbox, updateOwnProfile, type Collective } from "./lib/collective";
 import { deleteMessage, readPerson, readRoster } from "./lib/admin";
@@ -293,9 +294,11 @@ export function renderMemberView(view: CollectiveView, i: number, roster: Roster
         state === "member" && nick ? ` Its roster lists you as <span class="label-mono">${esc(nick)}</span>.` : ""
       }</p>
       <p class="actions">
+        ${collective.movedFrom && (state === "member" || state === "pending") ? `<button id="follow-${i}">Follow the move</button>` : ""}
         ${state === "pending" ? `<button id="resend-${i}" class="ghost">${answer ? "Ask again" : "Send the request again"}</button>` : ""}
         <button id="leave-${i}" class="ghost">${answer ? "Take it out of my profile" : `Leave ${name}`}</button>
       </p>
+      ${collective.movedFrom && (state === "member" || state === "pending") ? `<p class="meta">${name} has a new address. Your profile still uses the old one.</p>` : ""}
       <p class="meta">
         Leaving takes the line out of your profile. What ${name} already
         collected stays with it.
@@ -329,6 +332,14 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
       if (view.answer) await deleteMessage(view.answer.url);
       await sendToInbox(collective.inbox, buildJoin(webId, collective.group, profile.name));
       toast(`Request sent to ${collective.name} again.`);
+    }, rerender);
+  }
+
+  const follow = app.querySelector<HTMLButtonElement>(`#follow-${i}`);
+  if (follow && collective.movedFrom) {
+    bindButton(follow, async () => {
+      await followMove(webId, ctx.podUrl, collective.movedFrom!, collective.group);
+      toast(`Your profile now follows ${collective.name} to its new address.`);
     }, rerender);
   }
 

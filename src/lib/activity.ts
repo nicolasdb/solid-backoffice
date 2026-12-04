@@ -11,7 +11,7 @@
 import { DataFactory, Writer } from "n3";
 import { NS } from "./vocab";
 
-export type ActivityType = "Join" | "Announce" | "Accept" | "Reject" | "Remove" | "Undo";
+export type ActivityType = "Join" | "Announce" | "Accept" | "Reject" | "Remove" | "Undo" | "Move";
 
 function activity(type: ActivityType, fields: {
   actor: string;
@@ -96,6 +96,16 @@ export function buildAnswer(
   reason?: string
 ): string {
   return activity(type, { actor, object: join, target: group, published, summary: reason?.trim() || undefined });
+}
+
+/**
+ * "This collective moved": sent by its owner to each member's inbox
+ * (solid-kit ADR 006 §10). `as:object` is the old IRI, `as:target` the new
+ * one. A trigger, never data: the member checks the forwarding note on the
+ * collective's own pod before acting (`followMove`).
+ */
+export function buildMove(actor: string, object: string, target: string, summary: string, published?: Date): string {
+  return activity("Move", { actor, object, target, published, summary: summary.trim() || undefined });
 }
 
 /** "You are no longer listed": sent to a removed member's inbox, with the admin's reason when given. */

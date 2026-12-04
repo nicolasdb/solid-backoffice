@@ -96,6 +96,25 @@ export async function readChoices(podUrl: string): Promise<FolderChoices> {
 }
 
 /**
+ * The collective moved (ADR 006 §10): the entry for `from` now names `to`,
+ * the folder kept, in one conditional write. Nothing to move, nothing written;
+ * an entry already under `to` is kept.
+ */
+export async function moveChoice(podUrl: string, from: string, to: string): Promise<boolean> {
+  const url = choicesUrl(podUrl);
+  if (!(await readChoices(podUrl)).has(from)) return false;
+  await updateDocument(url, (text) => {
+    const next = parseChoices(text, url, podUrl);
+    const folder = next.get(from);
+    if (folder === undefined) return serializeChoices(next, url);
+    next.delete(from);
+    if (!next.has(to)) next.set(to, folder);
+    return serializeChoices(next, url);
+  });
+  return true;
+}
+
+/**
  * Who may read the file: you, and Read for `readers` (your agents). Its own
  * rules, never inherited: whatever `settings/` allows (another app may have
  * opened it up), this file says only what you share where.
