@@ -4,6 +4,61 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## 0.4.0 — 2026-12-04
+
+The collective's new layout is read beside the old one (solid-kit ADR 006
+§10, proposed), and one click less to sign up.
+
+- **`collective.ttl` is read beside `config.ttl`** (#40). The collective an
+  account runs is found by `collective.ttl`, then `config.ttl`, at its pod
+  root; both describing a collective is refused, with the line to keep. A
+  `config.ttl` holding only `<#name> owl:sameAs <collective.ttl#name>` is
+  the forwarding note a move leaves: followed once, never a chain. A member
+  whose profile still names the old IRI is still a member. In the
+  `collective/` layout, accepting a member grants Read on `collective/`
+  and the folders with rules of their own. `collective.ttl`, `collective/`
+  and its roster cannot be moved or deleted from Pods. Nothing is written in
+  the new layout yet: the set-up step comes next.
+- **`?start=signup` opens the sign-up form directly** (#39). The pod
+  server's "Start here" (solid-css-overlay 7.3.0-11) carries it; the
+  parameter is removed from the address once read.
+- **Docs: an admin handover happens at the provider** (#22): a login added,
+  the old one deleted.
+- **Instance**: bump the pinned version. Nothing to migrate.
+
+## 0.3.3 — 2026-11-28
+
+- **A request says what accepting gives its agents**: "Agents: none" with
+  an empty dot read like something missing, though agents are no condition.
+  It is now a plain line: "No agent acts for them.", or "Their agent reads
+  the roster too once accepted: …", since accepting grants it Read. Each
+  agent shows by its name (`intern-agent`), the whole WebID one click away
+  to copy, so two long addresses no longer squeeze the line.
+
+## 0.3.2 — 2026-11-27
+
+- **A WebID on your own domain works with every profile step** (#26,
+  solid-kit ADR 002 amendment of 2026-11-26). Such a profile is a static
+  file no app can write, so "Use this inbox", the name, "May act for you"
+  and joining ended in a NetworkError. Each step now writes the profile
+  only when its server says it may (`WAC-Allow` / `Allow`), else the
+  extended profile it links in your pod, else a new `profile/about.ttl`
+  (public read, you edit), and You shows the two lines to add to your
+  profile, with a copy button.
+- **Profiles are read with their extended profile**: the documents linked
+  with `rdfs:seeAlso` or `foaf:isPrimaryTopicOf`, one level, only inside a
+  `pim:storage` the profile declares. A collective checking a request, the
+  members table and the agents found for a member count a membership or a
+  delegation written only there. You shows the extended profile under the
+  profile, with its address.
+
+## 0.3.1 — 2026-11-24
+
+- **Sign-up: the passphrase toggle is an eye inside the field** (#23). The
+  "Show passphrase" button at the bottom of the form was easy to miss; the
+  eye sits in the first passphrase field, shows or hides both, and says
+  "Show passphrase" / "Hide passphrase" to screen readers.
+
 ## 0.3.0 — 2026-11-18
 
 Collectives without an agent, and the `sc:` vocabulary (solid-kit ADR 006

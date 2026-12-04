@@ -151,7 +151,7 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
       ]);
       return {
         collective,
-        state: membershipState(declaresMembership(profile.memberOf, collective), listed),
+        state: membershipState(declaresMembership(profile, collective), listed),
         folderUrl,
         chosen: Boolean(picked),
         published,

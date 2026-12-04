@@ -377,9 +377,9 @@ describe("the collective.ttl layout (solid-kit ADR 006 §10)", () => {
 
   it("a member not moved yet is still a member: the old IRI names the collective", () => {
     const moved = { ...parseCollectiveConfig(SC_CONFIG, ENTRY), movedFrom: ROOT + "config.ttl#mom-team" };
-    expect(declaresMembership([ROOT + "config.ttl#mom-team"], moved)).toBe(true);
-    expect(declaresMembership([ENTRY + "#mom-team"], moved)).toBe(true);
-    expect(declaresMembership([ROOT + "config.ttl#other"], moved)).toBe(false);
+    expect(declaresMembership({ memberOf: [ROOT + "config.ttl#mom-team"] }, moved)).toBe(true);
+    expect(declaresMembership({ memberOf: [ENTRY + "#mom-team"] }, moved)).toBe(true);
+    expect(declaresMembership({ memberOf: [ROOT + "config.ttl#other"] }, moved)).toBe(false);
     expect(isNamedBy(moved, ROOT + "config.ttl#mom-team")).toBe(true);
     expect(isNamedBy(moved, ENTRY)).toBe(true);
   });
