@@ -84,5 +84,11 @@ describe("setting up a collective (fresh pod)", () => {
     const res = await current.fetch(owner.pod + "collective/members.ttl");
     expect(res.status).toBe(200);
     expect(await res.text()).toContain(applicant.webId);
+
+    // The owner's members list says so too: members.ttl follows collective/'s rules.
+    await use(owner);
+    const c = await loadCollective(owner.pod + "collective.ttl");
+    const [member] = (await admin.readMembers(c, owner.webId, [])).filter((m) => m.webId === applicant.webId);
+    expect(member).toMatchObject({ state: "member", canReadRoster: true, missing: [] });
   });
 });

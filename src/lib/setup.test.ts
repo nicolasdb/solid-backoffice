@@ -12,6 +12,7 @@ const present = new Set<string>();
 const acls = new Map<string, Rules>();
 let failAt: string | null = null;
 let running: unknown = null;
+const listings = new Map<string, string[]>();
 
 function step(name: string): void {
   if (failAt && name === failAt) throw new Error(`${name} failed`);
@@ -35,6 +36,11 @@ vi.mock("./files", async (importOriginal) => {
       if (present.has(url)) throw real.fileError("exists", "already there", 412);
       step(`create ${url}`);
       present.add(url);
+    },
+    listFolder: async (url: string) => {
+      const items = listings.get(url);
+      if (!items) throw new Error(`Could not read ${url} (404).`);
+      return items.map((u) => ({ url: u, name: u, isFolder: u.endsWith("/"), modified: null, size: null, type: null }));
     },
     followedBy: async () => ({ from: "", access: { agents: [], public: [], authenticated: ["read"] } }),
   };
@@ -306,5 +312,27 @@ describe("a set-up left half-done", () => {
 
   it("counts a config.ttl as set up: it was written by hand", async () => {
     expect(await setup.isSetUp({ layout: "root" } as never, OWNER)).toBe(true);
+  });
+});
+
+
+describe("podAgents", () => {
+  const POD = "https://kebab.pod.example/";
+  it("suggests the pod's agents from profile/, leaving out card and a retired agent", async () => {
+    const { podAgents } = await import("./setup");
+    listings.set(POD + "profile/", [POD + "profile/card", POD + "profile/brochette", POD + "profile/old", POD + "profile/sub/"]);
+    const f = async (url: string) => {
+      const body: Record<string, string> = {
+        [POD + "profile/brochette"]: '<#me> a foaf:Person; solid:oidcIssuer <https://pod.example/>; foaf:name "Brochette".',
+        [POD + "profile/old"]: '<#me> a foaf:Person; foaf:name "Old"; rdfs:comment "Retired".',
+      };
+      return new Response(body[url] ?? "", { status: body[url] ? 200 : 404 });
+    };
+    expect(await podAgents(POD, f as typeof fetch)).toEqual([{ webId: POD + "profile/brochette#me", name: "Brochette" }]);
+  });
+
+  it("gives none, not an error, when profile/ cannot be read", async () => {
+    const { podAgents } = await import("./setup");
+    expect(await podAgents("https://nobody.pod.example/", (async () => new Response("", { status: 404 })) as typeof fetch)).toEqual([]);
   });
 });

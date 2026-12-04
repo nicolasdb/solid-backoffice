@@ -336,7 +336,7 @@ export function invitationFace(link: string): string {
  * its place, saying what sharing would add and where it is switched on.
  */
 function noSharingLine(collective: Collective): string {
-  return `<p class="meta">${esc(collective.name)} does not collect shared folders: accepting someone lets them read the roster, nothing else. Sharing is switched on in config.ttl (<code>sc:feature sc:Sharing</code>, with the one <code>sc:agent</code> members would share with).</p>`;
+  return `<p class="meta">${esc(collective.name)} does not collect shared folders: accepting someone lets them read the roster, nothing else. Sharing is switched on in the collective's description (<code>sc:feature sc:Sharing</code>, with the one <code>sc:agent</code> members would share with).</p>`;
 }
 
 /**

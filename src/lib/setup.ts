@@ -20,7 +20,8 @@
 import { Parser } from "n3";
 import { getAccess, isValidWebId, PRESETS, readAccess, setAccess, type AgentGrant, type Mode } from "./acl";
 import { authFetch } from "./auth";
-import { createOnly, followedBy, type FileError } from "./files";
+import { createOnly, followedBy, listFolder, type FileError } from "./files";
+import { agentName } from "./agents";
 import { ensureContainer, exists } from "./pod";
 import { findRunCollective, type Collective } from "./collective";
 import { NS } from "./vocab";
@@ -395,4 +396,45 @@ export async function finishSetUp(
 export function setUpLine(name: string, progress: SetupProgress[]): string {
   const folders = progress.filter((p) => p.step.kind === "container").length;
   return `${name} is set up: ${folders} folders, their rules, collective.ttl public.`;
+}
+
+
+/* ── The agents this pod holds, to suggest on the form ──────────────────── */
+
+/** An agent found in this pod's `profile/`: its WebID and `foaf:name`. */
+export interface PodAgent {
+  webId: string;
+  name: string;
+}
+
+/**
+ * The agents this pod holds, read from `profile/` (slice D writes them at
+ * `profile/<name>#me`): every document there but `card` whose `#me`
+ * names an issuer, so a retired agent (no issuer) is left out. Works on any
+ * server: it only lists a folder of your own pod. An unreadable `profile/`
+ * or document gives fewer suggestions, never an error.
+ */
+export async function podAgents(podUrl: string, fetchImpl: typeof fetch = authFetch): Promise<PodAgent[]> {
+  let items: { url: string; isFolder: boolean }[];
+  try {
+    items = await listFolder(new URL("profile/", podUrl).href);
+  } catch {
+    return [];
+  }
+  const docs = items.filter((i) => !i.isFolder && !/\/(card|about\.ttl)$/.test(i.url) && !i.url.endsWith(".acl"));
+  const found = await Promise.all(
+    docs.map(async ({ url }): Promise<PodAgent | null> => {
+      try {
+        const res = await fetchImpl(url, { headers: { Accept: "text/turtle" } });
+        if (!res.ok) return null;
+        const turtle = await res.text();
+        if (!/oidcIssuer\b/.test(turtle) || !turtle.includes("<#me>")) return null;
+        const webId = url + "#me";
+        return { webId, name: agentName(turtle, webId) };
+      } catch {
+        return null;
+      }
+    })
+  );
+  return found.filter((a): a is PodAgent => a !== null);
 }

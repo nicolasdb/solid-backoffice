@@ -10,7 +10,7 @@ vi.mock("./lib/setup", async (importOriginal) => ({
 }));
 
 const { renderCollectivesView } = await import("./collectives");
-const { formChoices: choicesFrom, renderSetupStep, bindSetup } = await import("./setup-view");
+const { formChoices: choicesFrom, renderSetupStep, bindSetup, offerAgents } = await import("./setup-view");
 
 const empty = {
   run: null,
@@ -63,5 +63,31 @@ describe("after setting up", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(redrawn).toBe(1);
     expect(document.querySelector(".toast")?.textContent).toContain("Maps is set up: 2 folders, their rules, collective.ttl public.");
+  });
+});
+
+describe("the agent field", () => {
+  const a = (n: string) => ({ webId: `https://kebab.pod.example/profile/${n}#me`, name: n });
+  it("fills in the pod's one agent, and says so", () => {
+    const f = form({ title: "x", slug: "x" }, true);
+    offerAgents(f, [a("brochette")]);
+    expect((f.elements.namedItem("agent") as HTMLInputElement).value).toBe(a("brochette").webId);
+    expect(f.querySelector("#setup-agent-hint")!.textContent).toContain("brochette, this pod's agent");
+  });
+
+  it("offers several as suggestions and fills in none", () => {
+    const f = form({ title: "x", slug: "x" }, true);
+    offerAgents(f, [a("one"), a("two")]);
+    expect((f.elements.namedItem("agent") as HTMLInputElement).value).toBe("");
+    expect([...f.querySelectorAll("#setup-agent-options option")].map((o) => (o as HTMLOptionElement).value)).toEqual([a("one").webId, a("two").webId]);
+  });
+
+  it("keeps what was typed, and the first hint when there is no agent", () => {
+    const f = form({ title: "x", slug: "x", agent: "https://elsewhere.example/a#me" }, true);
+    offerAgents(f, [a("one")]);
+    expect((f.elements.namedItem("agent") as HTMLInputElement).value).toBe("https://elsewhere.example/a#me");
+    const g = form({ title: "x", slug: "x" }, true);
+    offerAgents(g, []);
+    expect(g.querySelector("#setup-agent-hint")!.textContent).toContain("Create it first, on You");
   });
 });
