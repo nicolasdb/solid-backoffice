@@ -34,7 +34,7 @@ import { setPublicAccess } from "./acl";
 import { NS } from "./vocab";
 
 export { NS };
-export { buildJoin, buildAnnounce, buildUndoAnnounce } from "./activity";
+export { buildJoin, buildAnnounce, buildUndoAnnounce, buildMove } from "./activity";
 
 const FOAF_NAME = NS.foaf + "name";
 const FOAF_MEMBER = NS.foaf + "member";
@@ -720,6 +720,12 @@ export const profileEdits = {
   removeDelegate: (agent: string) => removing(DELEGATES, agent, (t: Thing) => removeUrl(t, DELEGATES, agent)),
   join: (group: string) => (t: ReturnType<typeof createThing>) =>
     getUrlAll(t, MEMBER_OF).includes(group) ? t : addUrl(t, MEMBER_OF, group),
+  /** The collective moved: one write replaces the old IRI with the new one (kept if already there). */
+  move: (from: string, to: string) =>
+    removing(MEMBER_OF, from, (t: Thing) => {
+      const without = removeUrl(t, MEMBER_OF, from);
+      return getUrlAll(without, MEMBER_OF).includes(to) ? without : addUrl(without, MEMBER_OF, to);
+    }),
   leave: (group: string) => removing(MEMBER_OF, group, (t: Thing) => removeUrl(t, MEMBER_OF, group)),
   setInbox: (inbox: string) => (t: ReturnType<typeof createThing>) => setUrl(t, INBOX, inbox),
 };
@@ -785,13 +791,24 @@ export async function findRunCollective(podUrl: string): Promise<Collective | nu
   const [entry, before] = ENTRY_FILES.map((f) => new URL(f, podUrl).href);
   const [res, oldRes] = await Promise.all([readTurtle(entry), readTurtle(before)]);
   if (res.ok && oldRes.ok) {
-    const forward = forwardingTarget(await oldRes.text(), before);
-    if (!forward || profileDocOf(forward) !== entry) {
-      throw new Error(
-        `This pod has both ${entry} and ${before}, and both describe a collective. Keep collective.ttl, and leave in ` +
-          `config.ttl only the line that says where it moved (<#name> owl:sameAs <collective.ttl#name>).`
-      );
+    const [text, oldText] = await Promise.all([res.text(), oldRes.text()]);
+    const forward = forwardingTarget(oldText, before);
+    if (forward && profileDocOf(forward) === entry) {
+      // Moved: members not yet moved still name the old IRI, and count.
+      return { ...(await loadCollective(entry)), movedFrom: before + new URL(forward).hash };
     }
+    if (!forward && halfMoved(text, entry, oldText, before)) {
+      throw Object.assign(
+        new Error(
+          `This pod has both ${entry} and ${before}: a move to collective.ttl stopped before config.ttl became the note that says where it moved.`
+        ),
+        { code: "half-moved" as const, entry, before }
+      ) satisfies HalfMovedError;
+    }
+    throw new Error(
+      `This pod has both ${entry} and ${before}, and both describe a collective. Keep collective.ttl, and leave in ` +
+        `config.ttl only the line that says where it moved (<#name> owl:sameAs <collective.ttl#name>).`
+    );
   }
   for (const [url, r] of [[entry, res], [before, oldRes]] as const) {
     if (r.status === 404) continue;
@@ -804,6 +821,29 @@ export async function findRunCollective(podUrl: string): Promise<Collective | nu
     return loadCollective(url);
   }
   return null;
+}
+
+/**
+ * Both entry files describe the same collective (same name after the `#`):
+ * a move (`relayout.ts`) that wrote collective.ttl and stopped before
+ * config.ttl became the forwarding note. Running the move again finishes it.
+ */
+export interface HalfMovedError extends Error {
+  code: "half-moved";
+  /** `collective.ttl`. */
+  entry: string;
+  /** `config.ttl`, still a description: the move starts from it. */
+  before: string;
+}
+
+function halfMoved(text: string, entry: string, oldText: string, before: string): boolean {
+  try {
+    const now = parseCollectiveConfig(text, entry);
+    const was = parseCollectiveConfig(oldText, before);
+    return new URL(now.group).hash === new URL(was.group).hash;
+  } catch {
+    return false;
+  }
 }
 
 /** Counts for the "You run" card. `null` means it could not be read. */

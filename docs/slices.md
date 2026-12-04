@@ -4,7 +4,67 @@ Each slice is usable on its own and is tested by a real person before the next
 one starts. The order follows who is waiting: new members first, then the admin
 who accepts them, then everyone's daily work.
 
-## Where we are (27 Nov 2026)
+## Where we are (4 Dec 2026)
+
+**Collectives in their own folder (solid-kit ADR 006 §10).** Read already
+(0.4.0 and dev): `collective.ttl` first, then `config.ttl`, both refused
+unless `config.ttl` is only a forwarding note; members' Read follows
+`collective/`'s `acl:default`; `move.ts` protects the new paths. Three
+steps write it, each its own branch and pull request into `dev`, merged
+in this order:
+
+1. **Set up your collective** (`claude/collective-setup`). A quiet step on
+   Collectives, like "Join another collective", shown only to an account
+   that runs no collective: name (the IRI's fragment, permanent), title,
+   optional slogan and description, sharing off or on; with sharing, the
+   agent (`sc:agent`, one WebID) and the confronters (`sc:confronter`,
+   zero or more). Then, in one go and in this order: `inbox/` (kept if it
+   exists, the puller's Read added to its rules, never replacing them),
+   `collective/` with its own rules, `collective/members.ttl`, the
+   folders (`snapshots/`, `confrontations/`, `actions/`, `briefs/`,
+   `principles/`, `guide/` with the guide's files), each with the rules
+   of ADR 006 §10's table, and `collective.ttl` last, then public:
+   discovery flips the moment it exists. Every container has its rules
+   before anything is written in it. Run again after a failure, it finishes
+   what is missing and changes nothing that is there. Network or space as a
+   type: not asked, `vocab.ttl` has no such term yet.
+   Tested on a throwaway account (Nicolas).
+2. **Move to the new layout** (`claude/collective-move`, on top of 1).
+   Offered on the run card of a collective found by its `config.ttl`, only
+   while it holds no snapshot and no confrontation (`depots/`,
+   `confrontations/` empty or absent; HyperScope is refused). Runs step 1's
+   set-up over what exists (its triples under the new subject), copies the
+   roster to `collective/members.ttl` with every `foaf:member` line
+   rewritten to the new IRI, grants each member and their delegates from
+   the table (never a copy of the old `.acl` files), replaces
+   `config.ttl` by the forwarding note at once, then deletes the old
+   roster and the old empty folders. A pod left half-moved (both files
+   describe a collective) offers "Finish the move" instead of the refusal.
+   Then step 3's `tellMembers`. Tested on mom-team, Syntonie, OpenFab,
+   after a throwaway old-layout pod.
+3. **Members follow the move** (`claude/member-move`, from `dev`). Owner
+   side: `tellMembers(collective, owner)` sends each listed member an
+   `as:Move` (`as:object` the old IRI, `as:target` the new one, a
+   one-line `as:summary`) and returns who has no inbox, listed for the
+   owner. Member side: a collective whose card reads through a forwarding
+   note, or an `as:Move` in your inbox, offers "Follow the move": the
+   forwarding note on the collective's pod is checked first, then
+   `org:memberOf`, then `sc:collective` in `settings/collectives.ttl`,
+   then a new `as:Announce` when you share, in that order (pinned in a
+   test), then the message is deleted.
+
+**Contract between the three branches**, so they meet without conflicts:
+
+| Step | Owns | Exports |
+|---|---|---|
+| 1 | `src/lib/setup.ts`, `src/setup-view.ts` | `SetupChoices`, `buildCollectiveTtl(choices, podUrl)`, `setupPlan(podUrl, choices)`, `setUpCollective(podUrl, owner, choices, onProgress?)` (idempotent) |
+| 2 | `src/lib/relayout.ts`, its part of `src/admin.ts` | `canMove(collective)`, `moveCollective(collective, owner, onProgress?)` |
+| 3 | `buildMove` in `src/lib/activity.ts`, `src/lib/follow-move.ts`, its part of `src/member.ts` | `tellMembers(collective, owner)`, `followMove(webId, podUrl, from, to)` |
+
+Docs (this file, [manual tests](manual-tests.md), the how-to) are written
+on the first branch only.
+
+## Where we were (27 Nov 2026)
 
 **A WebID on your own domain, writers and readers** (solid-backoffice#26,
 solid-kit ADR 002 amendment of 2026-11-26). Profiles are read with the
