@@ -42,7 +42,7 @@ export interface Entry {
 }
 
 /** Paths from the pod root that the app itself depends on. */
-const PROTECTED = ["", "profile/", "profile/card", "inbox/", "settings/", "config.ttl", "membres.ttl"];
+const PROTECTED = ["", "profile/", "profile/card", "inbox/", "settings/", "config.ttl", "membres.ttl", "collective.ttl", "collective/", "collective/members.ttl"];
 
 /** Why `url` may not be moved, renamed or deleted from here; null when it may. */
 export function protectedReason(url: string, podUrl: string): string | null {

@@ -70,7 +70,21 @@ async function renderLoginView(message?: string): Promise<void> {
   // The provider's layout first, so the landing shows pod addresses its way.
   const provider = instance().signupProvider;
   if (provider) await readDescriptor(provider);
-  renderWelcome(app, { provider, message });
+  renderWelcome(app, { provider, message, mode: startMode() });
+}
+
+/**
+ * `?start=signup` opens the sign-up form directly: the pod server's welcome
+ * page links here that way ("Start here", solid-css-overlay#66), so a
+ * newcomer does not land on Sign in and look for "Create an account". Read
+ * once, then dropped from the address, so a later sign-out shows Sign in.
+ */
+function startMode(): "signup" | undefined {
+  const url = new URL(location.href);
+  if (url.searchParams.get("start") !== "signup") return undefined;
+  url.searchParams.delete("start");
+  history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+  return "signup";
 }
 
 function renderLoadingView(webId: string): void {

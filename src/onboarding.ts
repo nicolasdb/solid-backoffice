@@ -16,10 +16,11 @@ import { readChoices, type FolderChoices } from "./lib/shared-folders";
 import { setUpNewcomer } from "./lib/newcomer";
 import { forgetReads } from "./lib/read";
 import {
+  declaresMembership,
   findRunCollective,
   isListed,
+  isNamedBy,
   loadCollective,
-  declaresMembership,
   membershipState,
   readOwnProfile,
   type Collective,
@@ -150,7 +151,7 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
       ]);
       return {
         collective,
-        state: membershipState(declaresMembership(profile, collective.group), listed),
+        state: membershipState(declaresMembership(profile, collective), listed),
         folderUrl,
         chosen: Boolean(picked),
         published,
@@ -431,7 +432,7 @@ async function groupsOf(data: Loaded, names: Map<string, string>): Promise<Group
   return groups;
 }
 
-/** A collective is named by its config.ttl or by its group IRI (`…/config.ttl#name`). */
+/** A collective is named by its entry file, its group IRI, or the IRI it had before it moved. */
 function sameCollective(collective: Collective, address: string): boolean {
-  return address === collective.configUrl || address === collective.group;
+  return isNamedBy(collective, address);
 }

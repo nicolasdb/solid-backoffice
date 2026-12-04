@@ -4,6 +4,28 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## 0.4.0 — 2026-12-04
+
+The collective's new layout is read beside the old one (solid-kit ADR 006
+§10, proposed), and one click less to sign up.
+
+- **`collective.ttl` is read beside `config.ttl`** (#40). The collective an
+  account runs is found by `collective.ttl`, then `config.ttl`, at its pod
+  root; both describing a collective is refused, with the line to keep. A
+  `config.ttl` holding only `<#name> owl:sameAs <collective.ttl#name>` is
+  the forwarding note a move leaves: followed once, never a chain. A member
+  whose profile still names the old IRI is still a member. In the
+  `collective/` layout, accepting a member grants Read on `collective/`
+  and the folders with rules of their own. `collective.ttl`, `collective/`
+  and its roster cannot be moved or deleted from Pods. Nothing is written in
+  the new layout yet: the set-up step comes next.
+- **`?start=signup` opens the sign-up form directly** (#39). The pod
+  server's "Start here" (solid-css-overlay 7.3.0-11) carries it; the
+  parameter is removed from the address once read.
+- **Docs: an admin handover happens at the provider** (#22): a login added,
+  the old one deleted.
+- **Instance**: bump the pinned version. Nothing to migrate.
+
 ## 0.3.3 — 2026-11-28
 
 - **A request says what accepting gives its agents**: "Agents: none" with

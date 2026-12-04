@@ -12,6 +12,10 @@ const {
   buildJoin,
   buildAnnounce,
   NS,
+  forwardingTarget,
+  isNamedBy,
+  declaresMembership,
+  collectivePath,
 } = await import("./collective");
 
 const CONFIG_URL = "https://pod.example/hyperscope/config.ttl";
@@ -32,6 +36,7 @@ describe("parseCollectiveConfig", () => {
   it("resolves every IRI against the config's own location; the collective IS the group", () => {
     expect(parseCollectiveConfig(CONFIG, CONFIG_URL)).toEqual({
       configUrl: CONFIG_URL,
+      layout: "root" as const,
       group: "https://pod.example/hyperscope/config.ttl#hyperscope",
       name: "HyperScope",
       roster: "https://pod.example/hyperscope/membres.ttl",
@@ -111,6 +116,7 @@ function sc(extra: string): string {
 describe("parseCollectiveConfig, new namespace (sc:)", () => {
   const base = {
     configUrl: CONFIG_URL,
+    layout: "root" as const,
     group: CONFIG_URL + "#openfab",
     name: "OpenFab",
     roster: "https://pod.example/hyperscope/membres.ttl",
@@ -289,6 +295,7 @@ describe("docs/examples — the files to upload", () => {
     const url = "https://pod.nicolasdb.eu/hyperscope/config.ttl";
     expect(parseCollectiveConfig(turtle, url)).toEqual({
       configUrl: url,
+      layout: "root" as const,
       group: "https://pod.nicolasdb.eu/hyperscope/config.ttl#hyperscope",
       name: "HyperScope",
       roster: "https://pod.nicolasdb.eu/hyperscope/membres.ttl",
@@ -306,6 +313,7 @@ describe("docs/examples — the files to upload", () => {
     const url = "https://pod.example/collective/config.ttl";
     const membership = {
       configUrl: url,
+      layout: "root" as const,
       group: "https://pod.example/collective/config.ttl#NOM",
       name: "NOM-DU-COLLECTIF",
       roster: "https://pod.example/collective/membres.ttl",
@@ -329,5 +337,50 @@ describe("docs/examples — the files to upload", () => {
     expect(
       parseRoster(turtle, "https://pod.example/collective/membres.ttl", "https://pod.example/collective/config.ttl#NOM")
     ).toEqual([]);
+  });
+});
+
+describe("the collective.ttl layout (solid-kit ADR 006 §10)", () => {
+  const ROOT = "https://mom-team.pod.example/";
+  const ENTRY = ROOT + "collective.ttl";
+  const SC_CONFIG = `
+@prefix sc:   <${NS.sc}> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix ldp:  <http://www.w3.org/ns/ldp#> .
+<#mom-team> a sc:Collective ; foaf:name "mom-team" ; sc:roster <collective/members.ttl> ; ldp:inbox <inbox/> ;
+  sc:feature sc:Sharing ; sc:agent <profile/intra-agent#me> .
+`;
+  const NOTE = `<#mom-team> <http://www.w3.org/2002/07/owl#sameAs> <collective.ttl#mom-team> .`;
+
+  it("an entry file named collective.ttl keeps its folders under collective/", () => {
+    const c = parseCollectiveConfig(SC_CONFIG, ENTRY);
+    expect(c.layout).toBe("collective");
+    expect(c.roster).toBe(ROOT + "collective/members.ttl");
+    expect(collectivePath(c, "snapshots/")).toBe(ROOT + "collective/snapshots/");
+  });
+
+  it("a config.ttl keeps the layout before: folders at the root", () => {
+    const c = parseCollectiveConfig(CONFIG, CONFIG_URL);
+    expect(c.layout).toBe("root");
+    expect(collectivePath(c, "depots/")).toBe("https://pod.example/hyperscope/depots/");
+  });
+
+  it("a forwarding note points at the new IRI", () => {
+    expect(forwardingTarget(NOTE, ROOT + "config.ttl")).toBe(ENTRY + "#mom-team");
+    expect(forwardingTarget(NOTE, ROOT + "config.ttl", ROOT + "config.ttl#mom-team")).toBe(ENTRY + "#mom-team");
+    expect(forwardingTarget(NOTE, ROOT + "config.ttl", ROOT + "config.ttl#other")).toBeNull();
+  });
+
+  it("a document that still declares a collective is never a forwarding note", () => {
+    expect(forwardingTarget(SC_CONFIG + NOTE, ROOT + "config.ttl")).toBeNull();
+  });
+
+  it("a member not moved yet is still a member: the old IRI names the collective", () => {
+    const moved = { ...parseCollectiveConfig(SC_CONFIG, ENTRY), movedFrom: ROOT + "config.ttl#mom-team" };
+    expect(declaresMembership({ memberOf: [ROOT + "config.ttl#mom-team"] }, moved)).toBe(true);
+    expect(declaresMembership({ memberOf: [ENTRY + "#mom-team"] }, moved)).toBe(true);
+    expect(declaresMembership({ memberOf: [ROOT + "config.ttl#other"] }, moved)).toBe(false);
+    expect(isNamedBy(moved, ROOT + "config.ttl#mom-team")).toBe(true);
+    expect(isNamedBy(moved, ENTRY)).toBe(true);
   });
 });

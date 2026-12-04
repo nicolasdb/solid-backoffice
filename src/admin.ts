@@ -150,8 +150,8 @@ function renderRequest(request: Request, i: number, collective: Collective): str
   const name = esc(collective.name);
   const facts = profile
     ? `<ul class="checks">
-         ${check(declaresMembership(profile, collective.group),
-           declaresMembership(profile, collective.group) ? `Profile says they belong to ${name}` : `Profile does not say they belong to ${name}`)}
+         ${check(declaresMembership(profile, collective),
+           declaresMembership(profile, collective) ? `Profile says they belong to ${name}` : `Profile does not say they belong to ${name}`)}
          ${check(!!profile.inbox, profile.inbox ? "Has an inbox for the answer" : "No inbox: the answer cannot be sent; tell them another way")}
        </ul>
        <p class="meta">${agentsLine(profile.delegates)}</p>`

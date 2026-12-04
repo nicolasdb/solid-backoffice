@@ -4,8 +4,8 @@
  * Everything here is either a pure parse/serialize function (tested without a
  * pod) or a thin write that does one protocol step. The backoffice is generic:
  * nothing about a particular collective is hardcoded. A collective is described
- * by a `config.ttl` on its own pod, and `src/config.ts` only lists where those
- * files are.
+ * by its entry file on its own pod: `collective.ttl`, or `config.ttl` in the
+ * layout before (solid-kit ADR 006 §10, proposed 2026-12-04).
  *
  * Two rules from the ADR that the code has to keep:
  *
@@ -60,7 +60,20 @@ const STORAGE = NS.pim + "storage";
  * nothing is shared with it.
  */
 interface CollectiveBase {
+  /** The entry file: `collective.ttl`, or `config.ttl` in the layout before. */
   configUrl: string;
+  /**
+   * Where the collective keeps its folders (ADR 006 §10), told by the entry
+   * file's name only: `collective` puts them under `collective/` beside
+   * `collective.ttl`; `root` is the layout before, beside `config.ttl`.
+   */
+  layout: Layout;
+  /**
+   * The IRI it had before it moved (`…/config.ttl#name`), when it was reached
+   * through the forwarding note its old `config.ttl` keeps. Members not yet
+   * moved still point at it: see `isNamedBy`.
+   */
+  movedFrom?: string;
   /** The IRI members point at with `org:memberOf`, and the roster lists under. */
   group: string;
   name: string;
@@ -96,6 +109,58 @@ export type Collective = CollectiveBase &
         agent?: string;
       }
   );
+
+export type Layout = "collective" | "root";
+
+/** The entry files, in the order a pod root is searched (ADR 006 §10). */
+export const ENTRY_FILES = ["collective.ttl", "config.ttl"] as const;
+
+function layoutOf(configUrl: string): Layout {
+  return new URL(configUrl).pathname.endsWith("/collective.ttl") ? "collective" : "root";
+}
+
+/**
+ * A folder of the collective, from its path inside the collective's own
+ * space: "snapshots/" is `collective/snapshots/` beside a collective.ttl and
+ * the root's `snapshots/` beside a config.ttl (callers pass the old names for
+ * the old layout).
+ */
+export function collectivePath(collective: Pick<Collective, "configUrl" | "layout">, path: string): string {
+  return new URL((collective.layout === "collective" ? "collective/" : "") + path, collective.configUrl).href;
+}
+
+/**
+ * Whether an address names this collective: its IRI, its entry file, or the
+ * IRI it had before it moved. A member who has not moved yet still says
+ * `org:memberOf <…/config.ttl#name>`, and is a member all the same.
+ */
+export function isNamedBy(collective: Pick<Collective, "group" | "configUrl" | "movedFrom">, address: string): boolean {
+  return address === collective.group || address === collective.configUrl || (!!collective.movedFrom && address === collective.movedFrom);
+}
+
+const OWL_SAME_AS = "http://www.w3.org/2002/07/owl#sameAs";
+
+/**
+ * Where a forwarding note sends a reader, or null when the document is not
+ * one. After a move, the old config.ttl holds only
+ * `<config.ttl#name> owl:sameAs <collective.ttl#name>` (ADR 006 §10): no
+ * type, no roster. A document that still declares a collective is never a
+ * note, whatever else it says.
+ */
+export function forwardingTarget(turtle: string, docUrl: string, expected?: string): string | null {
+  let quads: Quad[];
+  try {
+    quads = parse(turtle, docUrl);
+  } catch {
+    return null;
+  }
+  const declares = quads.some((q) => q.predicate.value === NS.rdf + "type" && /Collective$/.test(q.object.value));
+  if (declares) return null;
+  const targets = [
+    ...new Set(quads.filter((q) => q.predicate.value === OWL_SAME_AS && (!expected || q.subject.value === expected)).map((q) => q.object.value)),
+  ];
+  return targets.length === 1 ? targets[0] : null;
+}
 
 function parse(turtle: string, base: string): Quad[] {
   return new Parser({ baseIRI: base }).parse(turtle);
@@ -212,6 +277,7 @@ export function parseCollectiveConfig(turtle: string, configUrl: string, expecte
 
   const base: CollectiveBase = {
     configUrl,
+    layout: layoutOf(configUrl),
     group: subject,
     name: one(FOAF_NAME, "foaf:name"),
     roster: exactlyOne(term("roster", "roster")),
@@ -407,9 +473,18 @@ export async function readProfile(webId: string): Promise<MemberDeclaration> {
  * point 3). They take the merged declaration from `readProfile`.
  */
 
-/** Whether a profile declares membership of `group` (`org:memberOf`). */
-export function declaresMembership(profile: MemberDeclaration, group: string): boolean {
-  return profile.memberOf.includes(group);
+/**
+ * Whether a profile declares membership (`org:memberOf`) of a group, or of a
+ * collective under its IRI or the one it had before it moved (ADR 006 §10):
+ * a member who has not moved yet still names the old IRI, and is a member
+ * all the same.
+ */
+export function declaresMembership(
+  profile: Pick<MemberDeclaration, "memberOf">,
+  collective: string | Pick<Collective, "group" | "movedFrom">
+): boolean {
+  const names = typeof collective === "string" ? [collective] : [collective.group, ...(collective.movedFrom ? [collective.movedFrom] : [])];
+  return profile.memberOf.some((m) => names.includes(m));
 }
 
 /** The agents a profile declares may act for it (`acl:delegates`). */
@@ -657,10 +732,11 @@ export interface CollectiveLoadError extends Error {
 
 /**
  * Loads a collective from its address: the collective's IRI
- * (`…/config.ttl#hyperscope`, what a profile's `org:memberOf` holds) or just
- * the config document's URL (what an invitation link carries).
+ * (`…/collective.ttl#name`, or `…/config.ttl#hyperscope` before; what a
+ * profile's `org:memberOf` holds) or just the entry document's URL (what an
+ * invitation link carries). A forwarding note is followed once, never a chain.
  */
-export async function loadCollective(address: string): Promise<Collective> {
+export async function loadCollective(address: string, hops = 0): Promise<Collective> {
   const docUrl = profileDocOf(address);
   const res = await readTurtle(docUrl);
   if (!res.ok) {
@@ -669,7 +745,15 @@ export async function loadCollective(address: string): Promise<Collective> {
     err.address = address;
     throw err;
   }
-  return parseCollectiveConfig(await res.text(), docUrl, address === docUrl ? undefined : address);
+  const text = await res.text();
+  const expected = address === docUrl ? undefined : address;
+  const forward = forwardingTarget(text, docUrl, expected);
+  if (forward) {
+    if (hops > 0) throw new Error(`${docUrl} forwards again, to ${forward}: a collective is followed one move only.`);
+    const moved = await loadCollective(forward, hops + 1);
+    return { ...moved, movedFrom: expected ?? docUrl };
+  }
+  return parseCollectiveConfig(text, docUrl, expected);
 }
 
 /**
@@ -684,21 +768,42 @@ export async function isListed(collective: Collective, webId: string): Promise<b
 }
 
 /**
- * The collective this account runs, if any: a `config.ttl` at the root of the
- * signed-in account's own pod (found through `pim:storage`, never guessed from
- * the WebID). Running a collective means signing in as its account.
+ * The collective this account runs, if any: an entry file at the root of the
+ * signed-in account's own pod (found through `pim:storage`, never guessed
+ * from the WebID). Running a collective means signing in as its account.
  *
- * `null` when there is no `config.ttl`. A `config.ttl` that exists but cannot
- * be used throws: that is the collective's owner looking at their own mistake,
- * and they need to see it.
+ * `collective.ttl` first, then `config.ttl` (ADR 006 §10). Both describing a
+ * collective is refused: two descriptions of one collective cannot both be
+ * authoritative. A `config.ttl` that is only a forwarding note to the
+ * `collective.ttl` beside it is what a move leaves behind, and is fine.
+ *
+ * `null` when there is neither. One that exists but cannot be used throws:
+ * that is the collective's owner looking at their own mistake, and they need
+ * to see it.
  */
 export async function findRunCollective(podUrl: string): Promise<Collective | null> {
-  try {
-    return await loadCollective(new URL("config.ttl", podUrl).href);
-  } catch (err) {
-    if ((err as CollectiveLoadError).status === 404) return null;
-    throw err;
+  const [entry, before] = ENTRY_FILES.map((f) => new URL(f, podUrl).href);
+  const [res, oldRes] = await Promise.all([readTurtle(entry), readTurtle(before)]);
+  if (res.ok && oldRes.ok) {
+    const forward = forwardingTarget(await oldRes.text(), before);
+    if (!forward || profileDocOf(forward) !== entry) {
+      throw new Error(
+        `This pod has both ${entry} and ${before}, and both describe a collective. Keep collective.ttl, and leave in ` +
+          `config.ttl only the line that says where it moved (<#name> owl:sameAs <collective.ttl#name>).`
+      );
+    }
   }
+  for (const [url, r] of [[entry, res], [before, oldRes]] as const) {
+    if (r.status === 404) continue;
+    if (!r.ok) {
+      const err = new Error(`Could not read ${url} (${r.status}).`) as CollectiveLoadError;
+      err.status = r.status;
+      err.address = url;
+      throw err;
+    }
+    return loadCollective(url);
+  }
+  return null;
 }
 
 /** Counts for the "You run" card. `null` means it could not be read. */
