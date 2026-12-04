@@ -368,8 +368,6 @@ export function renderRunView(view: RunView): string {
       "run-head"
     )}
 
-    ${view.move ? moveStep(view.move) : ""}
-
     <nav class="jump" aria-label="Sections">
       <button type="button" class="chip" data-jump="run-requests">Requests <span>${requestCount}</span></button>
       <button type="button" class="chip" data-jump="run-members">Members <span>${memberCount}</span></button>
@@ -397,7 +395,8 @@ export function renderRunView(view: RunView): string {
         ${others.length ? `<ul class="plain-list">${others.map(renderOther).join("")}</ul>` : ""}
         <p class="step-error error" role="alert" hidden></p>
       </section>
-    </div>`;
+    </div>
+    ${view.move ? moveStep(view.move) : ""}`;
 }
 
 /* ── Moving to the new layout (ADR 006 §10) ─────────────────────────────── */

@@ -236,7 +236,9 @@ describe("a membership-only collective (sc:, no sc:Sharing)", () => {
     expect(forwardingTarget(note, ofConfig, before.group)).toBe(moved.group);
     expect(await status(pod + "membres.ttl")).toBe(404);
     expect(await status(pod + "principles/")).toBe(404);
-    expect((await tellMembers(moved, ofOwner)).noInbox).toContain(cast.outsider.webId);
+    const told = await tellMembers(moved, ofOwner);
+    expect([...told.told, ...told.noInbox]).toContain(cast.outsider.webId);
+    expect(told.failed).toEqual([]);
 
     await actAs("outsider");
     expect(await status(ofConfig)).toBe(200); // the note stays public

@@ -87,7 +87,8 @@ const MEMBERSHIP_ONLY = `@prefix sc: <https://w3id.org/solid-collective/vocab#>.
 <#openfab> a sc:Collective, foaf:Group; foaf:name "OpenFab"; sc:roster <membres.ttl>; ldp:inbox <inbox/>.`;
 const SHARING = `@prefix sc: <https://w3id.org/solid-collective/vocab#>. @prefix foaf: <http://xmlns.com/foaf/0.1/>. @prefix ldp: <http://www.w3.org/ns/ldp#>. @prefix schema: <http://schema.org/>.
 <#openfab> a sc:Collective, foaf:Group; foaf:name "OpenFab"; schema:slogan "Make it"; sc:roster <membres.ttl>; ldp:inbox <inbox/>;
-  sc:feature sc:Sharing; sc:agent <${PULLER}>; sc:confronter <${CONFRONTER}>; sc:suggestedFolder "output2/openfab/".`;
+  sc:feature sc:Sharing; sc:agent <${PULLER}>; sc:confronter <${CONFRONTER}>; sc:suggestedFolder "output2/openfab/";
+  schema:url <https://app.example/?collective=https://pod.example/of/config.ttl>.`;
 
 /** An old-layout pod: config.ttl, membres.ttl (Alice a member, Bob's nick kept from before), inbox/, principles/. */
 function oldPod(config: string): void {
@@ -208,6 +209,7 @@ describe("moveCollective", () => {
     const ttl = store.get(POD + "collective.ttl")!.body;
     expect(parseCollectiveConfig(ttl, POD + "collective.ttl")).toMatchObject({ sharing: true, agent: PULLER, suggestedFolder: "output2/openfab/" });
     expect(ttl).toContain(CONFRONTER);
+    expect(ttl).toContain("<http://schema.org/url> <https://app.example/?collective=https://pod.example/of/config.ttl>");
     expect(collective.sharing).toBe(true);
     expect(store.get(POD + "collective/guide/README.md")!.body).toBe("# Our guide\n");
     expect(store.has(POD + "collective/guide/faq.md")).toBe(true);

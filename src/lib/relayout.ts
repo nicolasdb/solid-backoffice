@@ -103,9 +103,19 @@ export function choicesFrom(collective: Collective, configTurtle: string): Setup
   };
 }
 
+/** `schema:url`, the invitation address an agent hands out, in either schema.org scheme. */
+function urlsOf(collective: Collective, configTurtle: string): { predicate: string; url: string }[] {
+  const predicates = [NS.schema + "url", "https://schema.org/url"];
+  return new Parser({ baseIRI: collective.configUrl })
+    .parse(configTurtle)
+    .filter((q) => q.subject.value === collective.group && predicates.includes(q.predicate.value) && q.object.termType === "NamedNode")
+    .map((q) => ({ predicate: q.predicate.value, url: q.object.value }));
+}
+
 /** What the set-up does not write but the collective said: carried as statements of their own. */
-function extraLines(collective: Collective, slug: string): string {
+function extraLines(collective: Collective, slug: string, configTurtle: string): string {
   const lines: string[] = [];
+  for (const { predicate, url } of urlsOf(collective, configTurtle)) lines.push(`<#${slug}> <${predicate}> <${url}>.`);
   if (collective.suggestedFolder) lines.push(`<#${slug}> sc:suggestedFolder ${JSON.stringify(collective.suggestedFolder)}.`);
   if (!collective.sharing && collective.agent) lines.push(`<#${slug}> sc:agent <${collective.agent}>.`);
   return lines.length ? lines.join("\n") + "\n" : "";
@@ -201,7 +211,7 @@ export async function moveCollective(collective: Collective, owner: string, onPr
   const plan = setupPlan(pod, choices).map((step) => {
     if (step.kind !== "file") return step;
     if (step.url === roster) return { ...step, body: MEMBERS_TTL + "\n" + ntriples(quads) };
-    if (step.url === entry) return { ...step, body: step.body + extraLines(collective, slug) };
+    if (step.url === entry) return { ...step, body: step.body + extraLines(collective, slug, config.text) };
     return step;
   });
   const at = plan.findIndex((s) => s.kind === "file" && s.url === entry);
