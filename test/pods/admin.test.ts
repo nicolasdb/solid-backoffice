@@ -9,6 +9,9 @@ vi.mock("../../src/lib/auth", () => ({
 const { loadCollective, isListed, membershipState, sendToInbox, buildJoin, profileEdits, updateOwnProfile } =
   await import("../../src/lib/collective");
 const admin = await import("../../src/lib/admin");
+const { canMove, moveCollective } = await import("../../src/lib/relayout");
+const { tellMembers } = await import("../../src/lib/follow-move");
+const { findRunCollective, forwardingTarget } = await import("../../src/lib/collective");
 
 const cast = inject("cast");
 const hsConfig = cast.hyperscope.pod + "config.ttl";
@@ -210,5 +213,38 @@ describe("a membership-only collective (sc:, no sc:Sharing)", () => {
     await actAs("outsider");
     expect(await status(of.roster)).toBe(403);
     await updateOwnProfile(cast.outsider.webId, profileEdits.leave(of.group)); // the cast as it was
+  });
+
+  // Last on OpenFab: it leaves the pod in the new layout (ADR 006 §10, step 7).
+  it("moves to its own folder with one accepted member, who still reads the roster and counts as a member", async () => {
+    const pod = cast.openfab.pod;
+    await actAs("outsider");
+    const before = await loadCollective(ofConfig);
+    await updateOwnProfile(cast.outsider.webId, profileEdits.join(before.group));
+    await sendToInbox(before.inbox, buildJoin(cast.outsider.webId, before.group, null));
+    await actAs("openfab");
+    const join = (await admin.readInbox(before)).find((m) => m.type === "Join" && m.actor === cast.outsider.webId)!;
+    await admin.accept(before, ofOwner, join, await admin.readPerson(cast.outsider.webId), "outsider");
+
+    expect(await canMove(before)).toEqual({ ok: true });
+    const { collective: moved } = await moveCollective(before, ofOwner);
+    expect(moved).toMatchObject({ configUrl: pod + "collective.ttl", group: pod + "collective.ttl#openfab", movedFrom: before.group });
+
+    const run = await findRunCollective(pod);
+    expect(run).toMatchObject({ configUrl: pod + "collective.ttl", layout: "collective", movedFrom: before.group });
+    const note = await (await current.fetch(ofConfig)).text();
+    expect(forwardingTarget(note, ofConfig, before.group)).toBe(moved.group);
+    expect(await status(pod + "membres.ttl")).toBe(404);
+    expect(await status(pod + "principles/")).toBe(404);
+    expect((await tellMembers(moved, ofOwner)).noInbox).toContain(cast.outsider.webId);
+
+    await actAs("outsider");
+    expect(await status(ofConfig)).toBe(200); // the note stays public
+    expect(await isListed(moved, cast.outsider.webId)).toBe(true);
+    expect(await status(pod + "collective/principles/charter.md")).toBe(403); // its own rules moved with it
+    const followed = await loadCollective(before.group);
+    expect(followed.movedFrom).toBe(before.group);
+    expect(admin.memberState(await admin.readPerson(cast.outsider.webId), followed)).toBe("member");
+    await updateOwnProfile(cast.outsider.webId, profileEdits.leave(before.group)); // the cast as it was
   });
 });
