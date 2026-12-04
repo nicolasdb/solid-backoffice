@@ -19,6 +19,16 @@ which writes only what is missing. What ends up where:
 Membership only, in this layout, accepting a member grants Read on
 `collective/`: the members list and the guide (which is public anyway).
 
+**Already set up the old way?** A collective found by its `config.ttl`
+gets "Move to the new layout" on its tab while `depots/` and
+`confrontations/` are empty. It sets up `collective/` as above, keeping
+the name, slogan, description, sharing, agent, confronters, suggested folder
+and `schema:url`; gives each member and their agents Read again from the
+roster (old `.acl` files are not copied); leaves `config.ttl` as a
+one-line forwarding note; then sends each member an `as:Move`. Members with
+no inbox are listed: tell them another way. Members press "Follow the move"
+on Collectives; until they do, the note keeps them members.
+
 The steps below are the layout before (`config.ttl` at the root), by hand.
 A collective set up that way and still empty is offered
 "Move to the new layout" on its own tab.

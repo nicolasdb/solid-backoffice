@@ -362,7 +362,7 @@ export function choicesFrom(collective: Collective, turtle?: string): SetupChoic
     choices.agent = collective.agent;
     const quads = turtle ? new Parser({ baseIRI: collective.configUrl }).parse(turtle) : [];
     choices.confronters = quads
-      .filter((q) => q.subject.value === collective.group && q.predicate.value === NS.sc + "confronter")
+      .filter((q) => q.subject.value === collective.group && (q.predicate.value === NS.sc + "confronter" || q.predicate.value === NS.hsLegacy + "confronter"))
       .map((q) => q.object.value);
   }
   return choices;
