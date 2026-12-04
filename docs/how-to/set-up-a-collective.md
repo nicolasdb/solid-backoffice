@@ -1,8 +1,31 @@
 # Set up a collective's pod
 
-For whoever runs the collective, once, by hand. The backoffice has no
-"create a collective" flow, but signed in as the collective's account it does
-every step below: rules are set in Pods (`···` → Who can access it), never by
+For whoever runs the collective, once.
+
+## In the backoffice (the collective/ layout)
+
+Create the account (step 1 below), sign in to the backoffice with it, then
+**Collectives → Set up a collective on this pod**: a title, a short name
+(permanent: the fragment of `collective.ttl#name`, which every member's
+`org:memberOf` names), an optional slogan and description, and whether
+members share a folder; with sharing, the agent's WebID (one) and the
+confronters' (zero or more). One click writes `inbox/`, `collective/`,
+`collective/members.ttl`, `collective/guide/` and, with sharing, the
+pipeline's folders, each with its rules (solid-kit ADR 006 §10), and
+`collective.ttl` last, public. Interrupted, it offers "Finish setting up",
+which writes only what is missing. What ends up where:
+[the pod tree](../reference/collective-files.md#the-pod-tree).
+
+Membership only, in this layout, accepting a member grants Read on
+`collective/`: the members list and the guide (which is public anyway).
+
+The steps below are the layout before (`config.ttl` at the root), by hand.
+A collective set up that way and still empty is offered
+"Move to the new layout" on its own tab.
+
+## By hand (the layout before)
+
+Signed in as the collective's account, the backoffice does every step below: rules are set in Pods (`···` → Who can access it), never by
 uploading an `.acl` (the server holds those; an upload is refused). What
 ends up where, and why: [the pod tree](../reference/collective-files.md#the-pod-tree).
 
