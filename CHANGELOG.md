@@ -4,6 +4,29 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## 0.5.0 — 2026-12-04
+
+The collective's new layout is written, not only read (solid-kit ADR 006
+§10): set one up, move an old one, and members follow.
+
+- **Set up a collective** (#44). An account that runs none gets a quiet
+  step on Collectives: a name, a slogan, a description, and whether members
+  share a folder with the collective's agent (then its WebID and the
+  confronters'). It writes `inbox/`, `collective/` with its roster and
+  public `guide/`, the agent's folders when sharing is on, then
+  `collective.ttl`, each folder's rules before anything goes in it. A
+  half-done set-up is offered to finish; a re-run leaves what is there.
+- **Move to the new layout** (#46). A collective still on `config.ttl`
+  gets "Move to the new layout": the files move under `collective/`, the
+  roster is rewritten, `config.ttl` becomes the forwarding note, and every
+  member is told with an `as:Move`. A move that stopped half-way is
+  offered to finish.
+- **Members follow** (#45). A collective read through a forwarding note
+  shows "Follow the move": the member's profile and shared folders switch
+  to the new IRI, and the collective is told again when a folder is shared.
+- **`?start=` is dropped at start-up** (#43), before the session restore.
+- **Instance**: bump the pinned version. Nothing to migrate.
+
 ## 0.4.0 — 2026-12-04
 
 The collective's new layout is read beside the old one (solid-kit ADR 006
