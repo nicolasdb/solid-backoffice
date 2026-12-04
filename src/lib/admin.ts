@@ -26,6 +26,7 @@ import { buildAnswer, buildRemove } from "./activity";
 import {
   declaredDelegates,
   declaresMembership,
+  isNamedBy,
   readProfile,
   sendToInbox,
   type ProfileReadError,
@@ -218,12 +219,12 @@ export async function readPerson(webId: string): Promise<Person> {
  */
 export function requestFlags(message: InboxMessage, person: Person, collective: Collective): string[] {
   const flags: string[] = [];
-  if (message.object !== collective.group) {
+  if (!message.object || !isNamedBy(collective, message.object)) {
     flags.push(`This request names another collective: ${message.object ?? "none"}.`);
   }
   if (!person.profile) {
     flags.push("Their profile could not be read, so the request cannot be checked.");
-  } else if (!declaresMembership(person.profile, collective.group)) {
+  } else if (!declaresMembership(person.profile, collective)) {
     flags.push(`Their profile does not say they belong to ${collective.name}.`);
   }
   return flags;
@@ -354,12 +355,28 @@ export async function readRoster(collective: Collective): Promise<ReturnType<typ
 
 /**
  * Where a member holds Read, one WebID at a time (ADR 006 §5): the roster,
- * and the shared containers once they exist. Relative to the collective's pod
- * root, which is where `config.ttl` sits. `depots/` and `confrontations/` are
+ * and the shared containers once they exist. Relative to the collective's
+ * entry file. This list is the layout before (ADR 006 §10), beside a
+ * `config.ttl`; MEMBER_READ_COLLECTIVE is the one beside a `collective.ttl`. `depots/` and `confrontations/` are
  * also what the collective's graph shows a member (pocpod0 `graph_query`):
  * the graph never shows more than the pod lets them read.
  */
 export const MEMBER_READ_OPTIONAL = ["depots/", "confrontations/", "chantiers/", "briefs/", "principles/"];
+
+/**
+ * The same beside a `collective.ttl` (ADR 006 §10): `collective/` first, whose
+ * `acl:default` gives Read to everything inside that has no rules of its
+ * own, then the folders someone writes, which need rules of their own (WAC
+ * gives a folder one inherited rule set or its own, never a mix).
+ */
+export const MEMBER_READ_COLLECTIVE = [
+  "collective/",
+  "collective/snapshots/",
+  "collective/confrontations/",
+  "collective/actions/",
+  "collective/briefs/",
+  "collective/principles/",
+];
 
 /**
  * The folders above that apply to this collective. They exist for the
@@ -369,7 +386,8 @@ export const MEMBER_READ_OPTIONAL = ["depots/", "confrontations/", "chantiers/",
  * alone, whatever folders its pod happens to hold.
  */
 function memberFolders(collective: Collective): string[] {
-  return collective.sharing ? MEMBER_READ_OPTIONAL : [];
+  if (!collective.sharing) return [];
+  return collective.layout === "collective" ? MEMBER_READ_COLLECTIVE : MEMBER_READ_OPTIONAL;
 }
 
 /**
@@ -391,8 +409,15 @@ export async function memberReadTargets(collective: Collective, owner: string): 
   const optional = memberFolders(collective).map((p) => new URL(p, collective.configUrl).href);
   const present = await Promise.all(optional.map(exists));
   const targets = [collective.roster, ...optional.filter((_, i) => present[i])];
+  // In the collective/ layout, what only reads may follow collective/'s
+  // acl:default: granting there covers it, so it is skipped, not refused.
+  // collective/ itself must have rules of its own.
+  const home = collective.layout === "collective" ? new URL("collective/", collective.configUrl).href : null;
+  const kept: string[] = [];
   for (const target of targets) {
     const access = await getAccess(target, owner);
+    if (access.inherited && home && target !== home && target.startsWith(home)) continue;
+    kept.push(target);
     if (access.inherited) {
       throw adminError(
         "acl-inherited",
@@ -401,7 +426,7 @@ export async function memberReadTargets(collective: Collective, owner: string): 
       );
     }
   }
-  return targets;
+  return kept;
 }
 
 export async function grantMemberRead(targets: string[], owner: string, webId: string): Promise<void> {
@@ -483,9 +508,9 @@ export interface MemberView extends Person {
   announced: string[];
 }
 
-export function memberState(person: Person, group: string): MembershipState {
+export function memberState(person: Person, collective: string | Pick<Collective, "group" | "movedFrom">): MembershipState {
   if (!person.profile) return "unknown";
-  return declaresMembership(person.profile, group) ? "member" : "left";
+  return declaresMembership(person.profile, collective) ? "member" : "left";
 }
 
 /**
@@ -513,7 +538,7 @@ export async function readMembers(
   return members.map((entry, i) => ({
     ...persons[i],
     nick: entry.nick,
-    state: memberState(persons[i], collective.group),
+    state: memberState(persons[i], collective),
     canReadRoster: readers.has(entry.webId) || entry.webId === owner,
     missing:
       entry.webId === owner
