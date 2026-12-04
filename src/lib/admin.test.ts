@@ -54,6 +54,7 @@ const { NS } = await import("./vocab");
 const POD = "https://pod.example/hs/";
 const COLLECTIVE = {
   configUrl: POD + "config.ttl",
+  layout: "root" as const,
   group: POD + "config.ttl#hs",
   name: "HyperScope",
   roster: POD + "membres.ttl",

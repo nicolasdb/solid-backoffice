@@ -174,10 +174,10 @@ function joinStep(view: CollectiveView, i: number, profile: MemberDeclaration): 
 
 function renderRunError(reason: string): string {
   return renderError({
-    title: "Your collective's config.ttl cannot be used",
+    title: "Your collective's description cannot be used",
     detail: reason,
     recovery:
-      "This account has a config.ttl at its pod root, so it runs a collective, " +
+      "This account has a collective.ttl (or config.ttl) at its pod root, so it runs a collective, " +
       "but it cannot be used as it is. Compare it with docs/reference/collective-files.md.",
     technical: reason,
   });

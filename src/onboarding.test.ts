@@ -10,6 +10,7 @@ const WEBID = "https://pod.example/neil/profile/card#me";
 const POD = "https://pod.example/neil/";
 const COLLECTIVE = {
   configUrl: "https://pod.example/hs/config.ttl",
+  layout: "root" as const,
   group: "https://pod.example/hs/config.ttl#hs",
   name: "HyperScope",
   roster: "https://pod.example/hs/membres.ttl",
@@ -48,6 +49,7 @@ let extraCollectives: import("./lib/collective").Collective[] = [];
 /** A membership-only collective (no sc:feature sc:Sharing, solid-kit ADR 006 §7). */
 const OPENFAB = {
   configUrl: "https://pod.example/openfab/config.ttl",
+  layout: "root" as const,
   group: "https://pod.example/openfab/config.ttl#openfab",
   name: "OpenFab",
   roster: "https://pod.example/openfab/membres.ttl",
@@ -492,6 +494,7 @@ describe("slice A — the member's side of the handshake", () => {
     const OTHER = {
       ...COLLECTIVE,
       configUrl: "https://pod.example/mom/config.ttl",
+      layout: "root" as const,
       group: "https://pod.example/mom/config.ttl#mom",
       name: "Maps of Making",
       agent: "https://pod.example/mom/agent#me",
