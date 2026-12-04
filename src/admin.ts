@@ -25,7 +25,9 @@ import {
   type MemberView,
   type Person,
 } from "./lib/admin";
-import { declaresMembership, type Collective } from "./lib/collective";
+import { declaresMembership, loadCollective, type Collective } from "./lib/collective";
+import { canMove, moveCollective, type MoveCheck } from "./lib/relayout";
+import { tellMembers } from "./lib/follow-move";
 import { describePodError } from "./lib/pod";
 import { webIdName } from "./ui/address";
 import { announce } from "./ui/a11y";
@@ -57,6 +59,8 @@ export interface RunView {
   /** What could not be read, per part of the screen. */
   inboxError: string | null;
   membersError: string | null;
+  /** Found by its config.ttl: whether it can move to its own folder now (ADR 006 §10). */
+  move?: MoveCheck | null;
 }
 
 export async function loadRun(collective: Collective, owner: string): Promise<RunView> {
@@ -72,6 +76,8 @@ export async function loadRun(collective: Collective, owner: string): Promise<Ru
     return Promise.all(joins.map(async (message) => ({ message, person: await readPerson(message.actor!) })));
   });
   const roster = readRoster(collective);
+  const moveCheck: Promise<MoveCheck | null> =
+    collective.layout === "root" ? canMove(collective).catch((err) => ({ ok: false as const, reason: describePodError(err) })) : Promise.resolve(null);
 
   let members: MemberView[] = [];
   let nicks = new Map<string, string>();
@@ -85,7 +91,7 @@ export async function loadRun(collective: Collective, owner: string): Promise<Ru
       membersError = describePodError(err);
     }
   );
-  const [messages, joins] = await Promise.all([inbox, joinsRead, membersRead]);
+  const [messages, joins, , move] = await Promise.all([inbox, joinsRead, membersRead, moveCheck]);
   const listed = new Set(members.map((m) => m.webId));
 
   // Held nicks, plus those proposed to earlier requests on this screen: two
@@ -110,7 +116,7 @@ export async function loadRun(collective: Collective, owner: string): Promise<Ru
   const others = messages.filter(
     (m) => !joins.some((j) => j.message === m) && !((m.type === "Announce" || m.type === "Undo") && m.actor && listed.has(m.actor))
   );
-  return { collective, owner, requests, members, others, inboxError, membersError };
+  return { collective, owner, requests, members, others, inboxError, membersError, move };
 }
 
 /* ── Rendering ─────────────────────────────────────────────────────────── */
@@ -362,6 +368,8 @@ export function renderRunView(view: RunView): string {
       "run-head"
     )}
 
+    ${view.move ? moveStep(view.move) : ""}
+
     <nav class="jump" aria-label="Sections">
       <button type="button" class="chip" data-jump="run-requests">Requests <span>${requestCount}</span></button>
       <button type="button" class="chip" data-jump="run-members">Members <span>${memberCount}</span></button>
@@ -392,12 +400,106 @@ export function renderRunView(view: RunView): string {
     </div>`;
 }
 
+/* ── Moving to the new layout (ADR 006 §10) ─────────────────────────────── */
+
+/** One quiet step on a collective found by its config.ttl; the button says no, with why, when it cannot move yet. */
+function moveStep(check: MoveCheck): string {
+  return `
+    <section class="step is-quiet" id="move-step">
+      <h2 class="step-title">Move to the new layout</h2>
+      <p class="meta">Everything the collective keeps goes into one <code>collective/</code> folder, with English names, described by <code>collective.ttl</code> (solid-kit ADR 006 §10).</p>
+      ${
+        check.ok
+          ? `<p id="move-ask"><button type="button" class="ghost" id="move-start">Move to the new layout</button></p>
+             <div id="move-confirm" hidden>
+               <p class="meta">The roster is copied to <code>collective/members.ttl</code> and each member can read it there. <code>config.ttl</code> then keeps one line saying where the collective moved, and the old roster and empty folders are deleted. Each member gets a message in their inbox to follow.</p>
+               <p class="actions"><button type="button" id="move-now">Move now</button>
+                 <button type="button" class="ghost" id="move-cancel">Not now</button></p>
+             </div>`
+          : `<p><button type="button" class="ghost" disabled>Move to the new layout</button></p>
+             <p class="meta">${esc(check.reason)}</p>`
+      }
+      <ol class="plain-list meta move-log" aria-live="polite" hidden></ol>
+      <div class="move-report"></div>
+      <p class="step-error error" role="alert" hidden></p>
+    </section>`;
+}
+
+/** Shown when a move stopped before config.ttl became the forwarding note (`HalfMovedError`). */
+export function finishMoveStep(): string {
+  return `
+    <section class="step" id="move-step">
+      <h2 class="step-title">Finish the move</h2>
+      <p class="meta">Your collective was moving to its own folder, and the move stopped before <code>config.ttl</code> said where it went. Finishing does only what is left, then tells your members.</p>
+      <p><button type="button" id="move-now">Finish the move</button></p>
+      <ol class="plain-list meta move-log" aria-live="polite" hidden></ol>
+      <div class="move-report"></div>
+      <p class="step-error error" role="alert" hidden></p>
+    </section>`;
+}
+
+/**
+ * The move, then `tellMembers`: progress lines while it runs, then who was
+ * told and who has no inbox. The screen redraws only on "Done", so the
+ * report stays readable.
+ */
+async function performMove(section: HTMLElement, collective: Collective, owner: string, rerender: () => void): Promise<void> {
+  const log = section.querySelector<HTMLOListElement>(".move-log")!;
+  log.hidden = false;
+  const line = (text: string) => {
+    const item = document.createElement("li");
+    item.textContent = text;
+    log.append(item);
+  };
+  const { collective: moved, kept } = await moveCollective(collective, owner, line);
+  line("Tell each member in their inbox");
+  const report = await tellMembers(moved, owner);
+  const list = (ids: string[]) => ids.map((id) => `<li><code>${esc(id)}</code></li>`).join("");
+  const told = report.told.length;
+  section.querySelector<HTMLElement>(".move-report")!.innerHTML = `
+    <p class="lead">${esc(moved.name)} is in its own folder now. ${told} ${told === 1 ? "member was" : "members were"} told in their inbox.</p>
+    ${report.noInbox.length ? `<p class="meta">No inbox, so tell them another way:</p><ul class="plain-list">${list(report.noInbox)}</ul>` : ""}
+    ${report.failed.length ? `<p class="meta">Could not be told:</p><ul class="plain-list">${report.failed.map((f) => `<li><code>${esc(f.webId)}</code> <span class="meta">${esc(f.reason)}</span></li>`).join("")}</ul>` : ""}
+    ${kept.length ? `<p class="meta">Left at the old place:</p><ul class="plain-list">${kept.map((k) => `<li>${esc(k)}</li>`).join("")}</ul>` : ""}
+    <p><button type="button" id="move-done">Done</button></p>`;
+  section.querySelector<HTMLButtonElement>("#move-done")!.addEventListener("click", rerender);
+  announce(`${moved.name} moved. ${told} told.`);
+}
+
+/** Wires the move step, whichever of the two is on screen. `collective` is read only when the move starts. */
+export function bindMove(app: HTMLElement, collective: () => Promise<Collective>, owner: string, rerender: () => void): void {
+  const section = app.querySelector<HTMLElement>("#move-step");
+  const now = section?.querySelector<HTMLButtonElement>("#move-now");
+  if (!section || !now) return;
+  const ask = section.querySelector<HTMLElement>("#move-ask");
+  const confirm = section.querySelector<HTMLElement>("#move-confirm");
+  section.querySelector<HTMLButtonElement>("#move-start")?.addEventListener("click", () => {
+    ask!.hidden = true;
+    confirm!.hidden = false;
+    now.focus();
+  });
+  section.querySelector<HTMLButtonElement>("#move-cancel")?.addEventListener("click", () => {
+    confirm!.hidden = true;
+    ask!.hidden = false;
+  });
+  now.addEventListener("click", () => {
+    section.querySelector<HTMLButtonElement>("#move-cancel")?.setAttribute("hidden", "");
+    void run(now, async () => performMove(section, await collective(), owner, rerender), () => {});
+  });
+}
+
+/** "Finish the move": the move starts again from config.ttl, which still describes the collective. */
+export function bindFinishMove(app: HTMLElement, before: string, owner: string, rerender: () => void): void {
+  bindMove(app, () => loadCollective(before), owner, rerender);
+}
+
 /* ── Wiring ────────────────────────────────────────────────────────────── */
 
 export function bindRun(app: HTMLElement, view: RunView, rerender: () => void): void {
   const { collective, owner } = view;
 
   bindCopy(app);
+  if (view.move?.ok) bindMove(app, async () => collective, owner, rerender);
 
   app.querySelectorAll<HTMLButtonElement>("[data-jump]").forEach((button) => {
     button.addEventListener("click", () => {

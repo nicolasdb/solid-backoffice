@@ -27,6 +27,21 @@ vi.mock("./lib/admin", async (importOriginal) => ({
   grantMemberRead: async (_t: string[], _o: string, webId: string) => void calls.push(`grant ${webId}`),
 }));
 
+vi.mock("./lib/relayout", () => ({
+  canMove: async () => ({ ok: true }),
+  moveCollective: async (c: { group: string }, _o: string, onProgress?: (line: string) => void) => {
+    calls.push(`move ${c.group}`);
+    onProgress?.("Create collective/");
+    return { collective: { ...c, group: c.group.replace("config.ttl", "collective.ttl"), movedFrom: c.group }, kept: [] };
+  },
+}));
+vi.mock("./lib/follow-move", () => ({
+  tellMembers: async (c: { group: string }) => {
+    calls.push(`tell ${c.group}`);
+    return { told: ["https://pod.example/amina/profile/card#me"], noInbox: ["https://pod.example/zoe/profile/card#me"], failed: [] };
+  },
+}));
+
 const { renderRunView, bindRun, invitationFace } = await import("./admin");
 type RunView = import("./admin").RunView;
 
@@ -264,6 +279,35 @@ describe("You run", () => {
     chips[1].click();
     expect(document.activeElement!.id).toBe("run-members");
     expect(location.hash).toBe(before);
+  });
+});
+
+describe("moving to the new layout (ADR 006 §10)", () => {
+  it("is not offered beside a collective.ttl, and says why it cannot move yet", () => {
+    expect(render().querySelector("#move-step")).toBeNull();
+    view = { ...view, move: { ok: false, reason: "It holds snapshots or confrontations (depots/ is not empty)." } };
+    const step = render().querySelector("#move-step")!;
+    expect(step.querySelector("button")!.disabled).toBe(true);
+    expect(step.textContent).toContain("depots/ is not empty");
+    expect(step.querySelector("#move-now")).toBeNull();
+  });
+
+  it("confirms inline, then moves, tells the members, lists who has no inbox, and redraws only on Done", async () => {
+    view = { ...view, move: { ok: true } };
+    const app = render();
+    expect(app.querySelector<HTMLElement>("#move-confirm")!.hidden).toBe(true);
+    app.querySelector<HTMLButtonElement>("#move-start")!.click();
+    expect(app.querySelector<HTMLElement>("#move-confirm")!.hidden).toBe(false);
+    app.querySelector<HTMLButtonElement>("#move-now")!.click();
+    await tick();
+    await tick();
+    expect(calls).toEqual([`move ${COLLECTIVE.group}`, `tell ${POD}collective.ttl#hs`]);
+    expect(app.querySelector(".move-log")!.textContent).toContain("Create collective/");
+    const report = app.querySelector(".move-report")!.textContent!;
+    expect(report).toContain("1 member was told");
+    expect(report).toContain("zoe");
+    app.querySelector<HTMLButtonElement>("#move-done")!.click();
+    expect(calls).toContain("rerender");
   });
 });
 

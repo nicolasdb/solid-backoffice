@@ -25,6 +25,7 @@ import {
   readOwnProfile,
   type Collective,
   type CollectiveLoadError,
+  type HalfMovedError,
   type MemberDeclaration,
   type MembershipState,
 } from "./lib/collective";
@@ -74,6 +75,8 @@ export interface Loaded {
   run: RunView | null;
   /** This account's config.ttl exists but cannot be used. */
   runError: string | null;
+  /** A move to collective.ttl that stopped halfway (`relayout.ts`): offered "Finish the move". */
+  halfMoved?: { entry: string; before: string } | null;
   profile: MemberDeclaration;
   /** `<pod>/inbox/` exists but the profile does not advertise it. */
   unadvertisedInbox: string | null;
@@ -94,9 +97,12 @@ export interface Loaded {
 export async function load(webId: string, podUrl: string): Promise<Loaded> {
   // Every read that does not need another one's answer starts at once: on a
   // real network each round of waiting costs a round trip (L5, slices.md).
-  const runLoad: Promise<{ run: Loaded["run"]; runError: string | null }> = findRunCollective(podUrl)
-    .then(async (own) => ({ run: own ? await loadRun(own, webId) : null, runError: null }))
-    .catch((err) => ({ run: null, runError: describePodError(err) }));
+  const runLoad: Promise<Pick<Loaded, "run" | "runError" | "halfMoved">> = findRunCollective(podUrl)
+    .then(async (own) => ({ run: own ? await loadRun(own, webId) : null, runError: null, halfMoved: null }))
+    .catch((err) => {
+      const half = (err as HalfMovedError).code === "half-moved" ? (err as HalfMovedError) : null;
+      return { run: null, runError: describePodError(err), halfMoved: half && { entry: half.entry, before: half.before } };
+    });
   const invited = pendingInvite();
 
   let profile: MemberDeclaration;
@@ -165,7 +171,7 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
       };
     })
   );
-  const [{ run, runError }, unadvertisedInbox, all] = await Promise.all([runLoad, inboxCheck, views]);
+  const [{ run, runError, halfMoved }, unadvertisedInbox, all] = await Promise.all([runLoad, inboxCheck, views]);
   for (const view of all) {
     view.alsoSharedWith = all.filter((o) => o !== view && o.published && o.folderUrl === view.folderUrl).map((o) => o.collective);
   }
@@ -185,7 +191,7 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
     setInvite(null);
   }
   const collectives = all.filter((c) => c.collective.group !== run?.collective.group);
-  return { run, runError, profile, unadvertisedInbox, collectives, broken, other };
+  return { run, runError, halfMoved, profile, unadvertisedInbox, collectives, broken, other };
 }
 
 /** `<pod>/inbox/` when it exists although the profile does not advertise it. */
