@@ -5,7 +5,9 @@
  * screen is drawn again from the pod and the run card takes its place.
  * The writes and their order are src/lib/setup.ts's.
  */
-import { setUpCollective, slugProblem, type SetupChoices } from "./lib/setup";
+import { setUpCollective, setUpLine, slugProblem, type SetupChoices, type SetupProgress } from "./lib/setup";
+import { announce } from "./ui/a11y";
+import { toast } from "./ui/patterns";
 import { isValidWebId } from "./lib/acl";
 import { slugify } from "./lib/pod";
 import { bindForm } from "./bind";
@@ -56,7 +58,7 @@ export function renderSetupStep(): string {
 }
 
 /** Reads the form; throws, naming the field, before anything is written. */
-export function choicesFrom(form: HTMLFormElement): SetupChoices {
+export function formChoices(form: HTMLFormElement): SetupChoices {
   const value = (name: string) => ((form.elements.namedItem(name) as HTMLInputElement | null)?.value ?? "").trim();
   const sharing = (form.elements.namedItem("sharing") as HTMLInputElement).checked;
   const slug = value("slug");
@@ -96,14 +98,20 @@ export function bindSetup(app: HTMLElement, ctx: ViewContext): void {
   });
 
   bindForm(app, "#setup-form", async () => {
-    const choices = choicesFrom(form);
+    const choices = formChoices(form);
     const list = form.querySelector<HTMLOListElement>(".setup-progress")!;
     list.replaceChildren();
     list.hidden = false;
-    await setUpCollective(ctx.podUrl, ctx.webId, choices, ({ step, changed }) => {
+    const done: SetupProgress[] = [];
+    await setUpCollective(ctx.podUrl, ctx.webId, choices, (p) => {
+      done.push(p);
       const item = document.createElement("li");
-      item.textContent = changed ? step.label : `${step.label}: already there`;
+      item.textContent = p.changed ? p.step.label : `${p.step.label}: already there`;
       list.append(item);
     });
+    // The screen is drawn again at once: the outcome stays in one line.
+    const line = setUpLine(choices.name, done);
+    toast(line);
+    announce(line);
   }, ctx.rerender);
 }

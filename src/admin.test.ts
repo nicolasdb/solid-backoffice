@@ -27,7 +27,12 @@ vi.mock("./lib/admin", async (importOriginal) => ({
   grantMemberRead: async (_t: string[], _o: string, webId: string) => void calls.push(`grant ${webId}`),
 }));
 
-const { renderRunView, bindRun, invitationFace } = await import("./admin");
+vi.mock("./lib/setup", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./lib/setup")>()),
+  finishSetUp: async (c: { configUrl: string }) => void calls.push(`finish ${c.configUrl}`),
+}));
+
+const { renderRunView, bindRun, invitationFace, runSummary } = await import("./admin");
 type RunView = import("./admin").RunView;
 
 const POD = "https://pod.example/hs/";
@@ -271,5 +276,17 @@ describe("the invitation link", () => {
   it("shows the app's host and the config's tail; copies the whole link", () => {
     const link = "https://test.nicolasdb.eu/?collective=https://pod.nicolasdb.eu/hyperscope/config.ttl";
     expect(invitationFace(link)).toBe("test.nicolasdb.eu/?collective=…/hyperscope/config.ttl");
+  });
+});
+
+describe("a set-up left half-done", () => {
+  it("offers one step to finish it, and says so on the card", async () => {
+    expect(render().querySelector("#finish-setup")).toBeNull();
+    view = { ...view, unfinished: true };
+    expect(runSummary(view)).toMatch(/not finished/);
+    const app = render();
+    app.querySelector<HTMLButtonElement>("#finish-setup")!.click();
+    await tick();
+    expect(calls).toEqual([`finish ${POD}config.ttl`, "rerender"]);
   });
 });
