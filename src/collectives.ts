@@ -22,14 +22,15 @@ import {
 import { announce } from "./ui/a11y";
 import { esc, renderError, toast } from "./ui/patterns";
 import { bindButton, bindForm } from "./bind";
-import { runSummary, type RunView } from "./admin";
+import { bindFinishMove, finishMoveStep, runSummary, type RunView } from "./admin";
+import { bindSetup, renderSetupStep } from "./setup-view";
 import { collectiveFromInput, pendingInvite, setInvite } from "./invite";
 import { routeHref } from "./router";
 import { answerLabel, answerPill, declared, stateLabel, statePill, step } from "./steps";
 import type { CollectiveView, Loaded, ViewContext } from "./onboarding";
 
 export function renderCollectivesView(data: Loaded): string {
-  const { run, runError, profile, collectives, broken, other } = data;
+  const { run, runError, halfMoved, profile, collectives, broken, other } = data;
   const joined = collectives.map((c, i) => [c, i] as const).filter(([c]) => declared(c.state));
   const notJoined = collectives.map((c, i) => [c, i] as const).filter(([c]) => !declared(c.state));
 
@@ -40,7 +41,7 @@ export function renderCollectivesView(data: Loaded): string {
     </div>
     <div class="stack collectives-main">
       ${run ? runCard(run) : ""}
-      ${runError ? `<section class="step">${renderRunError(runError)}</section>` : ""}
+      ${halfMoved ? finishMoveStep() : runError ? `<section class="step">${renderRunError(runError)}</section>` : ""}
 
       <h2 class="section-title">You belong to</h2>
       ${joined.length ? "" : `<p class="lead">No collective yet.</p>`}
@@ -50,6 +51,7 @@ export function renderCollectivesView(data: Loaded): string {
       ${notJoined.map(([c, i]) => joinStep(c, i, profile)).join("")}
       ${broken.map((b) => `<section class="step">${renderBroken(b)}</section>`).join("")}
       ${stepFindCollective(collectives.length === 0)}
+      ${!run && !runError ? renderSetupStep() : ""}
       ${
         other.length
           ? `<p class="meta">Other memberships in your profile, not managed here:
@@ -72,6 +74,7 @@ export function alreadyJoined(found: Collective, data: Loaded): string | null {
 export function bindCollectives(app: HTMLElement, data: Loaded, ctx: ViewContext): void {
   const { webId, rerender } = ctx;
   const { profile, collectives, broken } = data;
+  if (data.halfMoved) bindFinishMove(app, data.halfMoved.before, webId, rerender);
 
   bindForm(app, "#find-form", async (form) => {
     const address = collectiveFromInput((form.elements.namedItem("address") as HTMLInputElement).value);
@@ -88,6 +91,8 @@ export function bindCollectives(app: HTMLElement, data: Loaded, ctx: ViewContext
     }
     setInvite(address);
   }, rerender);
+
+  bindSetup(app, ctx);
 
   broken.forEach((entry) => {
     const id = `dismiss-broken-${encodeURIComponent(entry.address)}`;

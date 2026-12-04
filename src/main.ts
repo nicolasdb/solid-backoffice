@@ -41,6 +41,10 @@ function esc(value: string): string {
 async function main(): Promise<void> {
   // Before sign-in: the redirect back from the provider drops the query string.
   captureInvite();
+  // Before the session is restored: a silent restore goes through the
+  // provider and puts back the address it left from, so a ?start= still
+  // there would stay in the address bar of a signed-in screen.
+  const start = takeStartMode();
   // Before anything renders: the login screen shows its values.
   await loadInstance();
   const state = await completeLogin();
@@ -49,7 +53,8 @@ async function main(): Promise<void> {
     await renderLoginView(
       state.offline
         ? "Could not reach the identity layer from here — check the connection, or try again from the app's own address."
-        : undefined
+        : undefined,
+      start
     );
     return;
   }
@@ -66,25 +71,29 @@ async function main(): Promise<void> {
 }
 
 /** Sign in, or create an account on our provider: src/signup.ts. */
-async function renderLoginView(message?: string): Promise<void> {
+async function renderLoginView(message?: string, mode?: "signup"): Promise<void> {
   // The provider's layout first, so the landing shows pod addresses its way.
   const provider = instance().signupProvider;
   if (provider) await readDescriptor(provider);
-  renderWelcome(app, { provider, message, mode: startMode() });
+  renderWelcome(app, { provider, message, mode });
 }
 
 /**
  * `?start=signup` opens the sign-up form directly: the pod server's welcome
  * page links here that way ("Start here", solid-css-overlay#66), so a
  * newcomer does not land on Sign in and look for "Create an account". Read
- * once, then dropped from the address, so a later sign-out shows Sign in.
+ * once at start-up, then dropped from the address, so a later sign-out
+ * shows Sign in and a signed-in screen never carries it. First version
+ * (0.4.0) read it only when drawing Sign in: someone already signed in kept
+ * `?start=signup` on every screen.
  */
-function startMode(): "signup" | undefined {
+function takeStartMode(): "signup" | undefined {
   const url = new URL(location.href);
-  if (url.searchParams.get("start") !== "signup") return undefined;
+  if (!url.searchParams.has("start")) return undefined;
+  const mode = url.searchParams.get("start") === "signup" ? "signup" : undefined;
   url.searchParams.delete("start");
   history.replaceState(history.state, "", url.pathname + url.search + url.hash);
-  return "signup";
+  return mode;
 }
 
 function renderLoadingView(webId: string): void {

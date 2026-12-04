@@ -702,6 +702,53 @@ member through the new flow.
    one block, its spacing kept, scrolled sideways on a phone; headings and
    paragraphs spaced. Both themes.
 
+## Set up a collective · the collective/ layout
+
+Not yet run. On backoffice.nicolasdb.eu, two throwaway accounts with no
+`collective.ttl` or `config.ttl`.
+
+1. Collectives shows "Set up a collective on this pod" as a quiet step under
+   joining. The short name follows the title until typed, and is said to be
+   permanent.
+2. Sharing off: title "Test", submit. A line says it is set up; the run card
+   appears. In Pods: `collective.ttl`, `inbox/`, `collective/members.ttl`,
+   `collective/guide/README.md`, no pipeline folders.
+3. Private window: `collective.ttl` and `collective/guide/README.md` open;
+   `collective/` and `collective/members.ttl` answer 401.
+4. From a second account, open the invitation link, ask to join; accept it
+   on the first. The member opens `collective/members.ttl` and is in it.
+5. Second throwaway, sharing on, an agent WebID and one confronter. Rules:
+   `snapshots/` agent Can edit; `confrontations/`, `actions/`, `briefs/`
+   confronter Can edit; `principles/` both read; `inbox/` signed-in
+   Append, agent Read.
+6. Cut the network after a few lines, reconnect, open the collective: "Finish
+   setting up" writes only what is missing, and no grant on `inbox/` is lost.
+
+## Move to the new layout · then members follow
+
+Not yet run. First on a throwaway old-layout pod, then mom-team, Syntonie,
+OpenFab, one at a time.
+
+1. Throwaway: `config.ttl`, `membres.ttl`, `inbox/`, `principles/` with a
+   file, one accepted member with an inbox, one without. Its tab → "Move to
+   the new layout" → "Move now". Progress lines, then who was told and who
+   has no inbox. `config.ttl` holds only
+   `<#name> owl:sameAs <collective.ttl#name>`, still public; `membres.ttl`
+   is gone; `principles/` is `collective/principles/` with its own rules.
+2. As the member: their inbox holds an `as:Move`; Collectives shows "Follow
+   the move". Before and after following they are "Member" on the owner's
+   screen; after, their profile names `collective.ttl#name` only, and the
+   button is gone after a reload. Sharing: `settings/collectives.ttl` names
+   the new IRI, same folder, and the collective's inbox has a new
+   `as:Announce`.
+3. Forged: POST an `as:Move` whose target the old `config.ttl` does not
+   forward to. Nothing in the profile changes.
+4. HyperScope (`depots/` not empty): the step is disabled and names
+   `depots/`.
+5. Half-moved: put a describing `config.ttl` back by hand: Collectives offers
+   "Finish the move". Leave `membres.ttl` back at the root: the tab offers
+   "Finish the move", which removes it and tells the members again.
+
 ## Creating a collective · OpenFab on Maps of Making
 
 Not yet run. On the Maps of Making provider, signed in as a new OpenFab

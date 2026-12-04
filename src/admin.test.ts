@@ -27,7 +27,33 @@ vi.mock("./lib/admin", async (importOriginal) => ({
   grantMemberRead: async (_t: string[], _o: string, webId: string) => void calls.push(`grant ${webId}`),
 }));
 
-const { renderRunView, bindRun, invitationFace } = await import("./admin");
+vi.mock("./lib/relayout", () => ({
+  canMove: async () => ({ ok: true }),
+  leftovers: async () => [],
+  finishMoveTail: async (c: { group: string; movedFrom: string }, _o: string, onProgress?: (line: string) => void) => {
+    calls.push(`finish move ${c.group}`);
+    onProgress?.("Delete the old roster, membres.ttl");
+    return { collective: { ...c, group: c.movedFrom.replace("config.ttl", "collective.ttl") }, kept: [] };
+  },
+  moveCollective: async (c: { group: string }, _o: string, onProgress?: (line: string) => void) => {
+    calls.push(`move ${c.group}`);
+    onProgress?.("Create collective/");
+    return { collective: { ...c, group: c.group.replace("config.ttl", "collective.ttl"), movedFrom: c.group }, kept: [] };
+  },
+}));
+vi.mock("./lib/follow-move", () => ({
+  tellMembers: async (c: { group: string }) => {
+    calls.push(`tell ${c.group}`);
+    return { told: ["https://pod.example/amina/profile/card#me"], noInbox: ["https://pod.example/zoe/profile/card#me"], failed: [] };
+  },
+}));
+
+vi.mock("./lib/setup", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./lib/setup")>()),
+  finishSetUp: async (c: { configUrl: string }) => void calls.push(`finish ${c.configUrl}`),
+}));
+
+const { renderRunView, bindRun, invitationFace, runSummary } = await import("./admin");
 type RunView = import("./admin").RunView;
 
 const POD = "https://pod.example/hs/";
@@ -267,9 +293,71 @@ describe("You run", () => {
   });
 });
 
+describe("moving to the new layout (ADR 006 §10)", () => {
+  it("is not offered beside a collective.ttl, and says why it cannot move yet", () => {
+    expect(render().querySelector("#move-step")).toBeNull();
+    view = { ...view, move: { ok: false, reason: "It holds snapshots or confrontations (depots/ is not empty)." } };
+    const step = render().querySelector("#move-step")!;
+    expect(step.querySelector("button")!.disabled).toBe(true);
+    expect(step.textContent).toContain("depots/ is not empty");
+    expect(step.querySelector("#move-now")).toBeNull();
+  });
+
+  it("confirms inline, then moves, tells the members, lists who has no inbox, and redraws only on Done", async () => {
+    view = { ...view, move: { ok: true } };
+    const app = render();
+    expect(app.querySelector<HTMLElement>("#move-confirm")!.hidden).toBe(true);
+    app.querySelector<HTMLButtonElement>("#move-start")!.click();
+    expect(app.querySelector<HTMLElement>("#move-confirm")!.hidden).toBe(false);
+    app.querySelector<HTMLButtonElement>("#move-now")!.click();
+    await tick();
+    await tick();
+    expect(calls).toEqual([`move ${COLLECTIVE.group}`, `tell ${POD}collective.ttl#hs`]);
+    expect(app.querySelector(".move-log")!.textContent).toContain("Create collective/");
+    const report = app.querySelector(".move-report")!.textContent!;
+    expect(report).toContain("1 member was told");
+    expect(report).toContain("zoe");
+    app.querySelector<HTMLButtonElement>("#move-done")!.click();
+    expect(calls).toContain("rerender");
+  });
+});
+
+describe("finishing a move that stopped after the note", () => {
+  it("lists what is left, finishes it, then tells the members again", async () => {
+    const moved = { ...COLLECTIVE, configUrl: POD + "collective.ttl", layout: "collective" as const, group: POD + "collective.ttl#hs", movedFrom: COLLECTIVE.group };
+    view = { ...view, collective: moved, moveLeft: [POD + "membres.ttl", POD + "principles/"] };
+    const app = render();
+    const step = app.querySelector("#move-step")!;
+    expect(step.textContent).toContain("membres.ttl");
+    expect(step.textContent).toContain("principles/");
+    app.querySelector<HTMLButtonElement>("#move-now")!.click();
+    await tick();
+    await tick();
+    expect(calls).toEqual([`finish move ${moved.group}`, `tell ${moved.group}`]);
+    expect(app.querySelector(".move-log")!.textContent).toContain("old roster");
+  });
+
+  it("is not shown while the set-up itself is unfinished", () => {
+    view = { ...view, move: null, unfinished: true };
+    expect(render().querySelector("#move-step")).toBeNull();
+  });
+});
+
 describe("the invitation link", () => {
   it("shows the app's host and the config's tail; copies the whole link", () => {
     const link = "https://test.nicolasdb.eu/?collective=https://pod.nicolasdb.eu/hyperscope/config.ttl";
     expect(invitationFace(link)).toBe("test.nicolasdb.eu/?collective=…/hyperscope/config.ttl");
+  });
+});
+
+describe("a set-up left half-done", () => {
+  it("offers one step to finish it, and says so on the card", async () => {
+    expect(render().querySelector("#finish-setup")).toBeNull();
+    view = { ...view, unfinished: true };
+    expect(runSummary(view)).toMatch(/not finished/);
+    const app = render();
+    app.querySelector<HTMLButtonElement>("#finish-setup")!.click();
+    await tick();
+    expect(calls).toEqual([`finish ${POD}config.ttl`, "rerender"]);
   });
 });

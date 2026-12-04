@@ -386,7 +386,9 @@ export const MEMBER_READ_COLLECTIVE = [
  * alone, whatever folders its pod happens to hold.
  */
 function memberFolders(collective: Collective): string[] {
-  if (!collective.sharing) return [];
+  // Beside a collective.ttl the roster follows collective/'s rules, so
+  // granting there is what lets a member read it, sharing or not.
+  if (!collective.sharing) return collective.layout === "collective" ? ["collective/"] : [];
   return collective.layout === "collective" ? MEMBER_READ_COLLECTIVE : MEMBER_READ_OPTIONAL;
 }
 
