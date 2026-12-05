@@ -18,6 +18,16 @@ describe("describeMessage", () => {
     expect(say({ rawType: AS + "Move", target: "https://pod.example/syntonie/collective.ttl#s" }, new Map([[SYN, "S"]])))
       .toBe("S moved to …/syntonie/collective.ttl#s.");
   });
+  it("names the collective of an Accept and the target of a Move, by IRI", () => {
+    const COLL = "https://syntonie.pod.example/collective.ttl#syntonie";
+    const names = new Map([[SYN, "Syntonie"], [COLL, "Syntonie asbl"]]);
+    expect(say({ rawType: AS + "Accept", target: COLL }, names)).toBe("Syntonie accepted you into Syntonie asbl.");
+    expect(say({ rawType: AS + "Move", target: COLL }, names)).toBe("Syntonie moved to Syntonie asbl.");
+  });
+  it("shows the short address of a collective whose name was not read", () => {
+    expect(say({ rawType: AS + "Accept", target: "https://other.example/collective.ttl#c" }, new Map([[SYN, "S"]])))
+      .toBe("S accepted you into other.example/collective.ttl#c.");
+  });
   it("keeps a generic line with the short type for an unknown type", () => {
     expect(say({ rawType: "https://example.org/ns#Like" })).toBe("A message of type Like.");
     expect(shortType(null)).toBe("unknown");

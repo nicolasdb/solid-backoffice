@@ -27,6 +27,8 @@ export interface Descriptor {
   onboard: string | null;
   /** The connector's public address, elsewhere: shown, never called. */
   connector: string | null;
+  /** The provider's own backoffice (`apps.backoffice.url`): where its members are sent, shown and linked, never called. */
+  backoffice: string | null;
 }
 
 const cache = new Map<string, Promise<Descriptor | null>>();
@@ -87,6 +89,8 @@ export function parseDescriptor(issuer: string, raw: unknown): Descriptor | null
       return null;
     }
   };
+  const apps = (r.apps && typeof r.apps === "object" ? r.apps : {}) as Record<string, unknown>;
+  const backoffice = (apps.backoffice as { url?: unknown } | undefined)?.url;
   const connector = (caps.connector as { url?: unknown } | undefined)?.url;
   return {
     software: typeof r.software === "string" ? r.software : null,
@@ -95,6 +99,7 @@ export function parseDescriptor(issuer: string, raw: unknown): Descriptor | null
     account: path("account"),
     onboard: path("onboard"),
     connector: typeof connector === "string" && /^https?:\/\//.test(connector) ? connector : null,
+    backoffice: typeof backoffice === "string" && /^https?:\/\//.test(backoffice) ? backoffice : null,
   };
 }
 

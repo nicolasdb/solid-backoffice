@@ -20,7 +20,7 @@
  * can be stopped.
  */
 import { routeHref } from "./router";
-import { restoreRules, shareFolder, shareableFolders, stopPlan, stopSharingAs, type StopChoice, type StopPlan } from "./lib/sharing";
+import { restoreRules, shareFolder, shareable, shareableFolders, stopPlan, stopSharingAs, type StopChoice, type StopPlan } from "./lib/sharing";
 import { presetOf, type AccessRules } from "./lib/acl";
 import { chooseFolder } from "./lib/shared-folders";
 import { followMove } from "./lib/follow-move";
@@ -269,6 +269,11 @@ export function renderMemberView(view: CollectiveView, i: number, roster: Roster
         <select id="folder-${i}" name="folder" aria-describedby="folder-${i}-note">
           ${option}
         </select>
+        <div class="field" id="new-folder-field-${i}" hidden>
+          <label for="new-folder-${i}">Name of the new folder</label>
+          <input id="new-folder-${i}" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="notes">
+          <p class="hint">Made in your pod when you share it. Only you and your agents can open it until then.</p>
+        </div>
         <p class="meta" id="folder-${i}-note">${note}</p>
       </div>
       ${fourQuestions(name, false)}
@@ -320,6 +325,9 @@ export function renderMemberView(view: CollectiveView, i: number, roster: Roster
     </div>`;
 }
 
+/** The picker's last option: asks a name, then shares (and so makes) that folder. */
+const NEW_FOLDER = "__new__";
+
 export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ctx: ViewContext): void {
   const { webId, rerender, profile } = ctx;
   const { collective, folderUrl } = view;
@@ -357,6 +365,9 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
   const picker = app.querySelector<HTMLSelectElement>(`#folder-${i}`);
   if (picker) {
     // The folders come after the screen is drawn: the suggestion is there at once.
+    // "New folder…" is the last option, there whether or not the list came.
+    const newField = app.querySelector<HTMLElement>(`#new-folder-field-${i}`)!;
+    const addNew = () => picker.append(new Option("New folder…", NEW_FOLDER));
     void shareableFolders(ctx.podUrl)
       .then((urls) => {
         for (const url of urls) {
@@ -364,7 +375,12 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
           picker.append(new Option(url.slice(ctx.podUrl.length), url));
         }
       })
-      .catch(() => undefined); // the suggestion stays offered
+      .catch(() => undefined) // the suggestion stays offered
+      .then(addNew);
+    picker.addEventListener("change", () => {
+      newField.hidden = picker.value !== NEW_FOLDER;
+      if (!newField.hidden) newField.querySelector("input")?.focus();
+    });
   }
 
   const share = async (folder: string) => {
@@ -381,7 +397,14 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
     bindButton(publish, async () => {
       // The grant IS the consent (ADR 006 §1.1): per-WebID, on the member's
       // own pod, revocable here. Never a group.
-      const folder = picker?.value || folderUrl;
+      let folder = picker?.value || folderUrl;
+      if (folder === NEW_FOLDER) {
+        // shareFolder makes it, with rules of its own: you and your agents only.
+        const name = app.querySelector<HTMLInputElement>(`#new-folder-${i}`)!.value.trim();
+        if (!name || /[\\/#?]/.test(name) || name === "." || name === "..") throw new Error("Give the new folder a name without slashes.");
+        folder = `${ctx.podUrl}${encodeURIComponent(name)}/`;
+        if (!shareable(folder, ctx.podUrl)) throw new Error(`${name}/ is kept for how your pod works: pick another name.`);
+      }
       if (!folder) throw new Error("Pick a folder first.");
       await share(folder);
       announce(`Your folder is shared with ${collective.name}.`);

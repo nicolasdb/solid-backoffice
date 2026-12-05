@@ -24,7 +24,7 @@ vi.mock("./lib/admin", async (importOriginal) => ({
   },
   deleteMessage: async (url: string) => void calls.push(`delete ${url}`),
   memberReadTargets: async () => ["targets"],
-  grantMemberRead: async (_t: string[], _o: string, webId: string) => void calls.push(`grant ${webId}`),
+  grantMemberReads: async (_t: string[], _o: string, readers: string[]) => void readers.forEach((r) => calls.push(`grant ${r}`)),
 }));
 
 vi.mock("./lib/relayout", () => ({
@@ -63,7 +63,7 @@ vi.mock("./lib/sharing-setup", async (importOriginal) => ({
   },
 }));
 
-const { renderRunView, bindRun, invitationFace, runSummary, dropNoteCheck } = await import("./admin");
+const { renderRunView, bindRun, invitationFace, invitationLink, runSummary, dropNoteCheck } = await import("./admin");
 type RunView = import("./admin").RunView;
 
 const POD = "https://pod.example/hs/";
@@ -410,6 +410,19 @@ describe("the invitation link", () => {
   });
 });
 
+describe("the invitation link of another provider", () => {
+  it("points to the backoffice the collective's provider names, else this app", () => {
+    const c = "https://pod.syntonie.be/collective/collective.ttl";
+    expect(invitationLink({ configUrl: c } as never, "https://backoffice.syntonie.be/")).toBe(
+      "https://backoffice.syntonie.be/?collective=https://pod.syntonie.be/collective/collective.ttl"
+    );
+    expect(invitationLink({ configUrl: c } as never, null)).toBe(invitationLink({ configUrl: c } as never));
+    expect(invitationFace(invitationLink({ configUrl: c } as never, "https://backoffice.syntonie.be/"))).toBe(
+      "backoffice.syntonie.be/?collective=…/collective/collective.ttl"
+    );
+  });
+});
+
 describe("a set-up left half-done", () => {
   it("offers one step to finish it, and says so on the card", async () => {
     expect(render().querySelector("#finish-setup")).toBeNull();
@@ -460,18 +473,16 @@ describe("Turn on sharing", () => {
     expect(text).toContain("Members put what they want to pool in one folder of their pod");
     expect(text).toContain("This agent will read every folder members share with Club, and write in collective/snapshots/");
     expect(text).toContain("You, New agent");
+    expect(text).toContain('members you already accepted get "Let them read it"'.replace("members", "Members"));
   });
 
-  it("fills in the pod's one agent, asks to confirm, lists each write, then redraws", async () => {
+  it("fills in the pod's one agent, runs at once on the button, lists each write, then redraws", async () => {
     view.collective = ONLY;
     const app = render();
     await open(app);
     expect(app.querySelector<HTMLInputElement>("#sharing-agent")!.value).toBe(BROCHETTE);
+    expect(app.querySelector("#sharing-confirm")).toBeNull(); // no second confirmation
     app.querySelector<HTMLFormElement>("#sharing-form")!.requestSubmit();
-    expect(calls).toEqual([]); // the first click only asks
-    expect(app.querySelector<HTMLElement>("#sharing-confirm")!.hidden).toBe(false);
-    expect(app.querySelector("#sharing-what")!.textContent).toContain("Brochette becomes the collective's agent");
-    app.querySelector<HTMLButtonElement>("#sharing-now")!.click();
     await tick();
     expect(calls).toEqual([`sharing ${ONLY.group} ${BROCHETTE}`, "rerender"]);
     expect([...app.querySelectorAll(".sharing-log li")].map((li) => li.textContent)).toEqual([
@@ -485,7 +496,7 @@ describe("Turn on sharing", () => {
     const app = render();
     app.querySelector<HTMLInputElement>("#sharing-agent")!.value = "not a webid";
     app.querySelector<HTMLFormElement>("#sharing-form")!.requestSubmit();
-    expect(app.querySelector<HTMLElement>("#sharing-confirm")!.hidden).toBe(true);
+    expect(calls).toEqual([]);
     expect(app.querySelector<HTMLElement>("#sharing-step .step-error")!.hidden).toBe(false);
   });
 

@@ -14,6 +14,16 @@ describe("what someone pastes to join a collective", () => {
   });
 });
 
+describe("a link to another backoffice", () => {
+  it("uses the given base instead of this app, dropping its path, query and hash", () => {
+    const link = appLink("collective", "https://pod.syntonie.be/collective/collective.ttl", "https://backoffice.syntonie.be/x?y=1#z");
+    expect(link).toBe("https://backoffice.syntonie.be/x?collective=https://pod.syntonie.be/collective/collective.ttl");
+  });
+  it("falls back to this app without a base", () => {
+    expect(appLink("collective", "https://a.example/c", null)).toBe(appLink("collective", "https://a.example/c"));
+  });
+});
+
 describe("a link that opens something shared, signed in", () => {
   const address = "https://pod.example/xavier/shared/a b&c.md";
 

@@ -734,8 +734,11 @@ accepted, and one agent made on You (New agent).
    says why first, fills in the pod's one agent (or suggests several), and
    says the agent will read every folder members share and write in
    `collective/snapshots/`.
-2. "Turn on sharing" only asks; "Not now" goes back. "Turn it on" lists
-   each write, then the tab redraws without the step, with a "Shares" column.
+2. Choosing the agent and pressing "Turn on sharing" runs it at once: no
+   second confirm, no "Turn it on / Not now". A short line under the button
+   says members already accepted get "Let them read it" on their row. Each
+   write is listed as it runs, then the tab redraws without the step, with a
+   "Shares" column.
 3. In Pods: `collective.ttl` holds every line it had, plus
    `sc:feature sc:Sharing`, `sc:agent` and `sc:procedures`. Rules:
    `snapshots/` agent Can edit; `confrontations/`, `actions/`,
@@ -745,8 +748,13 @@ accepted, and one agent made on You (New agent).
 4. The member's tab now offers sharing; they share a folder. The agent (its
    connector) reads that folder and `collective/members.ttl`.
 5. The owner's members list offers "Let them read it" for the new folders.
-6. Edit `collective.ttl` in Pods while the confirm is open, then "Turn it
-   on": it says the file changed, and the file holds only your edit.
+   Press it: the button is disabled and reads "Granting… 2 of 7" as each
+   `.acl` is written (a screen reader hears the count every few steps and
+   "Access granted." at the end), then the row redraws without the button.
+   Pull the network halfway: the button comes back, with the error under
+   the list; pressing it again finishes the rest.
+6. Open the step, then edit `collective.ttl` in Pods, then press "Turn on
+   sharing": it says the file changed, and the file holds only your edit.
 
 ## Who can access it · a person and their agents
 
@@ -871,6 +879,7 @@ and whose pod has no `profile/about.ttl` yet.
 1. On the admin page, "Other messages" reads as sentences: "<name> accepted you", "<name> moved to <address>", never a full type address. An unknown type reads "A message of type <Name>."
 2. Click a message link: it opens in Pods on the message file, signed in, not the provider's "not logged in" page.
 3. As a member with a pending Move from a collective, follow it from the collective's page (not from the message): the Move is gone from your inbox afterwards. Other messages stay.
+4. Open the pod of a collective on another provider (OpenFab, pod.syntonie.be) from this backoffice (backoffice.nicolasdb.eu). A message reads "<foaf:name of the sender> shared a folder", "<name> accepted you into <collective's foaf:name>", "<name> moved to <collective's foaf:name>": no `…/profile/card#me` addresses. A sender or collective that cannot be read keeps its short address.
 
 ## H · Mermaid in the Markdown preview
 
@@ -981,3 +990,21 @@ provider (B1). Sign in once with each, so the browser remembers them.
    still there after it.
 7. In the browser's storage, `backoffice:identities` holds only webId,
    issuer and name for each identity: no token. Nothing on any pod changed.
+
+## Sharing, small fixes · live test of 5 Dec 2026
+
+Not yet run. Needs the OpenFab pod's owner, signed in at
+backoffice.nicolasdb.eu (not at backoffice.syntonie.be), and a member account.
+
+1. Invitation link: on OpenFab's collective tab the link starts with
+   `https://backoffice.syntonie.be/?collective=…`, from the provider's
+   `/.well-known/css/provider.json` (`apps.backoffice.url`). Open it
+   signed out: it lands on Syntonie's backoffice with the invitation. On a
+   provider that names no backoffice, the link uses the current app's address.
+2. Member side, "Sharing" picker: it lists no `profile/`, `settings/`,
+   `inbox/`, `agents/`, nor `collective/` or anything under it. Your own
+   folders are still there.
+3. Last option "New folder…": it asks a name under the list; "Share this
+   folder" makes the folder (rules of its own: you and your agents) and
+   shares it; the collective's inbox gets the announcement. A name with a
+   slash, or `inbox`, is refused with a plain line.
