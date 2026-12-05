@@ -9,8 +9,9 @@ vi.mock("../../src/lib/auth", () => ({
 const { loadCollective, isListed, membershipState, sendToInbox, buildJoin, profileEdits, updateOwnProfile } =
   await import("../../src/lib/collective");
 const admin = await import("../../src/lib/admin");
-const { canMove, moveCollective } = await import("../../src/lib/relayout");
-const { tellMembers } = await import("../../src/lib/follow-move");
+const { dropNoteCheck } = admin;
+const { canMove, moveCollective, dropForwardingNote } = await import("../../src/lib/relayout");
+const { tellMembers, followMove } = await import("../../src/lib/follow-move");
 const { findRunCollective, forwardingTarget } = await import("../../src/lib/collective");
 
 const cast = inject("cast");
@@ -247,6 +248,18 @@ describe("a membership-only collective (sc:, no sc:Sharing)", () => {
     const followed = await loadCollective(before.group);
     expect(followed.movedFrom).toBe(before.group);
     expect(admin.memberState(await admin.readPerson(cast.outsider.webId), followed)).toBe("member");
-    await updateOwnProfile(cast.outsider.webId, profileEdits.leave(before.group)); // the cast as it was
+    // The member follows; then every profile names the new address and the note can go.
+    await followMove(cast.outsider.webId, cast.outsider.pod, before.group, moved.group);
+    await actAs("openfab");
+    const ready = await admin.readMembers(run!, ofOwner, [], undefined);
+    expect(dropNoteCheck(run!, ofOwner, ready)).toEqual({ ok: true });
+    await dropForwardingNote(run!);
+    expect(await status(ofConfig)).toBe(404);
+    const after = await findRunCollective(pod);
+    expect(after).toMatchObject({ configUrl: pod + "collective.ttl", layout: "collective", group: moved.group });
+    expect(after!.movedFrom).toBeUndefined();
+    await actAs("outsider");
+    expect(await isListed(moved, cast.outsider.webId)).toBe(true);
+    await updateOwnProfile(cast.outsider.webId, profileEdits.leave(moved.group)); // the cast as it was
   });
 });

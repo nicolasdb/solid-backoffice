@@ -29,6 +29,12 @@ one-line forwarding note; then sends each member an `as:Move`. Members with
 no inbox are listed: tell them another way. Members press "Follow the move"
 on Collectives; until they do, the note keeps them members.
 
+When every member's profile names the new address, the tab offers "Remove
+the old address". It deletes `config.ttl`, the forwarding note, after
+reading it again and checking it is still only the note. An old invitation
+link with `config.ttl` stops working then. Until every member has followed,
+the step names who still uses the old address and has no button.
+
 The steps below are the layout before (`config.ttl` at the root), by hand.
 A collective set up that way and still empty is offered
 "Move to the new layout" on its own tab.

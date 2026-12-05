@@ -240,6 +240,30 @@ export async function moveCollective(collective: Collective, owner: string, onPr
   return { collective: await loadCollective(from), kept };
 }
 
+/**
+ * Removes the forwarding note, the last of the old address. Read again here
+ * (never the display cache): refused unless config.ttl still parses as a
+ * forwarding note to this collective and nothing else. The delete is
+ * conditional on the ETag just read; its own .acl goes too if the server
+ * kept one (CSS deletes it with the resource, so a 404 there is fine).
+ * After it, `findRunCollective` finds the collective with no `movedFrom`.
+ */
+export async function dropForwardingNote(collective: Collective): Promise<void> {
+  if (collective.layout !== "collective" || !collective.movedFrom) throw new Error(`${collective.name} has not moved: there is no old address to remove.`);
+  const url = new URL(collective.movedFrom).href.split("#")[0];
+  const now = await readWithEtag(url);
+  if (forwardingTarget(now.text, url, collective.movedFrom) !== collective.group) {
+    throw new Error(`${url} is no longer only a note saying where ${collective.name} moved. Nothing was deleted.`);
+  }
+  if (!now.etag) throw new Error(`${url} came without an ETag, so it cannot be deleted safely. Nothing was deleted.`);
+  // Its rules' address is asked before it goes: after, nothing answers.
+  const acl = await aclLocation(url, true).catch(() => null);
+  const res = await authFetch(url, { method: "DELETE", headers: { "If-Match": now.etag } });
+  if (res.status === 412) throw new Error(`${url} changed meanwhile: nothing was deleted. Look again.`);
+  if (!res.ok && res.status !== 404) throw new Error(`Could not delete ${url} (${res.status}).`);
+  if (acl) await del(acl);
+}
+
 /** The roster files the layout before used, at the pod root. */
 const OLD_ROSTERS = ["membres.ttl", "members.ttl"];
 

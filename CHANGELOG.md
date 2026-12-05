@@ -4,6 +4,14 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## 0.5.2 — 2026-12-05
+
+- **Remove the old address** (#50). After a move, the admin page offers to
+  delete `config.ttl`, the forwarding note, once every member's profile uses
+  the new address; until then it names who still uses the old one. The note
+  is read again first and deleted only if it is still just that line.
+- **Instance**: bump the pinned version. Nothing to migrate.
+
 ## 0.5.1 — 2026-12-05
 
 - **Members can read the roster in the `collective/` layout** (#48). The
