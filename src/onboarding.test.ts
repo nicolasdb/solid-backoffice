@@ -419,7 +419,7 @@ describe("slice A — the member's side of the handshake", () => {
     listed = true;
     const app = await render(tab(COLLECTIVE));
     const picker = app.querySelector<HTMLSelectElement>("#folder-0")!;
-    await vi.waitFor(() => expect(picker.options.length).toBe(4)); // plus "New folder…" // the suggestion once, plus notes/, plus "New folder…"
+    await vi.waitFor(() => expect(picker.options.length).toBe(3)); // the suggestion once, plus notes/, plus "New folder…"
     expect([...picker.options].map((o) => o.textContent)).toEqual(["output2/hyperscope/ (suggested by HyperScope)", "notes/", "New folder…"]);
     picker.value = POD + "notes/";
     await click(app, "#publish-0");
@@ -460,7 +460,7 @@ describe("slice A — the member's side of the handshake", () => {
     expect(app.querySelector(".step-error")!.textContent).toBe("Pick a folder first.");
     expect(calls).toEqual([]);
     const picker = app.querySelector<HTMLSelectElement>("#folder-0")!;
-    await vi.waitFor(() => expect(picker.options.length).toBe(3));
+    await vi.waitFor(() => expect(picker.options.length).toBe(4)); // plus "New folder…"
     picker.value = POD + "notes/";
     await click(app, "#publish-0");
     expect(calls).toEqual([`choose ${POD}notes/`, `acl ${POD}notes/ ${COLLECTIVE.agent} read`, "inbox Announce"]);
