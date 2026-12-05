@@ -10,13 +10,13 @@ const say = (over = {}, names = new Map<string, string>()) => describeMessage({ 
 describe("describeMessage", () => {
   it("says Accept with the actor's name, or its short address", () => {
     expect(say({ rawType: AS + "Accept" }, new Map([[SYN, "Syntonie"]]))).toBe("Syntonie accepted you.");
-    expect(say({ rawType: AS + "Accept" })).toBe("pod.example/syntonie/profile/card#me accepted you.");
+    expect(say({ rawType: AS + "Accept" })).toBe("…/syntonie/profile/card#me accepted you.");
   });
   it("says Reject, Remove and Move", () => {
     expect(say({ rawType: AS + "Reject" }, new Map([[SYN, "S"]]))).toBe("S refused your request.");
     expect(say({ rawType: AS + "Remove" }, new Map([[SYN, "S"]]))).toBe("S removed you.");
     expect(say({ rawType: AS + "Move", target: "https://pod.example/syntonie/collective.ttl#s" }, new Map([[SYN, "S"]])))
-      .toBe("S moved to pod.example/syntonie/collective.ttl#s.");
+      .toBe("S moved to …/syntonie/collective.ttl#s.");
   });
   it("keeps a generic line with the short type for an unknown type", () => {
     expect(say({ rawType: "https://example.org/ns#Like" })).toBe("A message of type Like.");
