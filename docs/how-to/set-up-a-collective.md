@@ -8,8 +8,9 @@ Create the account (step 1 below), sign in to the backoffice with it, then
 **Collectives → Set up a collective on this pod**: a title, a short name
 (permanent: the fragment of `collective.ttl#name`, which every member's
 `org:memberOf` names), an optional slogan and description, and whether
-members share a folder; with sharing, the agent's WebID (one) and the
-confronters' (zero or more). One click writes `inbox/`, `collective/`,
+members share a folder; with sharing, the agent's WebID (one). Confronters are
+not asked here: they are designated later, and a `collective.ttl` that
+already names some keeps them. One click writes `inbox/`, `collective/`,
 `collective/members.ttl`, `collective/guide/` and, with sharing, the
 pipeline's folders, each with its rules (solid-kit ADR 006 §10), and
 `collective.ttl` last, public. Interrupted, it offers "Finish setting up",

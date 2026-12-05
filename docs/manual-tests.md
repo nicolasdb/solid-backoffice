@@ -717,12 +717,21 @@ Not yet run. On backoffice.nicolasdb.eu, two throwaway accounts with no
    `collective/` and `collective/members.ttl` answer 401.
 4. From a second account, open the invitation link, ask to join; accept it
    on the first. The member opens `collective/members.ttl` and is in it.
-5. Second throwaway, sharing on, an agent WebID and one confronter. Rules:
-   `snapshots/` agent Can edit; `confrontations/`, `actions/`, `briefs/`
-   confronter Can edit; `principles/` both read; `inbox/` signed-in
-   Append, agent Read.
+5. Second throwaway, sharing on, an agent WebID (the form has no
+   confronters field: they are designated later). Rules: `snapshots/` agent
+   Can edit; `confrontations/`, `actions/`, `briefs/`, `principles/` agent
+   Can read; `inbox/` signed-in Append, agent Read.
+   `collective/README.md` is there: members open it, a private window gets 401.
 6. Cut the network after a few lines, reconnect, open the collective: "Finish
    setting up" writes only what is missing, and no grant on `inbox/` is lost.
+
+## Who can access it · a person and their agents
+
+Not yet run. A person whose profile has `acl:delegates` for an agent, both granted on one folder.
+
+1. The ··· menu shows one chip "Name+"; the agent has no chip of its own.
+2. The access drawer shows "Name+"; the agent's row (its select, its ✕) shows only once the row is opened.
+3. Remove the person's row and save: the agent keeps its own row and chip. An agent granted alone stays its own chip.
 
 ## Move to the new layout · then members follow
 
@@ -915,3 +924,31 @@ Have a real `.docx` with a heading, a nested list, a table and an image
 9. **A format this browser lacks.** An H.264 `.mp4` in Fedora's Firefox
    without `libavcodec-freeworld`: "This browser cannot play …" and
    Download, not "the file is corrupt". The same file plays in Chrome.
+
+## Other WebIDs · in the avatar menu
+
+Not yet run. Needs two WebIDs on one provider (A1, A2) and one on another
+provider (B1). Sign in once with each, so the browser remembers them.
+
+1. Signed in as A1, open the avatar menu. There is no "Switch WebID"
+   button: below "Your name, agent and inbox" A2 and B1 are listed directly
+   (not A1), each with name, short address and a ×, then "Another WebID…",
+   "Another provider…", "Forget these on this browser", then "Sign out". With
+   only A1 remembered (clear the others first): no list and no forget line,
+   and no empty or highlighted row where the list would be (hover and Tab
+   through the menu).
+2. Choose A2. The app ends only its own session and goes to A's sign-in. The
+   provider offers its WebID picker with no password (its cookie is still
+   valid). Pick A2: you land in the app as A2, and the first screen shows A2's
+   pods, not A1's.
+3. Choose B1. The app goes to B's sign-in; sign in there. You land as B1.
+4. "Another WebID…" goes to the current provider's picker. "Another
+   provider…" opens the sign-in screen.
+5. Open the menu, press × beside one identity: it leaves the list and
+   nothing else happens; when the last one goes, "Forget these…" goes too and
+   no blank row is left. Reload: it is still gone. "Forget these on this
+   browser" clears the others.
+6. "Sign out" still signs out fully and shows the sign-in screen; the list is
+   still there after it.
+7. In the browser's storage, `backoffice:identities` holds only webId,
+   issuer and name for each identity: no token. Nothing on any pod changed.

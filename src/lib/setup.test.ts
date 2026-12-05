@@ -169,6 +169,7 @@ describe("setUpCollective", () => {
     "rules inbox/",
     "create collective/",
     "rules collective/",
+    "create collective/README.md",
     "create collective/members.ttl",
     ...["snapshots/", "confrontations/", "actions/", "briefs/", "principles/"].flatMap((f) => [
       `create collective/${f}`,
@@ -193,6 +194,7 @@ describe("setUpCollective", () => {
       "rules inbox/",
       "create collective/",
       "rules collective/",
+      "create collective/README.md",
       "create collective/members.ttl",
       "create collective/guide/",
       "rules collective/guide/",

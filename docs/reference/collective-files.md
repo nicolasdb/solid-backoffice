@@ -43,6 +43,17 @@ everything under `depots/` and after.
 
 The files the backoffice itself reads are below.
 
+## collective/README.md
+
+Written at set-up, after `collective/` has its rules, before
+`collective.ttl`. A short plain-English manifest: what the collective is
+(its name), then one line per folder that exists (`members.ttl`,
+`guide/`, and with sharing `snapshots/`, `confrontations/`, `actions/`,
+`briefs/`, `principles/`): what it holds and who reads it. It follows
+`collective/`'s rules, so members read it and anonymous visitors do not.
+The collective's agent keeps it up to date. Collectives set up before this
+do not get it: no migration.
+
 ## config.ttl
 
 Template: [`templates/collective/config.ttl`](../../templates/collective/config.ttl)

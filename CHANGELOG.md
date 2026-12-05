@@ -4,6 +4,20 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## 0.5.3 — 2026-12-05
+
+- **Switch WebID** (#55, #56). The account menu lists the other identities
+  signed in on this browser (WebID, provider and name only, in
+  localStorage; each can be forgotten). Choosing one ends only the app's
+  session, so the provider offers its WebID picker without a password while
+  its cookie lasts. "Another WebID…" and "Another provider…" too.
+- **Who can access it: "name+"** (#53). A person shows as one chip; "+" when
+  their agents are granted too, listed when the row is opened.
+- **`collective/README.md`** (#53), written at set-up and on a move: what
+  each folder holds and who reads it.
+- **The set-up form no longer asks for confronters** (#54); they come later.
+- **Instance**: bump the pinned version. Nothing to migrate.
+
 ## 0.5.2 — 2026-12-05
 
 - **Remove the old address** (#50). After a move, the admin page offers to

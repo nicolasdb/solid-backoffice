@@ -65,7 +65,7 @@ export type { Group };
 import { focusView } from "./ui/a11y";
 import { bindCopy, copyable } from "./steps";
 import { appLink, openFromInput } from "./invite";
-import { readName } from "./lib/collective";
+import { readName, readProfile } from "./lib/collective";
 
 export interface PlacesContext {
   webId: string;
@@ -146,6 +146,8 @@ let copying: string | null = null;
 
 export function forgetPlaces(): void {
   naming.clear();
+  delegatesOf.clear();
+  delegating.clear();
   listings.clear();
   errors.clear();
   rows.clear();
@@ -556,7 +558,7 @@ function renderMenu(): string {
   const label = (webId: string) => labelOf(webId, accessEnv());
   // The chips' row keeps its height while the rules are read, and the actions sit above it: nothing moves under the pointer.
   const who = d
-    ? accessChips(!d.own && d.parent ? d.parent.access : rulesOf(d), label)
+    ? accessChips(!d.own && d.parent ? d.parent.access : rulesOf(d), label, delegatesOf)
     : draftError?.url === url
       ? `<p class="error">${esc(draftError.message)}</p>`
       : `<ul class="access-chips"><li class="access-chip is-loading">Reading…</li></ul>`;
@@ -838,7 +840,7 @@ function rulesEnv() {
 }
 
 function accessEnv() {
-  return { webId: ctx!.webId, podUrl: ctx!.podUrl, names: ctx!.names, groups };
+  return { webId: ctx!.webId, podUrl: ctx!.podUrl, names: ctx!.names, delegates: delegatesOf, groups };
 }
 
 function renderPlaces(): string {
@@ -968,6 +970,32 @@ async function readRules(urls: string[], mine: number): Promise<void> {
       rows.set(url, value);
       if (JSON.stringify(value) !== was) patchRules(url);
     })
+  );
+}
+
+/** Each person's `acl:delegates`, read with their name for the access chips (display only). */
+const delegatesOf = new Map<string, string[]>();
+const delegating = new Map<string, Promise<void>>();
+
+function learnDelegates(webIds: string[]): Promise<unknown> {
+  return Promise.all(
+    webIds
+      .filter((w) => w !== ctx!.webId && !delegatesOf.has(w))
+      .map((w) => {
+        if (!delegating.has(w)) {
+          delegating.set(
+            w,
+            readProfile(w).then(
+              (p) => {
+                delegatesOf.set(w, p.delegates);
+                if (p.name && !ctx?.names.has(w)) ctx?.names.set(w, p.name);
+              },
+              () => void delegatesOf.set(w, [])
+            )
+          );
+        }
+        return delegating.get(w)!;
+      })
   );
 }
 
@@ -1436,7 +1464,7 @@ async function startDraft(url: string, mine: number): Promise<void> {
     const next = await loadDraft(url, ctx!.webId, ctx!.podUrl).finally(() => {
       if (draftLoading === url) draftLoading = null;
     });
-    await learnNames(next.agents.map((a) => a.webId));
+    await Promise.all([learnNames(next.agents.map((a) => a.webId)), learnDelegates(next.agents.map((a) => a.webId))]);
     if (mine !== generation || accessUrl() !== url) return;
     draft = next;
     draftError = null;
