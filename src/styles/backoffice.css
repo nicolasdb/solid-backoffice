@@ -250,6 +250,12 @@ details.step:not([open]) {
   cursor: pointer;
 }
 .menu-link:hover { background: var(--surface-recessed); }
+.menu-link .meta { display: block; }
+.switch-list { list-style: none; margin: 0; padding: 0; }
+.switch-row { display: flex; align-items: center; }
+.switch-row .switch-pick { flex: 1; flex-direction: column; align-items: flex-start; justify-content: center; padding-block: var(--space-1); }
+.switch-forget { min-width: 40px; min-height: 40px; border: 0; background: transparent; color: var(--text-secondary); font: inherit; cursor: pointer; }
+.switch-forget:hover { background: var(--surface-recessed); color: var(--text-primary); }
 
 .account-name {
   overflow: hidden;
@@ -1075,7 +1081,9 @@ button.menu-item.is-warn { color: var(--warn); }
 .access-visibility legend { margin-bottom: var(--space-2); }
 .opt { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-small); color: var(--text-primary); }
 .people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
-.person { display: flex; align-items: center; gap: var(--space-2); }
+.person-agents summary { cursor: pointer; }
+.person-agent-list { flex-basis: 100%; margin-left: var(--space-4); }
+.person { flex-wrap: wrap; display: flex; align-items: center; gap: var(--space-2); }
 .person-who { display: flex; flex-direction: column; min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .person select {
   min-height: 36px;

@@ -74,6 +74,8 @@ export interface AccessEnv {
   webId: string;
   podUrl: string;
   names: Map<string, string>;
+  /** Each person's `acl:delegates`, from the profiles read for names: display only, the rules stay one per WebID. */
+  delegates?: Map<string, string[]>;
   groups: Group[] | null;
 }
 
@@ -153,14 +155,33 @@ export function accessSentence(rules: Pick<AccessRules, "agents" | "public" | "a
   return `${["You", ...parts].join(", ")} and ${last}.` + also;
 }
 
+/** A granted person and the granted agents their profile declares (`acl:delegates`). An agent without its person stays on its own. */
+export interface Row<G extends { webId: string }> {
+  grant: G;
+  agents: G[];
+}
+
+export function groupDelegates<G extends { webId: string }>(grants: G[], delegates?: Map<string, string[]>): Row<G>[] {
+  const rows: Row<G>[] = [];
+  const claimed = new Set<string>();
+  for (const grant of grants) {
+    if (claimed.has(grant.webId)) continue;
+    const declared = delegates?.get(grant.webId) ?? [];
+    const agents = grants.filter((o) => o !== grant && declared.includes(o.webId) && !claimed.has(o.webId) && !rows.some((r) => r.grant === o));
+    agents.forEach((a) => claimed.add(a.webId));
+    rows.push({ grant, agents });
+  }
+  return rows;
+}
+
 /** Who can access it, as chips: a name each, what they can do in the chip's title (and a green edge for can edit). */
-export function accessChips(rules: Pick<AccessRules, "agents" | "public" | "authenticated">, label: (webId: string) => string): string {
+export function accessChips(rules: Pick<AccessRules, "agents" | "public" | "authenticated">, label: (webId: string) => string, delegates?: Map<string, string[]>): string {
   const chip = (text: string, title: string, edit = false) =>
     `<li class="access-chip${edit ? " is-edit" : ""}" title="${esc(title)}">${esc(text)}<span class="visually-hidden"> (${esc(title.replace(/^.*? (can|may) /, "$1 "))})</span></li>`;
   const chips = [chip("You", "You can do everything")];
-  for (const a of rules.agents) {
+  for (const { grant: a, agents } of groupDelegates(rules.agents, delegates)) {
     const name = label(a.webId);
-    chips.push(chip(name, `${name} ${presetWords(a.modes)}`, presetOf(a.modes) === "edit"));
+    chips.push(chip(agents.length ? name + "+" : name, `${name} ${presetWords(a.modes)}`, presetOf(a.modes) === "edit"));
   }
   if (rules.public.includes("read")) chips.push(chip("Anyone with the link", "Anyone with the link can read"));
   if (rules.authenticated.includes("read")) chips.push(chip("Anyone signed in", "Anyone signed in can read"));
@@ -184,7 +205,11 @@ function initial(text: string): string {
   return letter ? letter[0].toUpperCase() : "?";
 }
 
-function renderPerson(grant: AgentGrant, i: number, env: AccessEnv, locked: boolean): string {
+/** The rows left open, kept across redraws (webIds). */
+const openPeople = new Set<string>();
+
+function renderPerson(grant: AgentGrant, all: AgentGrant[], env: AccessEnv, locked: boolean, agents: AgentGrant[] = []): string {
+  const i = all.indexOf(grant);
   const label = labelOf(grant.webId, env);
   const preset = presetOf(grant.modes);
   const left = leftNote(grant.webId, env);
@@ -193,7 +218,8 @@ function renderPerson(grant: AgentGrant, i: number, env: AccessEnv, locked: bool
     <li class="person">
       <span class="avatar" aria-hidden="true">${esc(initial(label))}</span>
       <span class="person-who">
-        <span>${esc(label)}</span>
+        ${agents.length ? "" : `<span>${esc(label)}</span>`}
+        ${agents.length ? `<details class="person-agents" data-agents="${esc(grant.webId)}"${openPeople.has(grant.webId) ? " open" : ""}><summary>${esc(label)}+</summary></details>` : ""}
         <span class="meta">${esc(trimAddress(grant.webId, env.podUrl))}</span>
         ${left ? `<span class="meta is-warn">${esc(left)}</span>` : ""}
       </span>
@@ -204,6 +230,7 @@ function renderPerson(grant: AgentGrant, i: number, env: AccessEnv, locked: bool
         ${custom}
       </select>
       ${locked ? "" : `<button class="ghost small" type="button" data-remove="${esc(grant.webId)}" aria-label="Remove ${esc(label)}">✕</button>`}
+      ${agents.length ? `<ul class="people person-agent-list"${openPeople.has(grant.webId) ? "" : " hidden"}>${agents.map((a) => renderPerson(a, all, env, locked)).join("")}</ul>` : ""}
     </li>`;
 }
 
@@ -260,7 +287,7 @@ export function renderAccess(draft: Draft | null, env: AccessEnv, loadError: str
       ${!inherit && draft.authenticated.includes("read") ? `<p class="meta">Anyone signed in can read it too; that stays as it is.</p>` : ""}
       ${
         showPeople
-          ? `<ul class="people">${draft.agents.map((a, i) => renderPerson(a, i, env, locked)).join("")}</ul>
+          ? `<ul class="people">${groupDelegates(draft.agents, env.delegates).map((r) => renderPerson(r.grant, draft.agents, env, locked, r.agents)).join("")}</ul>
              ${draft.visibility === "link" && draft.agents.length ? `<p class="meta">Anyone can read it; these people have what their line says.</p>` : ""}`
           : ""
       }
@@ -301,6 +328,14 @@ export function bindAccess(root: HTMLElement, draft: Draft, env: AccessEnv, hook
     radio.addEventListener("change", () => {
       draft.visibility = radio.value as Visibility;
       touch();
+    })
+  );
+  root.querySelectorAll<HTMLDetailsElement>("details[data-agents]").forEach((details) =>
+    details.addEventListener("toggle", () => {
+      const id = details.dataset.agents!;
+      if (details.open) openPeople.add(id);
+      else openPeople.delete(id);
+      details.closest("li")?.querySelector<HTMLElement>(":scope > .person-agent-list")?.toggleAttribute("hidden", !details.open);
     })
   );
   root.querySelectorAll<HTMLSelectElement>("select[data-person]").forEach((select) =>

@@ -15,6 +15,9 @@ import { sharedWith } from "./lib/sharing";
 import { readChoices, type FolderChoices } from "./lib/shared-folders";
 import { setUpNewcomer } from "./lib/newcomer";
 import { forgetReads } from "./lib/read";
+import { listIdentities, rememberIdentity } from "./lib/identities";
+import { switchTo } from "./lib/switch";
+import type { SwitchChoice } from "./shell";
 import {
   declaresMembership,
   findRunCollective,
@@ -232,7 +235,7 @@ export async function renderMembership(
   fromMemory = false
 ): Promise<void> {
   const rerender = () => renderMembership(app, webId, podUrl, onLogout);
-  const logout = () => {
+  const leave = () => {
     stopRouting?.();
     stopRouting = null;
     last = null;
@@ -241,7 +244,24 @@ export async function renderMembership(
     forgetAgents();
     // The sign-in screen has no tabs; leave no route in the address.
     history.replaceState(null, "", location.pathname + location.search);
+  };
+  const logout = () => {
+    leave();
     onLogout();
+  };
+  // Switch WebID forgets what sign-out forgets, but ends only the app's session.
+  const switchWebId = async (choice: SwitchChoice) => {
+    if (choice.kind === "provider") return logout();
+    const issuer = choice.kind === "identity" ? choice.identity.issuer : listIdentities().find((i) => i.webId === webId)?.issuer;
+    const identifier = choice.kind === "identity" ? issuer || choice.identity.webId : issuer;
+    if (!identifier) return logout();
+    leave();
+    try {
+      await switchTo(identifier);
+    } catch (err) {
+      toast(`Could not switch: ${describePodError(err)}`);
+      onLogout();
+    }
   };
   stopRouting ??= onRouteChange(() => renderMembership(app, webId, podUrl, onLogout, true));
   const mine = ++renderCount;
@@ -260,12 +280,13 @@ export async function renderMembership(
   const draw = async (data: Loaded, rosters: Map<string, Roster>, quiet: boolean): Promise<void> => {
     const screen = await compose(app, data, rosters, webId, podUrl, rerender);
     if (mine !== renderCount) return;
+    if (data.profile.name) rememberIdentity({ webId, name: data.profile.name });
     const html = renderShell({ webId, name: data.profile.name, tabs: screen.tabs, todo: youTodo(data.profile), body: screen.body });
     if (quiet && (html === drawn || busy(app))) return;
     const focused = quiet ? document.activeElement?.id : undefined;
     app.innerHTML = html;
     drawn = html;
-    bindShell(app, logout);
+    bindShell(app, logout, switchWebId);
     screen.bind();
     if (!quiet) focusView(app);
     else if (focused) document.getElementById(focused)?.focus();

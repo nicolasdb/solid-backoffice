@@ -13,7 +13,8 @@ import "./styles/core.css";
 import "./styles/theme.css";
 import "./styles/patterns.css";
 import "./styles/editorial.css";
-import { completeLogin, logout } from "./lib/auth";
+import { completeLogin, discoverOidcIssuer, logout } from "./lib/auth";
+import { rememberIdentity } from "./lib/identities";
 import { describePodError, getPrimaryPodUrl, isAuthError } from "./lib/pod";
 import { instance, loadInstance } from "./instance";
 import { readDescriptor } from "./lib/provider";
@@ -60,6 +61,9 @@ async function main(): Promise<void> {
   }
 
   const webId = state.webId!;
+  // For Switch WebID: this browser's list, three fields, never a pod.
+  rememberIdentity({ webId });
+  void discoverOidcIssuer(webId).then((issuer) => rememberIdentity({ webId, issuer }), () => {});
   renderLoadingView(webId);
 
   try {
