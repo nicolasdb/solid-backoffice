@@ -721,8 +721,17 @@ Not yet run. On backoffice.nicolasdb.eu, two throwaway accounts with no
    `snapshots/` agent Can edit; `confrontations/`, `actions/`, `briefs/`
    confronter Can edit; `principles/` both read; `inbox/` signed-in
    Append, agent Read.
+   `collective/README.md` is there: members open it, a private window gets 401.
 6. Cut the network after a few lines, reconnect, open the collective: "Finish
    setting up" writes only what is missing, and no grant on `inbox/` is lost.
+
+## Who can access it · a person and their agents
+
+Not yet run. A person whose profile has `acl:delegates` for an agent, both granted on one folder.
+
+1. The ··· menu shows one chip "Name+"; the agent has no chip of its own.
+2. The access drawer shows "Name+"; the agent's row (its select, its ✕) shows only once the row is opened.
+3. Remove the person's row and save: the agent keeps its own row and chip. An agent granted alone stays its own chip.
 
 ## Move to the new layout · then members follow
 

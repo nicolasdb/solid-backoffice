@@ -172,6 +172,31 @@ the collective expects, the words it uses (a glossary), questions often
 asked. Plain Markdown files, one subject each.
 `;
 
+/** `collective/README.md`: a short manifest of what the collective holds. Only the folders that exist. */
+export function collectiveReadme(choices: SetupChoices): string {
+  const lines = [
+    `# ${choices.name.trim()}`,
+    "",
+    `This is the home of ${choices.name.trim()}. It holds what the collective keeps, one folder each. Members can read this file.`,
+    "",
+    "- `members.ttl`: who is in the collective. Members and the collective's agent read it.",
+    ...(choices.sharing
+      ? [
+          "- `snapshots/`: copies of what members chose to share. The agent writes them; members and confronters read them.",
+          "- `confrontations/`: where the confronters compare shared work. The agent and confronters read and write here.",
+          "- `actions/`: what the collective decided to do. The agent and confronters read and write here.",
+          "- `briefs/`: short summaries for members. The agent and confronters read and write here.",
+          "- `principles/`: how the collective works, and its procedures. The agent and confronters read them.",
+        ]
+      : []),
+    "- `guide/`: what a newcomer needs to know. Anyone can read it.",
+    "",
+    "The collective's agent keeps this file up to date.",
+    "",
+  ];
+  return lines.join("\n");
+}
+
 /**
  * Every write of the set-up, in order. Containers first, then their rules,
  * then what goes inside; `collective.ttl` last, then its public rule.
@@ -219,6 +244,13 @@ export function setupPlan(podUrl: string, choices: SetupChoices): PlanStep[] {
     { kind: "container", url: at("inbox/"), label: "Create the inbox" },
     rules("inbox/", "Open the inbox to anyone signed in", { authenticated: ["append"], agents: grants([puller, read]) }, true),
     ...folder("collective/", "collective/", { agents: grants([puller, read], [confronters, read]) }),
+    {
+      kind: "file",
+      url: at("collective/README.md"),
+      label: "Write the collective's README",
+      body: collectiveReadme(choices),
+      contentType: "text/markdown",
+    },
     {
       kind: "file",
       url: at("collective/members.ttl"),
