@@ -4,6 +4,14 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## 0.5.5 — 2026-12-05
+
+- **Progress on slow actions** (#62): the button reads "Sharing… n of m"
+  (share a folder), "Stopping… n of 3" (stop sharing), "Granting… n of m"
+  (let them read it), "Deleting…" (an inbox message), so nobody leaves
+  mid-way. Screen readers hear every fifth step and the last.
+- **Instance**: bump the pinned version. Nothing to migrate.
+
 ## 0.5.4 — 2026-12-05
 
 - **Turn on sharing** (#59, #60). A membership-only collective gets its

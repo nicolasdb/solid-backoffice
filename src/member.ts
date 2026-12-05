@@ -29,7 +29,7 @@ import { buildAnnounce, buildJoin, buildUndoAnnounce, profileEdits, sendToInbox,
 import { deleteMessage, readPerson, readRoster } from "./lib/admin";
 import { announce } from "./ui/a11y";
 import { esc, toast } from "./ui/patterns";
-import { bindButton, run } from "./bind";
+import { bindButton, run, stepProgress } from "./bind";
 import { answerLabel, answerPill, bindCopy, collectiveHead, copyable, stateLabel, statePill } from "./steps";
 import { trimAddress } from "./ui/address";
 import type { CollectiveView, ViewContext } from "./onboarding";
@@ -383,13 +383,19 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
     });
   }
 
-  const share = async (folder: string) => {
+  const share = async (folder: string, onStep: (done: number, total: number) => void) => {
     if (!collective.sharing) throw new Error(`${collective.name} does not collect shared folders.`);
     // The choice first (readable by you and your agents only), so your agents
     // know where to write; then the grant, then the announcement.
+    // Steps: the choice, the folder's own writes (shareFolder counts them), the announcement.
     await chooseFolder(ctx.podUrl, webId, collective.group, folder, profile.delegates);
-    await shareFolder(folder, webId, ctx.podUrl, collective.agent, profile.delegates);
+    let total = 0;
+    await shareFolder(folder, webId, ctx.podUrl, collective.agent, profile.delegates, (d, t) => {
+      total = t + 2;
+      onStep(d + 1, total);
+    });
     await sendToInbox(collective.inbox, buildAnnounce(webId, folder, collective.group));
+    onStep(total, total);
   };
 
   const publish = app.querySelector<HTMLButtonElement>(`#publish-${i}`);
@@ -406,7 +412,7 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
         if (!shareable(folder, ctx.podUrl)) throw new Error(`${name}/ is kept for how your pod works: pick another name.`);
       }
       if (!folder) throw new Error("Pick a folder first.");
-      await share(folder);
+      await share(folder, stepProgress(publish, "Sharing"));
       announce(`Your folder is shared with ${collective.name}.`);
     }, rerender);
   }
@@ -439,9 +445,14 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
           // Revoke, then tell: the collective's "Shares" is read from these messages.
           // The rules, then forget the folder (your agents stop writing
           // there for this collective), then tell.
+          const step = stepProgress(form.querySelector<HTMLButtonElement>(`#stop-go-${i}`)!, "Stopping");
+          step(0, 3);
           await stopSharingAs(plan, webId, choice);
+          step(1, 3);
           await chooseFolder(ctx.podUrl, webId, collective.group, null, profile.delegates);
+          step(2, 3);
           await sendToInbox(collective.inbox, buildUndoAnnounce(webId, folderUrl, collective.group));
+          step(3, 3);
           toast(`The folder is no longer shared with ${collective.name}. Copies it already made stay.`, {
             undo: () =>
               void restoreRules(plan, webId)
