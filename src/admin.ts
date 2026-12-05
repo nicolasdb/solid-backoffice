@@ -42,7 +42,7 @@ import { describeMessage } from "./lib/inbox-words";
 import { routeHref } from "./router";
 import { announce } from "./ui/a11y";
 import { esc, toast } from "./ui/patterns";
-import { bindButton, bindForm, run } from "./bind";
+import { bindButton, bindForm, run, stepProgress } from "./bind";
 import { bindCopy, collectiveHead, copyable } from "./steps";
 
 interface Request {
@@ -781,16 +781,14 @@ export function bindRun(app: HTMLElement, view: RunView, rerender: () => void): 
 
   app.querySelectorAll<HTMLButtonElement>("[data-grant]").forEach((button) => {
     const member = view.members[Number(button.dataset.grant)];
+    const step = stepProgress(button, "Granting");
     bindButton(button, async () => {
       const targets = await memberReadTargets(collective, owner);
       const readers = readersOf(member);
       const total = targets.length * readers.length;
       button.textContent = `Granting… 0 of ${total}`;
       announce(`Granting read access: ${total} steps.`);
-      await grantMemberReads(targets, owner, readers, (done) => {
-        button.textContent = `Granting… ${done} of ${total}`;
-        if (done === total || done % 5 === 0) announce(`Granting… ${done} of ${total}`);
-      });
+      await grantMemberReads(targets, owner, readers, (done) => step(done, total));
       announce("Access granted.");
     }, rerender);
   });
@@ -825,6 +823,8 @@ export function bindRun(app: HTMLElement, view: RunView, rerender: () => void): 
   app.querySelectorAll<HTMLButtonElement>("[data-delete]").forEach((button) => {
     const message = view.others[Number(button.dataset.delete)];
     bindButton(button, async () => {
+      // One DELETE, then the whole collective is read again from the pod to redraw: that read is the wait.
+      button.textContent = "Deleting…";
       await deleteMessage(message.url);
       announce("Message deleted.");
     }, rerender);
