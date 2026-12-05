@@ -23,6 +23,7 @@
 import { getAccess, PRESETS, removeOwnRules, setAccess, type AccessRules, type AgentGrant, type Mode } from "./acl";
 import { effectiveAccess, followedBy, listFolder, parentOf } from "./files";
 import { ensureContainer, exists } from "./pod";
+import { PROTECTED } from "./move";
 
 type Rules = Pick<AccessRules, "agents" | "public" | "authenticated">;
 const NOTHING: Rules = { agents: [], public: [], authenticated: [] };
@@ -30,10 +31,17 @@ const NOTHING: Rules = { agents: [], public: [], authenticated: [] };
 /** Never offered for sharing: apps, this one included, depend on them. The pod root neither. */
 export const NOT_SHAREABLE = ["profile/", "settings/", "inbox/"];
 
-/** Whether `folderUrl` may be shared with a collective: a folder in your pod, not one of the above. */
+/**
+ * Whether `folderUrl` may be shared with a collective: a folder in your pod,
+ * not one of the above, not one this app or the connector depends on
+ * (`move.ts`'s protected paths), not `agents/` (where the app keeps your
+ * agents' profiles), and nothing under `collective/`: a collective's own
+ * working folders are never shared with another collective.
+ */
 export function shareable(folderUrl: string, podUrl: string): boolean {
   if (!folderUrl.endsWith("/") || !folderUrl.startsWith(podUrl) || folderUrl === podUrl) return false;
   const path = folderUrl.slice(podUrl.length);
+  if (PROTECTED.includes(path) || path.startsWith("collective/") || path.startsWith("agents/")) return false;
   return !NOT_SHAREABLE.some((p) => path.startsWith(p));
 }
 

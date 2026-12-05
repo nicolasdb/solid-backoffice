@@ -11,6 +11,9 @@ describe("which folders may be shared", () => {
     expect(shareable(POD + "notes/", POD)).toBe(true);
     expect(shareable(POD + "notes/hyperscope/", POD)).toBe(true);
     for (const path of ["", "profile/", "settings/", "settings/x/", "inbox/"]) expect(shareable(POD + path, POD)).toBe(false);
+    // what the app depends on (move.ts), a collective's own folders, the app's agents/
+    for (const path of ["collective/", "collective/snapshots/", "collective/members.ttl/", "agents/", "agents/x/"]) expect(shareable(POD + path, POD)).toBe(false);
+    expect(shareable(POD + "collectives-notes/", POD)).toBe(true);
     expect(shareable(POD + "notes.md", POD)).toBe(false); // a file
     expect(shareable("https://pod.example/other/notes/", POD)).toBe(false); // someone else's pod
   });

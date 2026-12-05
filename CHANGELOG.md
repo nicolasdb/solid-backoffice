@@ -4,6 +4,21 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## 0.5.4 — 2026-12-05
+
+- **Turn on sharing** (#59, #60). A membership-only collective gets its
+  working folders and its agent's reading in one click: open the step,
+  choose the agent, press the button. Progress lines show as it runs.
+- **Let them read it** shows "Granting… n of m" and writes up to four
+  folders at once, never the same `.acl` twice at once (#60).
+- **Folder picker** (#60): never offers protected paths, `collective/` or
+  `agents/`; a last option "New folder…" makes it when shared.
+- **Invitation link** uses the collective's own provider's backoffice
+  (`apps.backoffice.url` in `provider.json`), else this app (#60).
+- **Inbox messages in words** (#58, #60): who did what, by name; links
+  open the message in Pods; a Move is cleared after "Follow the move".
+- **Instance**: bump the pinned version. Nothing to migrate.
+
 ## 0.5.3 — 2026-12-05
 
 - **Switch WebID** (#55, #56). The account menu lists the other identities
