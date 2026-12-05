@@ -5,7 +5,7 @@
  * screen is drawn again from the pod and the run card takes its place.
  * The writes and their order are src/lib/setup.ts's.
  */
-import { setUpCollective, setUpLine, slugProblem, type SetupChoices, type SetupProgress } from "./lib/setup";
+import { podAgents, setUpCollective, setUpLine, slugProblem, type PodAgent, type SetupChoices, type SetupProgress } from "./lib/setup";
 import { announce } from "./ui/a11y";
 import { toast } from "./ui/patterns";
 import { isValidWebId } from "./lib/acl";
@@ -41,8 +41,9 @@ export function renderSetupStep(): string {
           <div id="setup-agents" class="stack" hidden>
             <div class="field">
               <label for="setup-agent">The agent's WebID</label>
-              <input id="setup-agent" name="agent" type="url" placeholder="https://…/profile/…#me" />
-              <p class="hint">The one agent that reads what members share.</p>
+              <input id="setup-agent" name="agent" type="url" list="setup-agent-options" placeholder="https://…/profile/…#me" autocomplete="off" spellcheck="false" />
+              <datalist id="setup-agent-options"></datalist>
+              <p class="hint" id="setup-agent-hint">The one agent that reads what members share. Create it first, on You (New agent), or paste one from another pod.</p>
             </div>
             <div class="field">
               <label for="setup-confronters">Confronters' WebIDs (optional, one per line)</label>
@@ -79,6 +80,27 @@ export function formChoices(form: HTMLFormElement): SetupChoices {
   return choices;
 }
 
+/** Fills the agent field's suggestions; one agent is filled in, unless something was typed. */
+export function offerAgents(form: HTMLFormElement, list: PodAgent[]): void {
+  const options = form.querySelector<HTMLDataListElement>("#setup-agent-options");
+  const field = form.querySelector<HTMLInputElement>("#setup-agent");
+  const hint = form.querySelector<HTMLElement>("#setup-agent-hint");
+  if (!options || !field || !hint || list.length === 0) return;
+  options.replaceChildren(
+    ...list.map((a) => {
+      const o = document.createElement("option");
+      o.value = a.webId;
+      o.label = a.name;
+      return o;
+    })
+  );
+  if (list.length === 1 && !field.value) field.value = list[0].webId;
+  hint.textContent =
+    list.length === 1
+      ? `The one agent that reads what members share: ${list[0].name}, this pod's agent. Another WebID can be pasted instead.`
+      : `The one agent that reads what members share: pick one of this pod's ${list.length} agents, or paste another WebID.`;
+}
+
 export function bindSetup(app: HTMLElement, ctx: ViewContext): void {
   const form = app.querySelector<HTMLFormElement>("#setup-form");
   if (!form) return;
@@ -92,9 +114,19 @@ export function bindSetup(app: HTMLElement, ctx: ViewContext): void {
   title.addEventListener("input", () => {
     if (!slugTouched) slug.value = slugify(title.value, "").slice(0, 40).replace(/-+$/, "");
   });
+  const agent = form.querySelector<HTMLInputElement>("#setup-agent")!;
+  // This pod's agents, read once when sharing is first ticked (ADR 006 §10:
+  // nobody types an agent's WebID by hand when the pod already holds it).
+  let found: Promise<PodAgent[]> | null = null;
   sharing.addEventListener("change", () => {
     agents.hidden = !sharing.checked;
-    form.querySelector<HTMLInputElement>("#setup-agent")!.required = sharing.checked;
+    agent.required = sharing.checked;
+    if (sharing.checked && !found) {
+      found = podAgents(ctx.podUrl).then((list) => {
+        offerAgents(form, list);
+        return list;
+      });
+    }
   });
 
   bindForm(app, "#setup-form", async () => {
