@@ -32,7 +32,9 @@ import { canMove, dropForwardingNote, finishMoveTail, leftovers, moveCollective,
 import { tellMembers } from "./lib/follow-move";
 import { finishSetUp, isSetUp, setUpLine, type SetupProgress } from "./lib/setup";
 import { describePodError } from "./lib/pod";
-import { webIdName } from "./ui/address";
+import { trimAddress, webIdName } from "./ui/address";
+import { describeMessage } from "./lib/inbox-words";
+import { routeHref } from "./router";
 import { announce } from "./ui/a11y";
 import { esc, toast } from "./ui/patterns";
 import { bindButton, bindForm, run } from "./bind";
@@ -59,6 +61,8 @@ export interface RunView {
   members: MemberView[];
   /** Messages that are neither a request nor a member's announcement. Kept visible. */
   others: InboxMessage[];
+  /** The signed-in pod, so a message opens in Pods (#/p/…) instead of the browser. */
+  podUrl?: string;
   /** What could not be read, per part of the screen. */
   inboxError: string | null;
   membersError: string | null;
@@ -73,7 +77,7 @@ export interface RunView {
 }
 
 export { dropNoteCheck };
-export async function loadRun(collective: Collective, owner: string): Promise<RunView> {
+export async function loadRun(collective: Collective, owner: string, podUrl?: string): Promise<RunView> {
   // Everything starts at once; each read waits only for what names it: the
   // members' profiles for the roster, the requesters' for the inbox.
   let inboxError: string | null = null;
@@ -131,7 +135,7 @@ export async function loadRun(collective: Collective, owner: string): Promise<Ru
     (m) => !joins.some((j) => j.message === m) && !((m.type === "Announce" || m.type === "Undo") && m.actor && listed.has(m.actor))
   );
   return {
-    collective, owner, requests, members, others, inboxError, membersError, move,
+    collective, owner, requests, members, others, podUrl, inboxError, membersError, move,
     // One step at a time: finishing the set-up comes before finishing a move.
     ...(finished
       ? moveLeft.length
@@ -299,17 +303,21 @@ function renderMember(member: MemberView, i: number, collective: Collective, own
     </tr>`;
 }
 
-function renderOther(message: InboxMessage, i: number): string {
-  const what =
-    message.problem ??
-    (message.type === "Announce"
-      ? `An announcement from someone not on the roster${message.object ? `: ${message.object}` : ""}.`
-      : message.type === "Undo"
-        ? `Someone not on the roster stopped sharing${message.object ? ` ${message.object}` : ""}.`
-        : `A message of type ${message.rawType ?? "unknown"}.`);
+function renderOther(message: InboxMessage, i: number, view: RunView): string {
+  const names = new Map<string, string>();
+  for (const m of view.members) if (m.profile?.name) names.set(m.webId, m.profile.name);
+  for (const r of view.requests) if (r.person.profile?.name) names.set(r.person.webId, r.person.profile.name);
+  const podUrl = view.podUrl ?? view.collective.inbox;
+  let what = describeMessage(message, names, podUrl);
+  // Announce and Undo land here only from people not on the roster.
+  if (message.type === "Announce" || message.type === "Undo") what += " (not on the roster)";
+  // Inside the app, on the message file: the inbox is private, the raw URL is not readable in the browser.
+  const href = view.podUrl && message.url.startsWith(view.podUrl)
+    ? routeHref({ name: "places", path: message.url.slice(view.podUrl.length) })
+    : message.url;
   return `
     <li>
-      <a href="${esc(message.url)}">${esc(message.url)}</a>
+      <a href="${esc(href)}">${esc(trimAddress(message.url, podUrl))}</a>
       <br><span class="meta">${esc(what)}</span>
       <button class="ghost small" data-delete="${i}">Delete</button>
     </li>`;
@@ -418,7 +426,7 @@ export function renderRunView(view: RunView): string {
       <section class="run-others stack step-host" id="run-others" aria-labelledby="run-others-title" tabindex="-1">
         <h2 class="label-mono" id="run-others-title">Other messages · ${others.length}</h2>
         <p class="meta">Messages in the inbox that are not requests appear here, and stay until you delete them.</p>
-        ${others.length ? `<ul class="plain-list">${others.map(renderOther).join("")}</ul>` : ""}
+        ${others.length ? `<ul class="plain-list">${others.map((m, i) => renderOther(m, i, view)).join("")}</ul>` : ""}
         <p class="step-error error" role="alert" hidden></p>
       </section>
     </div>

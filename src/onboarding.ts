@@ -101,7 +101,7 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
   // Every read that does not need another one's answer starts at once: on a
   // real network each round of waiting costs a round trip (L5, slices.md).
   const runLoad: Promise<Pick<Loaded, "run" | "runError" | "halfMoved">> = findRunCollective(podUrl)
-    .then(async (own) => ({ run: own ? await loadRun(own, webId) : null, runError: null, halfMoved: null }))
+    .then(async (own) => ({ run: own ? await loadRun(own, webId, podUrl) : null, runError: null, halfMoved: null }))
     .catch((err) => {
       const half = (err as HalfMovedError).code === "half-moved" ? (err as HalfMovedError) : null;
       return { run: null, runError: describePodError(err), halfMoved: half && { entry: half.entry, before: half.before } };
