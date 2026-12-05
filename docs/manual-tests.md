@@ -717,10 +717,10 @@ Not yet run. On backoffice.nicolasdb.eu, two throwaway accounts with no
    `collective/` and `collective/members.ttl` answer 401.
 4. From a second account, open the invitation link, ask to join; accept it
    on the first. The member opens `collective/members.ttl` and is in it.
-5. Second throwaway, sharing on, an agent WebID and one confronter. Rules:
-   `snapshots/` agent Can edit; `confrontations/`, `actions/`, `briefs/`
-   confronter Can edit; `principles/` both read; `inbox/` signed-in
-   Append, agent Read.
+5. Second throwaway, sharing on, an agent WebID (the form has no
+   confronters field: they are designated later). Rules: `snapshots/` agent
+   Can edit; `confrontations/`, `actions/`, `briefs/`, `principles/` agent
+   Can read; `inbox/` signed-in Append, agent Read.
    `collective/README.md` is there: members open it, a private window gets 401.
 6. Cut the network after a few lines, reconnect, open the collective: "Finish
    setting up" writes only what is missing, and no grant on `inbox/` is lost.
