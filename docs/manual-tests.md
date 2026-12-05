@@ -843,6 +843,12 @@ and whose pod has no `profile/about.ttl` yet.
    on the provider), every step still writes `profile/card`, and no
    `profile/about.ttl` appears.
 
+## Inbox in words · other messages (#52)
+
+1. On the admin page, "Other messages" reads as sentences: "<name> accepted you", "<name> moved to <address>", never a full type address. An unknown type reads "A message of type <Name>."
+2. Click a message link: it opens in Pods on the message file, signed in, not the provider's "not logged in" page.
+3. As a member with a pending Move from a collective, follow it from the collective's page (not from the message): the Move is gone from your inbox afterwards. Other messages stay.
+
 ## H · Mermaid in the Markdown preview
 
 1. **The plan.** In Pods, open `hyperscope_ndb/tasks/now.md`: the

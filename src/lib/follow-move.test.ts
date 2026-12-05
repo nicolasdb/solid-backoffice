@@ -7,6 +7,7 @@ let choices: Map<string, string>;
 let shared = true;
 let people: Record<string, { inbox: string | null } | null> = {};
 let failSend: string | null = null;
+let inboxMessages: { url: string; rawType: string | null; object: string | null; target: string | null }[] = [];
 
 const OLD = "https://pod.example/hs/config.ttl#hs";
 const NEW = "https://pod.example/hs/collective.ttl#hs";
@@ -35,6 +36,7 @@ vi.mock("./shared-folders", () => ({
 vi.mock("./sharing", () => ({ sharedWith: async () => shared }));
 vi.mock("./admin", () => ({
   deleteMessage: async (u: string) => void calls.push("delete " + u),
+  readInboxAt: async () => inboxMessages,
   readRoster: async () => ({ members: [ME, "https://x/a#me", "https://x/b#me", "https://x/c#me"].map((webId) => ({ webId, nick: null })), nicks: new Map() }),
   readPerson: async (w: string) => {
     const p = people[w];
@@ -53,9 +55,28 @@ beforeEach(() => {
   choices = new Map([[OLD, FOLDER]]);
   shared = true;
   failSend = null;
+  inboxMessages = [];
 });
 
 describe("followMove", () => {
+  it("without a message url, deletes the matching Move in your own inbox, and only that", async () => {
+    const AS_MOVE = "https://www.w3.org/ns/activitystreams#Move";
+    profile.inbox = POD + "inbox/";
+    inboxMessages = [
+      { url: POD + "inbox/m1", rawType: AS_MOVE, object: OLD, target: NEW },
+      { url: POD + "inbox/m2", rawType: AS_MOVE, object: OLD, target: "https://elsewhere/c.ttl#x" },
+      { url: POD + "inbox/m3", rawType: "https://www.w3.org/ns/activitystreams#Accept", object: OLD, target: NEW },
+    ];
+    await followMove(ME, POD, OLD, NEW);
+    expect(calls.filter((c) => c.startsWith("delete"))).toEqual(["delete " + POD + "inbox/m1"]);
+  });
+
+  it("ignores a failure reading the inbox: the follow still succeeds", async () => {
+    profile.inbox = POD + "inbox/";
+    inboxMessages = null as never;
+    await expect(followMove(ME, POD, OLD, NEW)).resolves.toMatchObject({ profile: true });
+  });
+
   it("checks the note, then profile, choice, announcement, message, in that order", async () => {
     const out = await followMove(ME, POD, OLD, NEW, POD + "inbox/m1");
     expect(out).toEqual({ profile: true, choice: true, announced: true });

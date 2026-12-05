@@ -7,7 +7,7 @@
  * re-reads the forwarding note on the collective's own pod first.
  */
 import { buildMove, buildAnnounce, forwardingTarget, loadCollective, profileDocOf, profileEdits, readOwnProfile, sendToInbox, updateOwnProfile, type Collective } from "./collective";
-import { deleteMessage, readPerson, readRoster } from "./admin";
+import { deleteMessage, readInboxAt, readPerson, readRoster } from "./admin";
 import { readTurtle } from "./read";
 import { moveChoice, readChoices } from "./shared-folders";
 import { sharedWith } from "./sharing";
@@ -53,6 +53,22 @@ export async function tellMembers(collective: Collective, owner: string): Promis
   return report;
 }
 
+/**
+ * Deletes the `as:Move` messages in your own inbox that say this move
+ * (same object and target): followed from the collective's page, the
+ * message was never given. Guarded: a failure here never undoes the follow.
+ */
+async function clearMoves(inbox: string, from: string, to: string): Promise<void> {
+  try {
+    const moves = (await readInboxAt(inbox)).filter((m) => m.rawType === AS_MOVE && m.object === from && m.target === to);
+    await Promise.all(moves.map((m) => deleteMessage(m.url).catch(() => undefined)));
+  } catch {
+    // The follow is done; a message left behind can be deleted by hand.
+  }
+}
+
+const AS_MOVE = "https://www.w3.org/ns/activitystreams#Move";
+
 /** What following changed; all false when there was nothing left to do. */
 export interface Followed {
   profile: boolean;
@@ -97,5 +113,6 @@ export async function followMove(webId: string, podUrl: string, from: string, to
     }
   }
   if (messageUrl) await deleteMessage(messageUrl);
+  else if (profile.inbox) await clearMoves(profile.inbox, from, to);
   return { profile: named, choice: pendingChoice, announced };
 }

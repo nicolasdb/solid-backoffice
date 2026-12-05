@@ -90,6 +90,7 @@ beforeEach(() => {
       canReadRoster: true, missing: [], announced: ["https://pod.example/amina/output2/hs/"],
     }],
     others: [message({ url: POD + "inbox/x", type: "other", actor: null, problem: "Not an activity: text/plain." })],
+    podUrl: POD,
     inboxError: null,
     membersError: null,
   };
@@ -106,6 +107,14 @@ function render(): HTMLElement {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("You run", () => {
+  it("opens another message inside Pods, in words with the short type", () => {
+    view.others = [message({ url: POD + "inbox/a1", type: "other", rawType: "https://www.w3.org/ns/activitystreams#Accept", actor: AMINA })];
+    const li = render().querySelector(".run-others li")!;
+    expect(li.querySelector("a")!.getAttribute("href")).toBe("#/p/inbox/a1");
+    expect(li.textContent).toContain("Amina accepted you.");
+    expect(li.textContent).not.toContain("activitystreams");
+  });
+
   it("shows a request with the requester's own declarations and a suggested short name", () => {
     const app = render();
     expect(app.textContent).toContain("Inès asks to join");
