@@ -1075,7 +1075,9 @@ button.menu-item.is-warn { color: var(--warn); }
 .access-visibility legend { margin-bottom: var(--space-2); }
 .opt { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-small); color: var(--text-primary); }
 .people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
-.person { display: flex; align-items: center; gap: var(--space-2); }
+.person-agents summary { cursor: pointer; }
+.person-agent-list { flex-basis: 100%; margin-left: var(--space-4); }
+.person { flex-wrap: wrap; display: flex; align-items: center; gap: var(--space-2); }
 .person-who { display: flex; flex-direction: column; min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .person select {
   min-height: 36px;

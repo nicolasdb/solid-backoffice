@@ -51,14 +51,19 @@ describe("setting up a collective (fresh pod)", () => {
     const res = await current.fetch(members);
     expect(res.status).toBe(200);
     expect(await res.text()).toContain(applicant.webId);
+    const readme = await current.fetch(owner.pod + "collective/README.md");
+    expect(readme.status).toBe(200);
+    expect(await readme.text()).toContain("Setup Co");
 
     await as("outsider");
     expect([401, 403]).toContain(await status(members));
+    expect([401, 403]).toContain(await status(owner.pod + "collective/README.md"));
 
     expect(await anon(owner.pod + "collective.ttl")).toBe(200);
     expect(await anon(owner.pod + "collective/guide/")).toBe(200);
     expect(await anon(owner.pod + "collective/guide/README.md")).toBe(200);
     expect([401, 403]).toContain(await anon(owner.pod + "collective/"));
+    expect([401, 403]).toContain(await anon(owner.pod + "collective/README.md"));
 
     await as("hsagent");
     const snaps = owner.pod + "collective/snapshots/";
