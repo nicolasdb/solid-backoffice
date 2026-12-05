@@ -80,6 +80,7 @@ vi.mock("./lib/sharing", () => ({
   stopSharing: async (url: string, _o: string, agent: string) => void calls.push(`stop ${url} ${agent}`),
   sharedWith: async (_u: string, _o: string, _p: string, agent: string) =>
     agentGrants.some((a) => a.webId === agent && a.modes.includes("read")),
+  shareable: () => true,
   shareableFolders: async () => [POD + "notes/", POD + "output2/hyperscope/"],
   stopPlan: async (url: string) => ({ ...plan, folderUrl: url }),
   stopSharingAs: async (p: { folderUrl: string }, _o: string, choice: string) => void calls.push(`stop ${p.folderUrl} ${choice}`),

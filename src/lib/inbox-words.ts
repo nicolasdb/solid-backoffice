@@ -15,16 +15,17 @@ export function shortType(rawType: string | null): string {
 }
 
 /**
- * One line for a message. `names` holds the names of people whose profile is
- * already read (by WebID); anyone else shows by short address.
+ * One line for a message. `names` holds the names already read, by WebID
+ * for people and by IRI for a collective; anything else shows by short address.
  */
 export function describeMessage(message: InboxMessage, names: Map<string, string>, podUrl: string): string {
   if (message.problem) return message.problem;
   const who = message.actor ? (names.get(message.actor) ?? trimAddress(message.actor, podUrl)) : "Someone";
-  const where = (iri: string | null) => (iri ? trimAddress(iri, podUrl) : null);
+  // A collective or person named by their own description shows by that name.
+  const where = (iri: string | null) => (iri ? (names.get(iri) ?? trimAddress(iri, podUrl)) : null);
   const object = message.object ? `: ${where(message.object)}` : "";
   switch (message.type === "other" ? message.rawType : null) {
-    case AS + "Accept": return `${who} accepted you.`;
+    case AS + "Accept": return `${who} accepted you${message.target ? ` into ${where(message.target)}` : ""}.`;
     case AS + "Reject": return `${who} refused your request.`;
     case AS + "Remove": return `${who} removed you.`;
     case AS + "Move": return `${who} moved${message.target ? ` to ${where(message.target)}` : ""}.`;

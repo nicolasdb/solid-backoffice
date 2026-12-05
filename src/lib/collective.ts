@@ -461,6 +461,22 @@ export function declarationOfDocuments(docs: ProfileDocument[], webId: string): 
   return extendedName === undefined ? merged : { ...merged, name: extendedName };
 }
 
+/**
+ * A collective's own name (`foaf:name` of its IRI), read from its public
+ * description. Null when it cannot be read or names nothing: this is for
+ * showing, so a failure is not an error.
+ */
+export async function readCollectiveName(iri: string): Promise<string | null> {
+  try {
+    const url = iri.split("#")[0];
+    const res = await readTurtle(url);
+    if (!res.ok) return null;
+    return objectsOf(parse(await res.text(), url), iri, FOAF_NAME)[0]?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 /** The merged declaration of anyone's profile: the profile and its extended documents. */
 export async function readProfile(webId: string): Promise<MemberDeclaration> {
   const docs = await readProfileDocuments(webId);

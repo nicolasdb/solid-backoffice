@@ -20,6 +20,13 @@ describe("parseDescriptor", () => {
     expect(d.layout).toBe("subdomain");
   });
 
+  it("reads the provider's own backoffice from apps.backoffice.url", () => {
+    expect(parseDescriptor(MOM, { ...overlay, apps: { backoffice: { url: "https://backoffice.syntonie.be/" } } })!.backoffice).toBe("https://backoffice.syntonie.be/");
+    expect(parseDescriptor(MOM, overlay)!.backoffice).toBeNull();
+    expect(parseDescriptor(MOM, { apps: { backoffice: { url: "javascript:alert(1)" } } })!.backoffice).toBeNull();
+    expect(parseDescriptor(MOM, { apps: { backoffice: "https://x.example/" } })!.backoffice).toBeNull();
+  });
+
   it("refuses a path that leaves the issuer's origin: it would be called with the cookie", () => {
     const d = parseDescriptor(MOM, { capabilities: { account: { path: "https://evil.example/.account/" }, onboard: { path: "//evil.example/x" } } })!;
     expect(d.account).toBeNull();
