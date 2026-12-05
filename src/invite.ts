@@ -11,10 +11,11 @@
  * (an invitation) or `…/?open=<address>` (something shared with you).
  * ":" and "/" are allowed as they are in a query (RFC 3986), so the address
  * stays readable; only what would break the link (&, #, +, ?, spaces) is
- * encoded. searchParams.get reads both forms back the same.
+ * encoded. searchParams.get reads both forms back the same. `base` is
+ * another backoffice's address (a collective's own provider's), else this one.
  */
-export function appLink(param: "collective" | "open", address: string): string {
-  const url = new URL(window.location.href);
+export function appLink(param: "collective" | "open", address: string, base?: string | null): string {
+  const url = new URL(base || window.location.href);
   url.search = "";
   url.hash = "";
   return `${url.href}?${param}=${encodeURIComponent(address).replace(/%3A/gi, ":").replace(/%2F/gi, "/")}`;

@@ -19,7 +19,8 @@
  *   form it understands is refused, never rewritten.
  */
 import { Parser, type Quad } from "n3";
-import { authFetch } from "./auth";
+import { authFetch, discoverOidcIssuer } from "./auth";
+import { readDescriptor } from "./provider";
 import { readTurtle } from "./read";
 import { NS } from "./vocab";
 import { buildAnswer, buildRemove } from "./activity";
@@ -27,6 +28,7 @@ import {
   declaredDelegates,
   declaresMembership,
   isNamedBy,
+  readCollectiveName,
   readProfile,
   sendToInbox,
   type ProfileReadError,
@@ -403,6 +405,54 @@ export function readersOf(person: Person): string[] {
 }
 
 /**
+ * Where this collective's invitation should point: the backoffice its own
+ * provider names (`apps.backoffice.url` in the issuer's descriptor), the
+ * issuer being the one `owner`'s WebID declares. Null when there is none,
+ * for any reason: the link then uses the app being viewed.
+ */
+export async function inviteBase(owner: string): Promise<string | null> {
+  try {
+    return (await readDescriptor(await discoverOidcIssuer(owner)))?.backoffice ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Names for the messages' addresses, so the words read "Amina shared a
+ * folder", not a WebID. Each distinct actor's profile (foaf:name), and the
+ * collective named by an Accept or a Move (its public collective.ttl), are
+ * read at once through the display cache. Anything that cannot be read is
+ * left out: the caller falls back to the short address. Never throws.
+ */
+export async function readInboxNames(messages: InboxMessage[], known = new Map<string, string>()): Promise<Map<string, string>> {
+  const names = new Map(known);
+  const wanted = new Set<string>();
+  const groups = new Set<string>();
+  for (const m of messages) {
+    if (m.problem) continue;
+    if (m.actor && !names.has(m.actor)) wanted.add(m.actor);
+    const isGroupMessage = m.rawType === NS.as + "Accept" || m.rawType === NS.as + "Move";
+    if (isGroupMessage && m.target && !names.has(m.target)) groups.add(m.target);
+  }
+  await Promise.all([
+    ...[...wanted].map(async (webId) => {
+      try {
+        const name = (await readProfile(webId)).name?.trim();
+        if (name) names.set(webId, name);
+      } catch {
+        /* unreadable: the short address stays */
+      }
+    }),
+    ...[...groups].map(async (iri) => {
+      const name = await readCollectiveName(iri);
+      if (name) names.set(iri, name);
+    }),
+  ]);
+  return names;
+}
+
+/**
  * The resources to grant on, checked BEFORE any write: each must have its own
  * `.acl`. Writing one where it is inherited would replace inheritance and
  * silently drop every other grant (the agent's, for example).
@@ -431,8 +481,46 @@ export async function memberReadTargets(collective: Collective, owner: string): 
   return kept;
 }
 
+/** Folders written at once: each `.acl` is its own conditional write, so different folders do not meet. */
+const AT_ONCE = 4;
+
+/**
+ * Grants Read on every target to each reader, in the order given (the person
+ * first, then their agents). Different targets are written at once, up to
+ * AT_ONCE; the readers of one target one after the other, so the same
+ * `.acl` is never written twice at the same moment. `onStep(done, total)`
+ * is called after each write. Stops starting new work after a failure and
+ * throws the first one.
+ */
+export async function grantMemberReads(
+  targets: string[],
+  owner: string,
+  readers: string[],
+  onStep?: (done: number, total: number) => void
+): Promise<void> {
+  const total = targets.length * readers.length;
+  let done = 0;
+  let next = 0;
+  let failure: unknown = null;
+  const worker = async () => {
+    while (failure === null && next < targets.length) {
+      const target = targets[next++];
+      try {
+        for (const reader of readers) {
+          await setAgentAccess(target, owner, reader, ["read"]);
+          onStep?.(++done, total);
+        }
+      } catch (err) {
+        failure ??= err;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, targets.length) }, worker));
+  if (failure !== null) throw failure;
+}
+
 export async function grantMemberRead(targets: string[], owner: string, webId: string): Promise<void> {
-  for (const target of targets) await setAgentAccess(target, owner, webId, ["read"]);
+  await grantMemberReads(targets, owner, [webId]);
 }
 
 export async function revokeMemberRead(targets: string[], owner: string, webId: string): Promise<void> {
@@ -461,7 +549,7 @@ export async function accept(
   if (!join.actor || join.actor !== person.webId) throw new Error("This request has no sender to accept.");
   const targets = await memberReadTargets(collective, owner);
   await addToRoster(collective, person.webId, nick);
-  for (const reader of readersOf(person)) await grantMemberRead(targets, owner, reader);
+  await grantMemberReads(targets, owner, readersOf(person));
   const inbox = person.profile?.inbox ?? null;
   if (inbox) await sendToInbox(inbox, buildAnswer("Accept", owner, join.url, collective.group));
   await deleteMessage(join.url);

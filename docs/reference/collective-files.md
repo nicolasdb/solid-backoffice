@@ -52,7 +52,9 @@ Written at set-up, after `collective/` has its rules, before
 `briefs/`, `principles/`): what it holds and who reads it. It follows
 `collective/`'s rules, so members read it and anonymous visitors do not.
 The collective's agent keeps it up to date. Collectives set up before this
-do not get it: no migration.
+do not get it: no migration. "Turn on sharing" rewrites it with the agent's
+folders only while it is still the text the set-up wrote; one the
+collective edited stays as it is.
 
 ## config.ttl
 
@@ -78,7 +80,7 @@ the table says what the backoffice does with each.
 | `foaf:name` | 1 | shown to people |
 | `sc:roster` | 1 | the roster document |
 | `ldp:inbox` | 1 | where requests and announcements go |
-| `sc:feature sc:Sharing` | 0–1 | members share a folder with `sc:agent`. Without it the collective is **membership only**: no agent needed, no sharing offered, and accepting grants Read on the roster alone (on `collective/` in the collective/ layout: the members list and the public guide). Other features are ignored |
+| `sc:feature sc:Sharing` | 0–1 | members share a folder with `sc:agent`. Without it the collective is **membership only**: no agent needed, no sharing offered, and accepting grants Read on the roster alone (on `collective/` in the collective/ layout: the members list and the public guide). In the collective/ layout the owner adds it with "Turn on sharing" ([how](../how-to/set-up-a-collective.md#in-the-backoffice-the-collective-layout)). Other features are ignored |
 | `sc:agent` | 1 with `sc:Sharing`, else 0–1 | the WebID members grant Read to when sharing, never a group. The address is the one You shows for the agent made from it: `profile/<name>#me` in the collective's pod. Named without `sc:Sharing`, it is only shown |
 | `sc:suggestedFolder` | 0–1 | the folder suggested to members, relative to their pod root: `output2/hyperscope/` ([why](../explanation/sharing.md#folder)); each member picks their own. Plain segments only; `..` or an absolute path is refused, because this file decides where a member's app creates a folder |
 | `schema:slogan` | 0–1 | the welcome screen's title for people invited to this collective ([below](#welcome-copy)) |

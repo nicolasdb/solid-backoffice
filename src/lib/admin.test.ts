@@ -214,6 +214,17 @@ describe("order of writes", () => {
     ]);
   });
 
+  it("grants folder by folder: one write at a time on the same .acl, the person before their agents", async () => {
+    const targets = ["https://pod.example/a/", "https://pod.example/b/", "https://pod.example/c/"];
+    const seen: string[] = [];
+    await admin.grantMemberReads(targets, OWNER, [INES, INES_AGENT], (done, total) => void seen.push(`${done}/${total}`));
+    for (const t of targets) {
+      expect(calls.indexOf(`acl ${t} ${INES} read`)).toBeLessThan(calls.indexOf(`acl ${t} ${INES_AGENT} read`));
+    }
+    expect(calls).toHaveLength(6);
+    expect(seen).toEqual(["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]);
+  });
+
   it("keeps the request when a grant fails, so accepting again finishes it", async () => {
     failAt = "acl";
     await expect(admin.accept(COLLECTIVE, OWNER, join, ines(), "ines")).rejects.toThrow();

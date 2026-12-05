@@ -72,11 +72,14 @@ export function formChoices(form: HTMLFormElement): SetupChoices {
   return choices;
 }
 
-/** Fills the agent field's suggestions; one agent is filled in, unless something was typed. */
-export function offerAgents(form: HTMLFormElement, list: PodAgent[]): void {
-  const options = form.querySelector<HTMLDataListElement>("#setup-agent-options");
-  const field = form.querySelector<HTMLInputElement>("#setup-agent");
-  const hint = form.querySelector<HTMLElement>("#setup-agent-hint");
+/**
+ * Fills the agent field's suggestions; one agent is filled in, unless something was typed.
+ * `prefix` names the field's ids: `setup` here, `sharing` on "Turn on sharing" (src/admin.ts).
+ */
+export function offerAgents(form: HTMLFormElement, list: PodAgent[], prefix = "setup"): void {
+  const options = form.querySelector<HTMLDataListElement>(`#${prefix}-agent-options`);
+  const field = form.querySelector<HTMLInputElement>(`#${prefix}-agent`);
+  const hint = form.querySelector<HTMLElement>(`#${prefix}-agent-hint`);
   if (!options || !field || !hint || list.length === 0) return;
   options.replaceChildren(
     ...list.map((a) => {

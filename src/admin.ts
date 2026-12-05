@@ -9,7 +9,9 @@
 import { appLink, linkFace } from "./invite";
 import {
   accept,
-  grantMemberRead,
+  grantMemberReads,
+  inviteBase,
+  readInboxNames,
   memberReadTargets,
   readInbox,
   readMembers,
@@ -30,9 +32,14 @@ import {
 import { declaresMembership, loadCollective, type Collective } from "./lib/collective";
 import { canMove, dropForwardingNote, finishMoveTail, leftovers, moveCollective, type MoveCheck } from "./lib/relayout";
 import { tellMembers } from "./lib/follow-move";
-import { finishSetUp, isSetUp, setUpLine, type SetupProgress } from "./lib/setup";
+import { finishSetUp, isSetUp, podAgents, setUpLine, type SetupProgress } from "./lib/setup";
+import { sharingOnLine, turnOnSharing } from "./lib/sharing-setup";
+import { offerAgents } from "./setup-view";
+import { isValidWebId } from "./lib/acl";
 import { describePodError } from "./lib/pod";
-import { webIdName } from "./ui/address";
+import { trimAddress, webIdName } from "./ui/address";
+import { describeMessage } from "./lib/inbox-words";
+import { routeHref } from "./router";
 import { announce } from "./ui/a11y";
 import { esc, toast } from "./ui/patterns";
 import { bindButton, bindForm, run } from "./bind";
@@ -59,6 +66,8 @@ export interface RunView {
   members: MemberView[];
   /** Messages that are neither a request nor a member's announcement. Kept visible. */
   others: InboxMessage[];
+  /** The signed-in pod, so a message opens in Pods (#/p/…) instead of the browser. */
+  podUrl?: string;
   /** What could not be read, per part of the screen. */
   inboxError: string | null;
   membersError: string | null;
@@ -70,10 +79,14 @@ export interface RunView {
   dropNote?: DropCheck;
   /** Set up here but stopped before collective.ttl was made public: offer to finish. */
   unfinished?: boolean;
+  /** The backoffice of the collective's own provider, for the invitation link; null: this app's address. */
+  inviteBase?: string | null;
+  /** Names read for the other messages' actors and collectives (by WebID or IRI). */
+  names?: Map<string, string>;
 }
 
 export { dropNoteCheck };
-export async function loadRun(collective: Collective, owner: string): Promise<RunView> {
+export async function loadRun(collective: Collective, owner: string, podUrl?: string): Promise<RunView> {
   // Everything starts at once; each read waits only for what names it: the
   // members' profiles for the roster, the requesters' for the inbox.
   let inboxError: string | null = null;
@@ -92,6 +105,7 @@ export async function loadRun(collective: Collective, owner: string): Promise<Ru
   const left = collective.movedFrom ? leftovers(collective).catch(() => [] as string[]) : Promise.resolve([] as string[]);
   // Cheap (the rules of one file); unknown counts as finished, never as a step to redo.
   const setUp = isSetUp(collective, owner).catch(() => true);
+  const base = inviteBase(owner);
 
   let members: MemberView[] = [];
   let nicks = new Map<string, string>();
@@ -130,8 +144,13 @@ export async function loadRun(collective: Collective, owner: string): Promise<Ru
   const others = messages.filter(
     (m) => !joins.some((j) => j.message === m) && !((m.type === "Announce" || m.type === "Undo") && m.actor && listed.has(m.actor))
   );
+  // Only the other messages need more names, and only their distinct senders.
+  const known = new Map<string, string>();
+  for (const m of members) if (m.profile?.name) known.set(m.webId, m.profile.name);
+  for (const r of requests) if (r.person.profile?.name) known.set(r.person.webId, r.person.profile.name);
+  const [names, inviteBaseUrl] = await Promise.all([readInboxNames(others, known), base]);
   return {
-    collective, owner, requests, members, others, inboxError, membersError, move,
+    collective, owner, requests, members, others, podUrl, inboxError, membersError, move, names, inviteBase: inviteBaseUrl,
     // One step at a time: finishing the set-up comes before finishing a move.
     ...(finished
       ? moveLeft.length
@@ -299,17 +318,21 @@ function renderMember(member: MemberView, i: number, collective: Collective, own
     </tr>`;
 }
 
-function renderOther(message: InboxMessage, i: number): string {
-  const what =
-    message.problem ??
-    (message.type === "Announce"
-      ? `An announcement from someone not on the roster${message.object ? `: ${message.object}` : ""}.`
-      : message.type === "Undo"
-        ? `Someone not on the roster stopped sharing${message.object ? ` ${message.object}` : ""}.`
-        : `A message of type ${message.rawType ?? "unknown"}.`);
+function renderOther(message: InboxMessage, i: number, view: RunView): string {
+  const names = new Map<string, string>(view.names);
+  for (const m of view.members) if (m.profile?.name) names.set(m.webId, m.profile.name);
+  for (const r of view.requests) if (r.person.profile?.name) names.set(r.person.webId, r.person.profile.name);
+  const podUrl = view.podUrl ?? view.collective.inbox;
+  let what = describeMessage(message, names, podUrl);
+  // Announce and Undo land here only from people not on the roster.
+  if (message.type === "Announce" || message.type === "Undo") what += " (not on the roster)";
+  // Inside the app, on the message file: the inbox is private, the raw URL is not readable in the browser.
+  const href = view.podUrl && message.url.startsWith(view.podUrl)
+    ? routeHref({ name: "places", path: message.url.slice(view.podUrl.length) })
+    : message.url;
   return `
     <li>
-      <a href="${esc(message.url)}">${esc(message.url)}</a>
+      <a href="${esc(href)}">${esc(trimAddress(message.url, podUrl))}</a>
       <br><span class="meta">${esc(what)}</span>
       <button class="ghost small" data-delete="${i}">Delete</button>
     </li>`;
@@ -331,9 +354,9 @@ function isLocal(): boolean {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
 }
 
-/** The link that opens this backoffice with the collective's invitation. */
-export function invitationLink(collective: Collective): string {
-  return appLink("collective", collective.configUrl);
+/** The link that opens a backoffice with the collective's invitation: the one its own provider names, else this one. */
+export function invitationLink(collective: Collective, base?: string | null): string {
+  return appLink("collective", collective.configUrl, base);
 }
 
 /** The invitation link as shown: the app's host, then the config's last two segments. */
@@ -347,6 +370,9 @@ export function invitationFace(link: string): string {
  * its place, saying what sharing would add and where it is switched on.
  */
 function noSharingLine(collective: Collective): string {
+  if (collective.layout === "collective") {
+    return `<p class="meta">${esc(collective.name)} does not collect shared folders: accepting someone lets them read the members list, nothing else. "Turn on sharing", below, changes that.</p>`;
+  }
   return `<p class="meta">${esc(collective.name)} does not collect shared folders: accepting someone lets them read the roster, nothing else. Sharing is switched on in the collective's description (<code>sc:feature sc:Sharing</code>, with the one <code>sc:agent</code> members would share with).</p>`;
 }
 
@@ -357,7 +383,7 @@ function noSharingLine(collective: Collective): string {
  */
 export function renderRunView(view: RunView): string {
   const { collective, owner, requests, members, others } = view;
-  const link = invitationLink(collective);
+  const link = invitationLink(collective, view.inviteBase);
   const requestCount = view.inboxError ? "?" : String(requests.length);
   const memberCount = view.membersError ? "?" : String(members.length);
 
@@ -418,11 +444,99 @@ export function renderRunView(view: RunView): string {
       <section class="run-others stack step-host" id="run-others" aria-labelledby="run-others-title" tabindex="-1">
         <h2 class="label-mono" id="run-others-title">Other messages · ${others.length}</h2>
         <p class="meta">Messages in the inbox that are not requests appear here, and stay until you delete them.</p>
-        ${others.length ? `<ul class="plain-list">${others.map(renderOther).join("")}</ul>` : ""}
+        ${others.length ? `<ul class="plain-list">${others.map((m, i) => renderOther(m, i, view)).join("")}</ul>` : ""}
         <p class="step-error error" role="alert" hidden></p>
       </section>
     </div>
-    ${view.move ? moveStep(view.move) : view.moveLeft?.length ? finishMoveTailStep(view.moveLeft, collective) : view.dropNote ? dropNoteStep(view.dropNote, collective) : ""}`;
+    ${view.move ? moveStep(view.move) : view.moveLeft?.length ? finishMoveTailStep(view.moveLeft, collective) : view.dropNote ? dropNoteStep(view.dropNote, collective) : ""}
+    ${offersSharing(view) ? sharingStep(collective) : ""}`;
+}
+
+/* ── Turning sharing on (decided 5 Dec 2026) ───────────────────────────── */
+
+/**
+ * A membership-only collective in the collective/ layout, with no other step
+ * waiting first (finishing the set-up or a move).
+ */
+export function offersSharing(view: RunView): boolean {
+  const { collective } = view;
+  return collective.layout === "collective" && !collective.sharing && !view.unfinished && !view.move && !view.moveLeft?.length;
+}
+
+/** The quiet step: why, which agent, what it gives; the button runs it. */
+function sharingStep(collective: Collective): string {
+  const named = collective.agent;
+  return `
+    <section class="step is-quiet" id="sharing-step">
+      <details id="sharing-details">
+        <summary class="step-title">Turn on sharing</summary>
+        <form id="sharing-form" class="stack" novalidate>
+          <p class="hint">Members put what they want to pool in one folder of their pod. The collective's agent reads it and builds the collective's shared memory, which members can then ask.</p>
+          <div class="field">
+            <label for="sharing-agent">The collective's agent</label>
+            <input id="sharing-agent" name="agent" type="url" list="sharing-agent-options" placeholder="https://…/profile/…#me" autocomplete="off" spellcheck="false" required${named ? ` value="${esc(named)}" readonly` : ""} />
+            <datalist id="sharing-agent-options"></datalist>
+            <p class="hint" id="sharing-agent-hint">${
+              named
+                ? "collective.ttl already names this agent."
+                : "One of your agents, or a WebID pasted from elsewhere. No agent yet? Create one on You, New agent."
+            }</p>
+          </div>
+          <p class="meta">This agent will read every folder members share with ${esc(collective.name)}, and write in <code>collective/snapshots/</code>.</p>
+          <p class="actions"><button type="submit">Turn on sharing</button></p>
+          <p class="meta">Members you already accepted get "Let them read it" on their row in the list above.</p>
+          <ol class="plain-list meta sharing-log" aria-live="polite" hidden></ol>
+        </form>
+      </details>
+      <p class="step-error error" role="alert" hidden></p>
+    </section>`;
+}
+
+function bindSharing(app: HTMLElement, collective: Collective, owner: string, rerender: () => void): void {
+  const section = app.querySelector<HTMLElement>("#sharing-step");
+  const form = section?.querySelector<HTMLFormElement>("#sharing-form");
+  if (!section || !form) return;
+  const field = form.querySelector<HTMLInputElement>("#sharing-agent")!;
+  const submit = form.querySelector<HTMLButtonElement>("button[type=submit]")!;
+  const errorLine = section.querySelector<HTMLElement>(".step-error")!;
+
+  // The pod's agents, read once when the step is first opened.
+  let found = false;
+  section.querySelector<HTMLDetailsElement>("#sharing-details")!.addEventListener("toggle", (event) => {
+    if (found || field.readOnly || !(event.currentTarget as HTMLDetailsElement).open) return;
+    found = true;
+    void podAgents(new URL("./", collective.configUrl).href).then((list) => offerAgents(form, list, "sharing"));
+  });
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const agent = field.value.trim();
+    if (!isValidWebId(agent)) {
+      errorLine.textContent = "The agent's WebID starts with https:// and has no spaces.";
+      errorLine.hidden = false;
+      return;
+    }
+    // The button is the one confirmation: it runs at once, a line per step.
+    void run(submit, async () => {
+      field.readOnly = true;
+      const log = form.querySelector<HTMLOListElement>(".sharing-log")!;
+      log.replaceChildren();
+      log.hidden = false;
+      try {
+        await turnOnSharing(collective, owner, agent, (p) => {
+          const item = document.createElement("li");
+          item.textContent = p.changed ? p.step.label : `${p.step.label}: already there`;
+          log.append(item);
+        });
+      } catch (err) {
+        field.readOnly = !!collective.agent;
+        throw err;
+      }
+      const line = sharingOnLine(collective.name);
+      toast(line);
+      announce(line);
+    }, rerender);
+  });
 }
 
 /* ── Moving to the new layout (ADR 006 §10) ─────────────────────────────── */
@@ -611,6 +725,8 @@ export function bindRun(app: HTMLElement, view: RunView, rerender: () => void): 
     }, rerender);
   }
 
+  if (offersSharing(view)) bindSharing(app, collective, owner, rerender);
+
   const finish = app.querySelector<HTMLButtonElement>("#finish-setup");
   if (finish) {
     bindButton(finish, async () => {
@@ -667,7 +783,14 @@ export function bindRun(app: HTMLElement, view: RunView, rerender: () => void): 
     const member = view.members[Number(button.dataset.grant)];
     bindButton(button, async () => {
       const targets = await memberReadTargets(collective, owner);
-      for (const reader of readersOf(member)) await grantMemberRead(targets, owner, reader);
+      const readers = readersOf(member);
+      const total = targets.length * readers.length;
+      button.textContent = `Granting… 0 of ${total}`;
+      announce(`Granting read access: ${total} steps.`);
+      await grantMemberReads(targets, owner, readers, (done) => {
+        button.textContent = `Granting… ${done} of ${total}`;
+        if (done === total || done % 5 === 0) announce(`Granting… ${done} of ${total}`);
+      });
       announce("Access granted.");
     }, rerender);
   });

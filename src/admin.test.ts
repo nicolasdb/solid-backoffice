@@ -24,7 +24,7 @@ vi.mock("./lib/admin", async (importOriginal) => ({
   },
   deleteMessage: async (url: string) => void calls.push(`delete ${url}`),
   memberReadTargets: async () => ["targets"],
-  grantMemberRead: async (_t: string[], _o: string, webId: string) => void calls.push(`grant ${webId}`),
+  grantMemberReads: async (_t: string[], _o: string, readers: string[]) => void readers.forEach((r) => calls.push(`grant ${r}`)),
 }));
 
 vi.mock("./lib/relayout", () => ({
@@ -52,9 +52,18 @@ vi.mock("./lib/follow-move", () => ({
 vi.mock("./lib/setup", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./lib/setup")>()),
   finishSetUp: async (c: { configUrl: string }) => void calls.push(`finish ${c.configUrl}`),
+  podAgents: async () => [{ webId: "https://pod.example/club/profile/brochette#me", name: "Brochette" }],
+}));
+vi.mock("./lib/sharing-setup", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./lib/sharing-setup")>()),
+  turnOnSharing: async (c: { group: string }, _o: string, agent: string, onProgress?: (p: unknown) => void) => {
+    calls.push(`sharing ${c.group} ${agent}`);
+    onProgress?.({ step: { kind: "container", label: "Create snapshots/" }, index: 0, total: 2, changed: true });
+    onProgress?.({ step: { kind: "file", label: "Turn sharing on in collective.ttl" }, index: 1, total: 2, changed: true });
+  },
 }));
 
-const { renderRunView, bindRun, invitationFace, runSummary, dropNoteCheck } = await import("./admin");
+const { renderRunView, bindRun, invitationFace, invitationLink, runSummary, dropNoteCheck } = await import("./admin");
 type RunView = import("./admin").RunView;
 
 const POD = "https://pod.example/hs/";
@@ -90,6 +99,7 @@ beforeEach(() => {
       canReadRoster: true, missing: [], announced: ["https://pod.example/amina/output2/hs/"],
     }],
     others: [message({ url: POD + "inbox/x", type: "other", actor: null, problem: "Not an activity: text/plain." })],
+    podUrl: POD,
     inboxError: null,
     membersError: null,
   };
@@ -106,6 +116,14 @@ function render(): HTMLElement {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("You run", () => {
+  it("opens another message inside Pods, in words with the short type", () => {
+    view.others = [message({ url: POD + "inbox/a1", type: "other", rawType: "https://www.w3.org/ns/activitystreams#Accept", actor: AMINA })];
+    const li = render().querySelector(".run-others li")!;
+    expect(li.querySelector("a")!.getAttribute("href")).toBe("#/p/inbox/a1");
+    expect(li.textContent).toContain("Amina accepted you.");
+    expect(li.textContent).not.toContain("activitystreams");
+  });
+
   it("shows a request with the requester's own declarations and a suggested short name", () => {
     const app = render();
     expect(app.textContent).toContain("Inès asks to join");
@@ -392,6 +410,19 @@ describe("the invitation link", () => {
   });
 });
 
+describe("the invitation link of another provider", () => {
+  it("points to the backoffice the collective's provider names, else this app", () => {
+    const c = "https://pod.syntonie.be/collective/collective.ttl";
+    expect(invitationLink({ configUrl: c } as never, "https://backoffice.syntonie.be/")).toBe(
+      "https://backoffice.syntonie.be/?collective=https://pod.syntonie.be/collective/collective.ttl"
+    );
+    expect(invitationLink({ configUrl: c } as never, null)).toBe(invitationLink({ configUrl: c } as never));
+    expect(invitationFace(invitationLink({ configUrl: c } as never, "https://backoffice.syntonie.be/"))).toBe(
+      "backoffice.syntonie.be/?collective=…/collective/collective.ttl"
+    );
+  });
+});
+
 describe("a set-up left half-done", () => {
   it("offers one step to finish it, and says so on the card", async () => {
     expect(render().querySelector("#finish-setup")).toBeNull();
@@ -401,5 +432,78 @@ describe("a set-up left half-done", () => {
     app.querySelector<HTMLButtonElement>("#finish-setup")!.click();
     await tick();
     expect(calls).toEqual([`finish ${POD}config.ttl`, "rerender"]);
+  });
+});
+
+describe("Turn on sharing", () => {
+  const CLUB = "https://pod.example/club/";
+  const ONLY = {
+    configUrl: CLUB + "collective.ttl",
+    layout: "collective" as const,
+    group: CLUB + "collective.ttl#club",
+    name: "Club",
+    roster: CLUB + "collective/members.ttl",
+    inbox: CLUB + "inbox/",
+    sharing: false as const,
+  };
+  const BROCHETTE = CLUB + "profile/brochette#me";
+  const open = async (app: HTMLElement) => {
+    const details = app.querySelector<HTMLDetailsElement>("#sharing-details")!;
+    details.open = true;
+    details.dispatchEvent(new Event("toggle"));
+    await tick();
+  };
+
+  it("shows only on a membership-only collective in the collective/ layout, with nothing else waiting", () => {
+    view.collective = ONLY;
+    expect(render().querySelector("#sharing-step")).not.toBeNull();
+    expect(render().textContent).toContain("Turn on sharing");
+    view.unfinished = true;
+    expect(render().querySelector("#sharing-step")).toBeNull();
+    view.unfinished = false;
+    view.collective = { ...ONLY, layout: "root", configUrl: CLUB + "config.ttl" };
+    expect(render().querySelector("#sharing-step")).toBeNull();
+    view.collective = COLLECTIVE;
+    expect(render().querySelector("#sharing-step")).toBeNull();
+  });
+
+  it("says why first, and what the agent will be able to do", () => {
+    view.collective = ONLY;
+    const text = render().querySelector("#sharing-step")!.textContent!.replace(/\s+/g, " ");
+    expect(text).toContain("Members put what they want to pool in one folder of their pod");
+    expect(text).toContain("This agent will read every folder members share with Club, and write in collective/snapshots/");
+    expect(text).toContain("You, New agent");
+    expect(text).toContain('members you already accepted get "Let them read it"'.replace("members", "Members"));
+  });
+
+  it("fills in the pod's one agent, runs at once on the button, lists each write, then redraws", async () => {
+    view.collective = ONLY;
+    const app = render();
+    await open(app);
+    expect(app.querySelector<HTMLInputElement>("#sharing-agent")!.value).toBe(BROCHETTE);
+    expect(app.querySelector("#sharing-confirm")).toBeNull(); // no second confirmation
+    app.querySelector<HTMLFormElement>("#sharing-form")!.requestSubmit();
+    await tick();
+    expect(calls).toEqual([`sharing ${ONLY.group} ${BROCHETTE}`, "rerender"]);
+    expect([...app.querySelectorAll(".sharing-log li")].map((li) => li.textContent)).toEqual([
+      "Create snapshots/",
+      "Turn sharing on in collective.ttl",
+    ]);
+  });
+
+  it("refuses a bad WebID before asking", () => {
+    view.collective = ONLY;
+    const app = render();
+    app.querySelector<HTMLInputElement>("#sharing-agent")!.value = "not a webid";
+    app.querySelector<HTMLFormElement>("#sharing-form")!.requestSubmit();
+    expect(calls).toEqual([]);
+    expect(app.querySelector<HTMLElement>("#sharing-step .step-error")!.hidden).toBe(false);
+  });
+
+  it("keeps the agent collective.ttl already names", () => {
+    view.collective = { ...ONLY, agent: BROCHETTE };
+    const field = render().querySelector<HTMLInputElement>("#sharing-agent")!;
+    expect(field.value).toBe(BROCHETTE);
+    expect(field.readOnly).toBe(true);
   });
 });

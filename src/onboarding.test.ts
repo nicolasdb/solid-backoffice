@@ -80,6 +80,7 @@ vi.mock("./lib/sharing", () => ({
   stopSharing: async (url: string, _o: string, agent: string) => void calls.push(`stop ${url} ${agent}`),
   sharedWith: async (_u: string, _o: string, _p: string, agent: string) =>
     agentGrants.some((a) => a.webId === agent && a.modes.includes("read")),
+  shareable: () => true,
   shareableFolders: async () => [POD + "notes/", POD + "output2/hyperscope/"],
   stopPlan: async (url: string) => ({ ...plan, folderUrl: url }),
   stopSharingAs: async (p: { folderUrl: string }, _o: string, choice: string) => void calls.push(`stop ${p.folderUrl} ${choice}`),
@@ -418,8 +419,8 @@ describe("slice A — the member's side of the handshake", () => {
     listed = true;
     const app = await render(tab(COLLECTIVE));
     const picker = app.querySelector<HTMLSelectElement>("#folder-0")!;
-    await vi.waitFor(() => expect(picker.options.length).toBe(2)); // the suggestion once, plus notes/
-    expect([...picker.options].map((o) => o.textContent)).toEqual(["output2/hyperscope/ (suggested by HyperScope)", "notes/"]);
+    await vi.waitFor(() => expect(picker.options.length).toBe(3)); // the suggestion once, plus notes/, plus "New folder…"
+    expect([...picker.options].map((o) => o.textContent)).toEqual(["output2/hyperscope/ (suggested by HyperScope)", "notes/", "New folder…"]);
     picker.value = POD + "notes/";
     await click(app, "#publish-0");
     expect(calls).toEqual([
@@ -459,7 +460,7 @@ describe("slice A — the member's side of the handshake", () => {
     expect(app.querySelector(".step-error")!.textContent).toBe("Pick a folder first.");
     expect(calls).toEqual([]);
     const picker = app.querySelector<HTMLSelectElement>("#folder-0")!;
-    await vi.waitFor(() => expect(picker.options.length).toBe(3));
+    await vi.waitFor(() => expect(picker.options.length).toBe(4)); // plus "New folder…"
     picker.value = POD + "notes/";
     await click(app, "#publish-0");
     expect(calls).toEqual([`choose ${POD}notes/`, `acl ${POD}notes/ ${COLLECTIVE.agent} read`, "inbox Announce"]);
