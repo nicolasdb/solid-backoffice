@@ -58,11 +58,11 @@ export interface ShellOptions {
   todo?: number;
   /** The screen itself; it carries the `data-view-title` heading. */
   body: string;
-  /** Remembered identities for Switch WebID; read from this browser when left out. */
+  /** Remembered identities, listed in the account menu; read from this browser when left out. */
   identities?: Identity[];
 }
 
-/** What a choice in Switch WebID asks for. */
+/** What a choice among the other WebIDs asks for. */
 export type SwitchChoice = { kind: "identity"; identity: Identity } | { kind: "another" } | { kind: "provider" };
 
 function renderSwitch(others: Identity[]): string {
@@ -75,14 +75,12 @@ function renderSwitch(others: Identity[]): string {
       </li>`;
     })
     .join("");
-  return `<div class="account-sec">
-    <button id="switch-open" type="button" class="menu-link" aria-expanded="false" aria-controls="switch-list">Switch WebID</button>
-    <ul id="switch-list" class="switch-list" hidden>
-      ${rows}
-      <li><button id="switch-another" type="button" class="menu-link">Another WebID…</button></li>
-      <li><button id="switch-provider" type="button" class="menu-link">Another provider…</button></li>
-      ${others.length ? `<li><button id="switch-forget-all" type="button" class="menu-link meta">Forget these on this browser</button></li>` : ""}
-    </ul>
+  // Nothing is rendered for an empty list: an empty box would show as a blank, hoverable row.
+  return `${rows ? `<div class="account-sec" id="switch-others"><ul class="switch-list" id="switch-list">${rows}</ul></div>` : ""}
+  <div class="account-sec" id="switch-more">
+    <button id="switch-another" type="button" class="menu-link">Another WebID…</button>
+    <button id="switch-provider" type="button" class="menu-link">Another provider…</button>
+    ${others.length ? `<button id="switch-forget-all" type="button" class="menu-link meta">Forget these on this browser</button>` : ""}
   </div>`;
 }
 
@@ -143,21 +141,21 @@ export function bindShell(app: HTMLElement, onLogout: () => void, onSwitch?: (ch
 }
 
 function bindSwitch(app: HTMLElement, onSwitch?: (choice: SwitchChoice) => void): void {
-  const open = app.querySelector<HTMLButtonElement>("#switch-open");
-  const list = app.querySelector<HTMLElement>("#switch-list");
-  if (!open || !list) return;
-  open.addEventListener("click", () => {
-    list.hidden = !list.hidden;
-    open.setAttribute("aria-expanded", String(!list.hidden));
-  });
+  const pop = app.querySelector<HTMLElement>(".account-pop");
+  if (!pop) return;
   const known = (webId: string) => listIdentities().find((i) => i.webId === webId);
-  list.addEventListener("click", (e) => {
+  const dropEmpty = () => {
+    if (pop.querySelector("[data-switch]")) return;
+    pop.querySelector("#switch-others")?.remove();
+    pop.querySelector("#switch-forget-all")?.remove();
+  };
+  pop.addEventListener("click", (e) => {
     const target = e.target as HTMLElement;
     const forget = target.closest<HTMLElement>("[data-forget]");
     if (forget) {
       forgetIdentity(forget.dataset.forget!);
       forget.closest("li")?.remove();
-      if (!list.querySelector("[data-switch]")) list.querySelector("#switch-forget-all")?.closest("li")?.remove();
+      dropEmpty();
       return;
     }
     const pick = target.closest<HTMLElement>("[data-switch]");
@@ -168,9 +166,9 @@ function bindSwitch(app: HTMLElement, onSwitch?: (choice: SwitchChoice) => void)
     }
     if (target.closest("#switch-forget-all")) {
       // The current one stays: it is signed in, and is remembered again at the next load.
-      for (const li of list.querySelectorAll<HTMLElement>(".switch-row")) forgetIdentity(li.dataset.webid!);
-      list.querySelectorAll(".switch-row").forEach((li) => li.remove());
-      target.closest("li")?.remove();
+      for (const li of pop.querySelectorAll<HTMLElement>(".switch-row")) forgetIdentity(li.dataset.webid!);
+      pop.querySelectorAll(".switch-row").forEach((li) => li.remove());
+      dropEmpty();
       return;
     }
     if (target.closest("#switch-another")) onSwitch?.({ kind: "another" });

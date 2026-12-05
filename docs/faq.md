@@ -14,9 +14,9 @@ password. With an account elsewhere, you sign in with it instead.
 → [Membership](explanation/membership.md#newcomers)
 
 **Can I use more than one WebID here?**
-Yes: "Switch WebID" under the avatar goes to another one without a password
+Yes: the avatar menu lists your other WebIDs; one click goes to it without a password
 when the provider still knows you. This browser keeps only each WebID, issuer
-and name, never on a pod. → [Manual tests](manual-tests.md#switch-webid--under-the-avatar)
+and name, never on a pod. → [Manual tests](manual-tests.md#other-webids--in-the-avatar-menu)
 
 **Is an agent WebID created with my account?**
 No. You add one when you want one. → [Membership](explanation/membership.md#newcomers)

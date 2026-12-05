@@ -56,7 +56,7 @@ describe("you, under the avatar", () => {
   });
 });
 
-describe("Switch WebID, under the avatar", () => {
+describe("Other WebIDs, listed in the account menu", () => {
   const OTHER = "https://other.example/sam/profile/card#me";
   beforeEach(() => localStorage.clear());
 
@@ -69,18 +69,28 @@ describe("Switch WebID, under the avatar", () => {
     return { box, onSwitch };
   }
 
-  it("sits between You and Sign out, and lists the others, not the current one", () => {
+  it("lists the others directly between You and Sign out, not the current one, with no toggle", () => {
     const { box } = mounted();
-    const links = [...box.querySelectorAll(".account-pop .menu-link")].map((l) => l.id || l.getAttribute("href"));
-    expect(links.indexOf("switch-open")).toBeGreaterThan(links.indexOf("#/you"));
-    expect(links.indexOf("switch-open")).toBeLessThan(links.indexOf("logout"));
+    const links = [...box.querySelectorAll(".account-pop .menu-link")].map((l) => l.id || l.getAttribute("href") || l.getAttribute("data-switch"));
+    expect(box.querySelector("#switch-open")).toBeNull();
+    expect(links.indexOf(OTHER)).toBeGreaterThan(links.indexOf("#/you"));
+    expect(links.indexOf(OTHER)).toBeLessThan(links.indexOf("switch-another"));
+    expect(links.indexOf("switch-provider")).toBeLessThan(links.indexOf("logout"));
     const list = box.querySelector<HTMLElement>("#switch-list")!;
-    expect(list.hidden).toBe(true);
+    expect(list.hidden).toBe(false);
     expect(list.textContent).toContain("Sam");
     expect(list.textContent).not.toContain("Neil");
-    expect(list.textContent).toContain("Another WebID…");
-    box.querySelector<HTMLButtonElement>("#switch-open")!.click();
-    expect(list.hidden).toBe(false);
+    expect(box.querySelector("#switch-forget-all")).not.toBeNull();
+  });
+
+  it("renders nothing empty when there is no other identity", () => {
+    rememberIdentity({ webId: WEBID, issuer: "https://pod.example/", name: "Neil" });
+    const box = shell();
+    expect(box.querySelector("#switch-list")).toBeNull();
+    expect(box.querySelector("#switch-others")).toBeNull();
+    expect(box.querySelector("#switch-forget-all")).toBeNull();
+    expect(box.querySelector("#switch-another")).not.toBeNull();
+    for (const el of box.querySelectorAll(".account-pop .account-sec")) expect(el.children.length).toBeGreaterThan(0);
   });
 
   it("hands the chosen identity over, and the two other ways", () => {
@@ -99,6 +109,7 @@ describe("Switch WebID, under the avatar", () => {
     expect(listIdentities().map((i) => i.webId)).toEqual([WEBID]);
     expect(box.querySelector("[data-switch]")).toBeNull();
     expect(box.querySelector("#switch-forget-all")).toBeNull();
+    expect(box.querySelector("#switch-others")).toBeNull();
     expect(onSwitch).not.toHaveBeenCalled();
   });
 
