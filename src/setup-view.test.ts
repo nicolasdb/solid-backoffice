@@ -46,9 +46,10 @@ describe("the set-up step", () => {
     expect(choicesFrom(f)).toEqual({ slug: "maps", name: "Maps", sharing: false });
   });
 
-  it("reads the agent and the confronters with sharing, and refuses a bad WebID", () => {
-    const f = form({ title: "Maps", slug: "maps", agent: "https://x.example/a#me", confronters: "https://x.example/b#me\nhttps://x.example/c#me" }, true);
-    expect(choicesFrom(f)).toMatchObject({ sharing: true, agent: "https://x.example/a#me", confronters: ["https://x.example/b#me", "https://x.example/c#me"] });
+  it("reads the agent with sharing, asks for no confronters, and refuses a bad WebID", () => {
+    const f = form({ title: "Maps", slug: "maps", agent: "https://x.example/a#me" }, true);
+    expect(choicesFrom(f)).toEqual({ slug: "maps", name: "Maps", sharing: true, agent: "https://x.example/a#me" });
+    expect(renderSetupStep()).not.toMatch(/onfronter/);
     expect(() => choicesFrom(form({ title: "Maps", slug: "maps", agent: "nope" }, true))).toThrow(/WebID/);
     expect(() => choicesFrom(form({ title: "Maps", slug: "Maps!" }))).toThrow(/lowercase/);
   });

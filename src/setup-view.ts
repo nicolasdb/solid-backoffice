@@ -45,10 +45,6 @@ export function renderSetupStep(): string {
               <datalist id="setup-agent-options"></datalist>
               <p class="hint" id="setup-agent-hint">The one agent that reads what members share. Create it first, on You (New agent), or paste one from another pod.</p>
             </div>
-            <div class="field">
-              <label for="setup-confronters">Confronters' WebIDs (optional, one per line)</label>
-              <textarea id="setup-confronters" name="confronters" rows="2" spellcheck="false"></textarea>
-            </div>
           </div>
           <p><button type="submit">Set up the collective</button></p>
           <ol class="hint setup-progress" aria-live="polite" hidden></ol>
@@ -71,11 +67,7 @@ export function formChoices(form: HTMLFormElement): SetupChoices {
   if (sharing) {
     const agent = value("agent");
     if (!isValidWebId(agent)) throw new Error("The agent's WebID starts with https:// and has no spaces.");
-    const confronters = value("confronters").split(/\s+/).filter(Boolean);
-    const bad = confronters.find((c) => !isValidWebId(c));
-    if (bad) throw new Error(`Not a WebID: ${bad}`);
     choices.agent = agent;
-    choices.confronters = confronters;
   }
   return choices;
 }
