@@ -405,11 +405,6 @@ export function readersOf(person: Person): string[] {
 }
 
 /**
- * The resources to grant on, checked BEFORE any write: each must have its own
- * `.acl`. Writing one where it is inherited would replace inheritance and
- * silently drop every other grant (the agent's, for example).
- */
-/**
  * Where this collective's invitation should point: the backoffice its own
  * provider names (`apps.backoffice.url` in the issuer's descriptor), the
  * issuer being the one `owner`'s WebID declares. Null when there is none,
@@ -457,6 +452,11 @@ export async function readInboxNames(messages: InboxMessage[], known = new Map<s
   return names;
 }
 
+/**
+ * The resources to grant on, checked BEFORE any write: each must have its own
+ * `.acl`. Writing one where it is inherited would replace inheritance and
+ * silently drop every other grant (the agent's, for example).
+ */
 export async function memberReadTargets(collective: Collective, owner: string): Promise<string[]> {
   const optional = memberFolders(collective).map((p) => new URL(p, collective.configUrl).href);
   const present = await Promise.all(optional.map(exists));
