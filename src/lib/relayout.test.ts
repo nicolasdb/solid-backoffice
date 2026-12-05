@@ -158,6 +158,7 @@ describe("moveCollective", () => {
       // inbox/ already opens to anyone signed in: its rules are kept, nothing written.
       "PUT collective/ (empty)",
       "PUT collective/.acl",
+      "PUT collective/README.md", // the move runs the set-up, so the new layout gets its README too
       "PUT collective/members.ttl",
       "PUT collective/guide/ (empty)",
       "PUT collective/guide/.acl",
