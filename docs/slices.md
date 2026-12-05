@@ -64,6 +64,17 @@ in this order:
 Docs (this file, [manual tests](manual-tests.md), the how-to) are written
 on the first branch only.
 
+**Turn on sharing** (`claude/turn-on-sharing`, decided 5 Dec 2026). One
+kind of agent: "New agent" on You makes it; the collective's agent
+(`sc:agent`) is one of them, designated, and its role and scope are set on
+the LLM side. Confronters are designated later (#54). A membership-only
+collective in the collective/ layout gets a quiet step on its tab: why,
+pick the agent, what it gives, confirm, then the agent's folders and
+rules (the set-up's own plan) and `collective.ttl` last, conditional.
+Members are not changed; their tab offers sharing once `collective.ttl`
+says so. [How](how-to/set-up-a-collective.md#in-the-backoffice-the-collective-layout),
+[manual test](manual-tests.md#turn-on-sharing--a-membership-only-collective).
+
 ## Where we were (27 Nov 2026)
 
 **A WebID on your own domain, writers and readers** (solid-backoffice#26,

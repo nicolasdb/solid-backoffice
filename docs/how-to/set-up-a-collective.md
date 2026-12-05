@@ -20,6 +20,23 @@ which writes only what is missing. What ends up where:
 Membership only, in this layout, accepting a member grants Read on
 `collective/`: the members list and the guide (which is public anyway).
 
+**Turn sharing on later.** A collective set up for membership only gets
+"Turn on sharing" on its own tab. Pick its agent: the agents of this pod
+are suggested (the only one is filled in), or paste a WebID; with none yet,
+create one first on You, New agent. There is one kind of agent: the
+collective's agent is one of yours, designated here. Its role and scope
+are set on the LLM side. Confirm, and it writes, in this order: the agent's
+Read added to the rules of `inbox/` and `collective/` (so it reads the
+members list), the agent's folders with their rules exactly as the set-up
+with sharing makes them, `collective/README.md` only while it is still the
+set-up's own text, then `sc:feature sc:Sharing`, `sc:agent` and
+`sc:procedures` added to `collective.ttl` in one conditional write,
+keeping everything else in the file. Members are offered sharing from that
+moment. Existing members are not changed: the members list offers "Let them
+read it" for the new folders. If `collective.ttl` changed meanwhile,
+nothing is written to it: open the tab again. Interrupted, the step is still
+there, and running it again finishes what is missing.
+
 **Already set up the old way?** A collective found by its `config.ttl`
 gets "Move to the new layout" on its tab while `depots/` and
 `confrontations/` are empty. It sets up `collective/` as above, keeping

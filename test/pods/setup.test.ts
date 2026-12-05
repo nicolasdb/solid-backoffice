@@ -10,6 +10,8 @@ vi.mock("../../src/lib/auth", () => ({
 const { setUpCollective, collectiveIri } = await import("../../src/lib/setup");
 const { loadCollective, sendToInbox, buildJoin, profileEdits, updateOwnProfile } = await import("../../src/lib/collective");
 const admin = await import("../../src/lib/admin");
+const { turnOnSharing } = await import("../../src/lib/sharing-setup");
+const { shareFolder } = await import("../../src/lib/sharing");
 
 const base = inject("base");
 const cast = inject("cast");
@@ -95,5 +97,41 @@ describe("setting up a collective (fresh pod)", () => {
     const c = await loadCollective(owner.pod + "collective.ttl");
     const [member] = (await admin.readMembers(c, owner.webId, [])).filter((m) => m.webId === applicant.webId);
     expect(member).toMatchObject({ state: "member", canReadRoster: true, missing: [] });
+  });
+
+  it("turns sharing on later: the agent's folders, then members are offered sharing and can share", async () => {
+    const owner = await createPerson(base, "turnonowner");
+    const applicant = await createPerson(base, "turnonmember");
+    const agent = cast.hsagent.webId;
+    await use(owner);
+    await setUpCollective(owner.pod, owner.webId, { slug: "turnon", name: "Turn On", sharing: false });
+    await admit(owner, applicant, "turnon");
+
+    const entry = owner.pod + "collective.ttl";
+    const before = await (await current.fetch(entry)).text();
+    await turnOnSharing(await loadCollective(entry), owner.webId, agent);
+    const after = await (await current.fetch(entry)).text();
+    expect(after.startsWith(before)).toBe(true); // nothing else in it changed
+    expect(await anon(entry)).toBe(200); // still public
+
+    // The member's side reads it from collective.ttl: sharing is offered.
+    await use(applicant);
+    const seen = await loadCollective(entry);
+    expect(seen).toMatchObject({ sharing: true, agent });
+    const folder = applicant.pod + "pool/";
+    await shareFolder(folder, applicant.webId, applicant.pod, seen.agent!, []);
+    expect(await status(owner.pod + "collective/members.ttl")).toBe(200); // the member keeps their Read
+
+    await as("hsagent");
+    expect(await status(folder)).toBe(200); // reads what the member shares
+    expect(await status(owner.pod + "collective/members.ttl")).toBe(200);
+    const put = await current.fetch(owner.pod + "collective/snapshots/a.md", { method: "PUT", headers: { "Content-Type": "text/markdown" }, body: "# a\n" });
+    expect(put.ok).toBe(true);
+
+    // Again: nothing to write.
+    await use(owner);
+    const changed: string[] = [];
+    await turnOnSharing(await loadCollective(entry), owner.webId, agent, (p) => p.changed && changed.push(p.step.label));
+    expect(changed).toEqual([]);
   });
 });

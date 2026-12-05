@@ -69,7 +69,10 @@ one changes, change the other. Never point it at the real provider.
   `src/lib/admin.test.ts`), members from both sides. `src/lib/activity.ts`
   writes every AS message; `src/lib/vocab.ts` holds the namespaces.
 - `src/admin.ts` — the collective you run, its own tab over `lib/admin.ts`:
-  requests beside a members table, other messages, the invitation link.
+  requests beside a members table, other messages, the invitation link,
+  and "Turn on sharing" for a membership-only collective
+  (`src/lib/sharing-setup.ts`: the agent's folders through `setupPlan`,
+  then `collective.ttl` last with `If-Match`).
 - `src/lib/sharing.ts` — sharing the folder a member picked with a
   collective's agent (slice G): adds to the folder's rules, never replaces
   them (the agent Can read, your `acl:delegates` Can edit); stopping asks
