@@ -498,7 +498,11 @@ export interface MemberView extends Person {
   nick: string | null;
   /** From both sides; "unknown" when their profile cannot be read. */
   state: MembershipState;
-  /** Whether the roster's own `.acl` grants them Read. `false`: accepting was not finished. */
+  /**
+   * Whether the roster's rules grant them Read: its own `.acl`, or in the
+   * collective/ layout the rules of collective/ it follows. `false`: accepting
+   * was not finished.
+   */
   canReadRoster: boolean;
   /**
    * Where they, or an agent their profile declares, cannot read yet (paths
@@ -530,7 +534,7 @@ export async function readMembers(
   const people = entries.then((members) => Promise.all(members.map((entry) => readPerson(entry.webId))));
   const [members, access, folders, persons, inbox] = await Promise.all([
     entries,
-    readAccess(collective.roster, owner),
+    rosterAccess(collective, owner),
     folderReaders(collective, owner),
     people,
     messages,
@@ -548,6 +552,16 @@ export async function readMembers(
         : everywhere.filter((t) => readersOf(persons[i]).some((r) => !t.readers.has(r))).map((t) => t.path),
     announced: announcedBy(inbox, entry.webId),
   }));
+}
+
+/**
+ * The rules the roster follows. In the collective/ layout members.ttl has no
+ * `.acl` of its own: accepting grants Read on collective/, which it inherits.
+ */
+async function rosterAccess(collective: Collective, owner: string): Promise<{ agents: { webId: string; modes: string[] }[] }> {
+  const own = await readAccess(collective.roster, owner);
+  if (!own.inherited || collective.layout !== "collective") return own;
+  return readAccess(new URL("collective/", collective.configUrl).href, owner);
 }
 
 function readersIn(access: { agents: { webId: string; modes: string[] }[] }): Set<string> {

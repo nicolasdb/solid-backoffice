@@ -233,7 +233,7 @@ function noSharing(name: string): string {
     <section class="step is-quiet">
       <div class="step-head"><h2>Sharing</h2><span class="pill">Not offered</span></div>
       <p class="lead">${name} does not collect shared folders: belonging to it is all there is. Nothing of your pod is shared with it.</p>
-      <p class="meta">A collective that collects them names, in its config.ttl, the one agent you would let read a folder you pick.</p>
+      <p class="meta">A collective that collects them names, in its description, the one agent you would let read a folder you pick.</p>
     </section>`;
 }
 

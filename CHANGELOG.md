@@ -4,6 +4,18 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## 0.5.1 — 2026-12-05
+
+- **Members can read the roster in the `collective/` layout** (#48). The
+  members list read only `members.ttl`'s own rules, so every member showed
+  "Cannot read the roster yet" and "Let them read it" did nothing. It now
+  reads the rules of `collective/`, which `members.ttl` follows.
+- **The set-up form suggests the pod's agents** (#48), from `profile/`: the
+  only one is filled in, several are offered, and the hint says where to
+  create one (You, New agent).
+- The sharing lines say "the collective's description", not `config.ttl`.
+- **Instance**: bump the pinned version. Nothing to migrate.
+
 ## 0.5.0 — 2026-12-04
 
 The collective's new layout is written, not only read (solid-kit ADR 006
