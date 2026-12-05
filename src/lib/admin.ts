@@ -584,3 +584,14 @@ async function folderReaders(collective: Collective, owner: string): Promise<{ p
   );
   return found.filter((f): f is { path: string; readers: Set<string> } => f !== null);
 }
+
+export type DropCheck = { ok: true } | { ok: false; waiting: string[] };
+
+/** Every member but the owner has a readable profile naming the new address exactly. */
+export function dropNoteCheck(collective: Collective, owner: string, members: MemberView[]): DropCheck {
+  const waiting = members
+    .filter((m) => m.webId !== owner && !m.profile?.memberOf.includes(collective.group))
+    .map((m) => m.profile?.name ?? m.webId);
+  return waiting.length ? { ok: false, waiting } : { ok: true };
+}
+
