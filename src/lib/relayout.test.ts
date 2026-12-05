@@ -69,7 +69,7 @@ async function served(url: string, init?: RequestInit): Promise<Response> {
 }
 vi.mock("./auth", () => ({ authFetch: served }));
 
-const { canMove, moveCollective, rewriteRoster, leftovers, finishMoveTail } = await import("./relayout");
+const { canMove, moveCollective, rewriteRoster, leftovers, finishMoveTail, dropForwardingNote } = await import("./relayout");
 const { findRunCollective, loadCollective, forwardingTarget, parseCollectiveConfig } = await import("./collective");
 const { parseRosterEntries } = await import("./admin");
 const { forgetAclLocations, parseAcl } = await import("./acl");
@@ -286,6 +286,44 @@ describe("moveCollective", () => {
     log = [];
     await finishMoveTail(run, OWNER);
     expect(log).toEqual([]);
+  });
+
+  it("drops the forwarding note: read fresh, deleted with its ETag, and the collective then has no old address", async () => {
+    oldPod(MEMBERSHIP_ONLY);
+    await moveCollective(await old(), OWNER);
+    forgetReads();
+    const run = (await findRunCollective(POD))!;
+    expect(run.movedFrom).toBe(POD + "config.ttl#openfab");
+    log = [];
+    await dropForwardingNote(run);
+    expect(log).toEqual(["DELETE config.ttl"]); // its .acl goes with it here, as on CSS
+    expect(store.has(POD + "config.ttl.acl")).toBe(false);
+    forgetReads();
+    const after = (await findRunCollective(POD))!;
+    expect(after).toMatchObject({ layout: "collective", group: POD + "collective.ttl#openfab" });
+    expect(after.movedFrom).toBeUndefined();
+  });
+
+  it("refuses to drop a config.ttl that is more than the note, deleting nothing", async () => {
+    oldPod(MEMBERSHIP_ONLY);
+    await moveCollective(await old(), OWNER);
+    forgetReads();
+    const run = (await findRunCollective(POD))!;
+    put(POD + "config.ttl", MEMBERSHIP_ONLY);
+    log = [];
+    await expect(dropForwardingNote(run)).rejects.toThrow(/no longer only a note/);
+    expect(log).toEqual([]);
+    expect(store.has(POD + "config.ttl")).toBe(true);
+  });
+
+  it("does not fail when its .acl was already gone", async () => {
+    oldPod(MEMBERSHIP_ONLY);
+    await moveCollective(await old(), OWNER);
+    forgetReads();
+    const run = (await findRunCollective(POD))!;
+    store.delete(POD + "config.ttl.acl");
+    await expect(dropForwardingNote(run)).resolves.toBeUndefined();
+    expect(store.has(POD + "config.ttl")).toBe(false);
   });
 
   it("finishes nothing on a collective that has not moved", async () => {
