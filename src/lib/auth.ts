@@ -201,6 +201,14 @@ export async function logout(): Promise<void> {
 }
 
 /**
+ * Ends this app's session only: no redirect to the provider's end_session, so
+ * the provider's own cookie stays (the "Switch WebID" path).
+ */
+export async function endAppSession(): Promise<void> {
+  await session.logout({ logoutType: "app" });
+}
+
+/**
  * The authenticated fetch, for `pod.ts` and for any raw request an app makes.
  *
  * Delegates at call time rather than capturing `session.fetch` at module load:

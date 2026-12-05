@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
-import { renderShell, tabsFor } from "./shell";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { renderShell, tabsFor, bindShell } from "./shell";
+import { listIdentities, rememberIdentity } from "./lib/identities";
 
 const WEBID = "https://pod.example/neil/profile/card#me";
 
@@ -52,5 +53,58 @@ describe("you, under the avatar", () => {
     expect(box.querySelector(".avatar-dot")).not.toBeNull();
     expect(box.querySelector(".account-pop")!.textContent).toContain("1 to do");
     expect(box.querySelector("summary")!.getAttribute("aria-label")).toContain("1 to do");
+  });
+});
+
+describe("Switch WebID, under the avatar", () => {
+  const OTHER = "https://other.example/sam/profile/card#me";
+  beforeEach(() => localStorage.clear());
+
+  function mounted(onSwitch = vi.fn()) {
+    rememberIdentity({ webId: OTHER, issuer: "https://other.example/", name: "Sam" });
+    rememberIdentity({ webId: WEBID, issuer: "https://pod.example/", name: "Neil" });
+    const box = shell();
+    document.body.append(box);
+    bindShell(box, vi.fn(), onSwitch);
+    return { box, onSwitch };
+  }
+
+  it("sits between You and Sign out, and lists the others, not the current one", () => {
+    const { box } = mounted();
+    const links = [...box.querySelectorAll(".account-pop .menu-link")].map((l) => l.id || l.getAttribute("href"));
+    expect(links.indexOf("switch-open")).toBeGreaterThan(links.indexOf("#/you"));
+    expect(links.indexOf("switch-open")).toBeLessThan(links.indexOf("logout"));
+    const list = box.querySelector<HTMLElement>("#switch-list")!;
+    expect(list.hidden).toBe(true);
+    expect(list.textContent).toContain("Sam");
+    expect(list.textContent).not.toContain("Neil");
+    expect(list.textContent).toContain("Another WebID…");
+    box.querySelector<HTMLButtonElement>("#switch-open")!.click();
+    expect(list.hidden).toBe(false);
+  });
+
+  it("hands the chosen identity over, and the two other ways", () => {
+    const { box, onSwitch } = mounted();
+    box.querySelector<HTMLButtonElement>("[data-switch]")!.click();
+    expect(onSwitch).toHaveBeenLastCalledWith({ kind: "identity", identity: { webId: OTHER, issuer: "https://other.example/", name: "Sam" } });
+    box.querySelector<HTMLButtonElement>("#switch-another")!.click();
+    expect(onSwitch).toHaveBeenLastCalledWith({ kind: "another" });
+    box.querySelector<HTMLButtonElement>("#switch-provider")!.click();
+    expect(onSwitch).toHaveBeenLastCalledWith({ kind: "provider" });
+  });
+
+  it("forgets one with the ×, without switching", () => {
+    const { box, onSwitch } = mounted();
+    box.querySelector<HTMLButtonElement>("[data-forget]")!.click();
+    expect(listIdentities().map((i) => i.webId)).toEqual([WEBID]);
+    expect(box.querySelector("[data-switch]")).toBeNull();
+    expect(box.querySelector("#switch-forget-all")).toBeNull();
+    expect(onSwitch).not.toHaveBeenCalled();
+  });
+
+  it("forgets the others with one line, and keeps the signed-in one", () => {
+    const { box } = mounted();
+    box.querySelector<HTMLButtonElement>("#switch-forget-all")!.click();
+    expect(listIdentities().map((i) => i.webId)).toEqual([WEBID]);
   });
 });
