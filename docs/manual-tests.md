@@ -725,6 +725,29 @@ Not yet run. On backoffice.nicolasdb.eu, two throwaway accounts with no
 6. Cut the network after a few lines, reconnect, open the collective: "Finish
    setting up" writes only what is missing, and no grant on `inbox/` is lost.
 
+## Turn on sharing · a membership-only collective
+
+Not yet run. A throwaway account set up with sharing off, one member
+accepted, and one agent made on You (New agent).
+
+1. The collective's tab shows "Turn on sharing" as a quiet step. Opened, it
+   says why first, fills in the pod's one agent (or suggests several), and
+   says the agent will read every folder members share and write in
+   `collective/snapshots/`.
+2. "Turn on sharing" only asks; "Not now" goes back. "Turn it on" lists
+   each write, then the tab redraws without the step, with a "Shares" column.
+3. In Pods: `collective.ttl` holds every line it had, plus
+   `sc:feature sc:Sharing`, `sc:agent` and `sc:procedures`. Rules:
+   `snapshots/` agent Can edit; `confrontations/`, `actions/`,
+   `briefs/`, `principles/` agent Can read; `collective/` and `inbox/`
+   keep every grant and add the agent's Read. A private window still opens
+   `collective.ttl`.
+4. The member's tab now offers sharing; they share a folder. The agent (its
+   connector) reads that folder and `collective/members.ttl`.
+5. The owner's members list offers "Let them read it" for the new folders.
+6. Edit `collective.ttl` in Pods while the confirm is open, then "Turn it
+   on": it says the file changed, and the file holds only your edit.
+
 ## Who can access it · a person and their agents
 
 Not yet run. A person whose profile has `acl:delegates` for an agent, both granted on one folder.

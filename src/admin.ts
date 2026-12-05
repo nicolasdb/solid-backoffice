@@ -30,7 +30,10 @@ import {
 import { declaresMembership, loadCollective, type Collective } from "./lib/collective";
 import { canMove, dropForwardingNote, finishMoveTail, leftovers, moveCollective, type MoveCheck } from "./lib/relayout";
 import { tellMembers } from "./lib/follow-move";
-import { finishSetUp, isSetUp, setUpLine, type SetupProgress } from "./lib/setup";
+import { finishSetUp, isSetUp, podAgents, setUpLine, type SetupProgress } from "./lib/setup";
+import { sharingOnLine, turnOnSharing } from "./lib/sharing-setup";
+import { offerAgents } from "./setup-view";
+import { isValidWebId } from "./lib/acl";
 import { describePodError } from "./lib/pod";
 import { webIdName } from "./ui/address";
 import { announce } from "./ui/a11y";
@@ -347,6 +350,9 @@ export function invitationFace(link: string): string {
  * its place, saying what sharing would add and where it is switched on.
  */
 function noSharingLine(collective: Collective): string {
+  if (collective.layout === "collective") {
+    return `<p class="meta">${esc(collective.name)} does not collect shared folders: accepting someone lets them read the members list, nothing else. "Turn on sharing", below, changes that.</p>`;
+  }
   return `<p class="meta">${esc(collective.name)} does not collect shared folders: accepting someone lets them read the roster, nothing else. Sharing is switched on in the collective's description (<code>sc:feature sc:Sharing</code>, with the one <code>sc:agent</code> members would share with).</p>`;
 }
 
@@ -422,7 +428,110 @@ export function renderRunView(view: RunView): string {
         <p class="step-error error" role="alert" hidden></p>
       </section>
     </div>
-    ${view.move ? moveStep(view.move) : view.moveLeft?.length ? finishMoveTailStep(view.moveLeft, collective) : view.dropNote ? dropNoteStep(view.dropNote, collective) : ""}`;
+    ${view.move ? moveStep(view.move) : view.moveLeft?.length ? finishMoveTailStep(view.moveLeft, collective) : view.dropNote ? dropNoteStep(view.dropNote, collective) : ""}
+    ${offersSharing(view) ? sharingStep(collective) : ""}`;
+}
+
+/* ── Turning sharing on (decided 5 Dec 2026) ───────────────────────────── */
+
+/**
+ * A membership-only collective in the collective/ layout, with no other step
+ * waiting first (finishing the set-up or a move).
+ */
+export function offersSharing(view: RunView): boolean {
+  const { collective } = view;
+  return collective.layout === "collective" && !collective.sharing && !view.unfinished && !view.move && !view.moveLeft?.length;
+}
+
+/** The quiet step: why, which agent, what it gives, then an inline confirm. */
+function sharingStep(collective: Collective): string {
+  const named = collective.agent;
+  return `
+    <section class="step is-quiet" id="sharing-step">
+      <details id="sharing-details">
+        <summary class="step-title">Turn on sharing</summary>
+        <form id="sharing-form" class="stack" novalidate>
+          <p class="hint">Members put what they want to pool in one folder of their pod. The collective's agent reads it and builds the collective's shared memory, which members can then ask.</p>
+          <div class="field">
+            <label for="sharing-agent">The collective's agent</label>
+            <input id="sharing-agent" name="agent" type="url" list="sharing-agent-options" placeholder="https://…/profile/…#me" autocomplete="off" spellcheck="false" required${named ? ` value="${esc(named)}" readonly` : ""} />
+            <datalist id="sharing-agent-options"></datalist>
+            <p class="hint" id="sharing-agent-hint">${
+              named
+                ? "collective.ttl already names this agent."
+                : "One of your agents, or a WebID pasted from elsewhere. No agent yet? Create one on You, New agent."
+            }</p>
+          </div>
+          <p class="meta">This agent will read every folder members share with ${esc(collective.name)}, and write in <code>collective/snapshots/</code>.</p>
+          <p id="sharing-ask"><button type="submit">Turn on sharing</button></p>
+          <div id="sharing-confirm" hidden>
+            <p class="meta" id="sharing-what"></p>
+            <p class="meta">Members you already accepted keep what they have: the members list then offers to let each one read the new folders.</p>
+            <p class="actions"><button type="button" id="sharing-now">Turn it on</button>
+              <button type="button" class="ghost" id="sharing-cancel">Not now</button></p>
+          </div>
+          <ol class="plain-list meta sharing-log" aria-live="polite" hidden></ol>
+        </form>
+      </details>
+      <p class="step-error error" role="alert" hidden></p>
+    </section>`;
+}
+
+function bindSharing(app: HTMLElement, collective: Collective, owner: string, rerender: () => void): void {
+  const section = app.querySelector<HTMLElement>("#sharing-step");
+  const form = section?.querySelector<HTMLFormElement>("#sharing-form");
+  if (!section || !form) return;
+  const field = form.querySelector<HTMLInputElement>("#sharing-agent")!;
+  const ask = form.querySelector<HTMLElement>("#sharing-ask")!;
+  const confirm = form.querySelector<HTMLElement>("#sharing-confirm")!;
+  const now = form.querySelector<HTMLButtonElement>("#sharing-now")!;
+  const errorLine = section.querySelector<HTMLElement>(".step-error")!;
+
+  // The pod's agents, read once when the step is first opened.
+  let found = false;
+  section.querySelector<HTMLDetailsElement>("#sharing-details")!.addEventListener("toggle", (event) => {
+    if (found || field.readOnly || !(event.currentTarget as HTMLDetailsElement).open) return;
+    found = true;
+    void podAgents(new URL("./", collective.configUrl).href).then((list) => offerAgents(form, list, "sharing"));
+  });
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const agent = field.value.trim();
+    if (!isValidWebId(agent)) {
+      errorLine.textContent = "The agent's WebID starts with https:// and has no spaces.";
+      errorLine.hidden = false;
+      return;
+    }
+    errorLine.hidden = true;
+    const option = [...form.querySelectorAll<HTMLOptionElement>("#sharing-agent-options option")].find((o) => o.value === agent);
+    form.querySelector<HTMLElement>("#sharing-what")!.textContent =
+      `${option?.label || webIdName(agent)} becomes the collective's agent. Its folders are made in collective/ first, then collective.ttl says ${collective.name} collects shared folders, and members are offered sharing on their side.`;
+    field.readOnly = true;
+    ask.hidden = true;
+    confirm.hidden = false;
+    now.focus();
+  });
+  form.querySelector<HTMLButtonElement>("#sharing-cancel")!.addEventListener("click", () => {
+    confirm.hidden = true;
+    ask.hidden = false;
+    field.readOnly = !!collective.agent;
+  });
+
+  bindButton(now, async () => {
+    const log = form.querySelector<HTMLOListElement>(".sharing-log")!;
+    log.replaceChildren();
+    log.hidden = false;
+    form.querySelector<HTMLButtonElement>("#sharing-cancel")!.hidden = true;
+    await turnOnSharing(collective, owner, field.value, (p) => {
+      const item = document.createElement("li");
+      item.textContent = p.changed ? p.step.label : `${p.step.label}: already there`;
+      log.append(item);
+    });
+    const line = sharingOnLine(collective.name);
+    toast(line);
+    announce(line);
+  }, rerender);
 }
 
 /* ── Moving to the new layout (ADR 006 §10) ─────────────────────────────── */
@@ -610,6 +719,8 @@ export function bindRun(app: HTMLElement, view: RunView, rerender: () => void): 
       announce(line);
     }, rerender);
   }
+
+  if (offersSharing(view)) bindSharing(app, collective, owner, rerender);
 
   const finish = app.querySelector<HTMLButtonElement>("#finish-setup");
   if (finish) {
