@@ -925,15 +925,18 @@ Have a real `.docx` with a heading, a nested list, a table and an image
    without `libavcodec-freeworld`: "This browser cannot play …" and
    Download, not "the file is corrupt". The same file plays in Chrome.
 
-## Switch WebID · under the avatar
+## Other WebIDs · in the avatar menu
 
 Not yet run. Needs two WebIDs on one provider (A1, A2) and one on another
 provider (B1). Sign in once with each, so the browser remembers them.
 
-1. Signed in as A1, open the avatar menu. "Switch WebID" sits between "Your
-   name, agent and inbox" and "Sign out". It opens a short list: A2 and B1
-   (not A1), "Another WebID…", "Another provider…", "Forget these on this
-   browser".
+1. Signed in as A1, open the avatar menu. There is no "Switch WebID"
+   button: below "Your name, agent and inbox" A2 and B1 are listed directly
+   (not A1), each with name, short address and a ×, then "Another WebID…",
+   "Another provider…", "Forget these on this browser", then "Sign out". With
+   only A1 remembered (clear the others first): no list and no forget line,
+   and no empty or highlighted row where the list would be (hover and Tab
+   through the menu).
 2. Choose A2. The app ends only its own session and goes to A's sign-in. The
    provider offers its WebID picker with no password (its cookie is still
    valid). Pick A2: you land in the app as A2, and the first screen shows A2's
@@ -942,7 +945,8 @@ provider (B1). Sign in once with each, so the browser remembers them.
 4. "Another WebID…" goes to the current provider's picker. "Another
    provider…" opens the sign-in screen.
 5. Open the menu, press × beside one identity: it leaves the list and
-   nothing else happens. Reload: it is still gone. "Forget these on this
+   nothing else happens; when the last one goes, "Forget these…" goes too and
+   no blank row is left. Reload: it is still gone. "Forget these on this
    browser" clears the others.
 6. "Sign out" still signs out fully and shows the sign-in screen; the list is
    still there after it.
