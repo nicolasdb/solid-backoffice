@@ -30,6 +30,7 @@ vi.mock("./lib/admin", async (importOriginal) => ({
 vi.mock("./lib/relayout", () => ({
   canMove: async () => ({ ok: true }),
   leftovers: async () => [],
+  dropForwardingNote: async (c: { group: string }) => void calls.push(`drop ${c.group}`),
   finishMoveTail: async (c: { group: string; movedFrom: string }, _o: string, onProgress?: (line: string) => void) => {
     calls.push(`finish move ${c.group}`);
     onProgress?.("Delete the old roster, membres.ttl");
@@ -53,7 +54,7 @@ vi.mock("./lib/setup", async (importOriginal) => ({
   finishSetUp: async (c: { configUrl: string }) => void calls.push(`finish ${c.configUrl}`),
 }));
 
-const { renderRunView, bindRun, invitationFace, runSummary } = await import("./admin");
+const { renderRunView, bindRun, invitationFace, runSummary, dropNoteCheck } = await import("./admin");
 type RunView = import("./admin").RunView;
 
 const POD = "https://pod.example/hs/";
@@ -340,6 +341,47 @@ describe("finishing a move that stopped after the note", () => {
   it("is not shown while the set-up itself is unfinished", () => {
     view = { ...view, move: null, unfinished: true };
     expect(render().querySelector("#move-step")).toBeNull();
+  });
+});
+
+describe("removing the old address", () => {
+  const moved = () => ({ ...COLLECTIVE, configUrl: POD + "collective.ttl", layout: "collective" as const, group: POD + "collective.ttl#hs", movedFrom: COLLECTIVE.group });
+
+  it("confirms inline, then drops the note and redraws", async () => {
+    view = { ...view, collective: moved(), dropNote: { ok: true } };
+    const app = render();
+    expect(app.querySelector<HTMLElement>("#drop-confirm")!.hidden).toBe(true);
+    app.querySelector<HTMLButtonElement>("#drop-start")!.click();
+    expect(app.querySelector<HTMLElement>("#drop-confirm")!.hidden).toBe(false);
+    app.querySelector<HTMLButtonElement>("#drop-now")!.click();
+    await tick();
+    await tick();
+    expect(calls).toEqual([`drop ${POD}collective.ttl#hs`, "rerender"]);
+  });
+
+  it("names who still uses the old address, with no button", () => {
+    view = { ...view, collective: moved(), dropNote: { ok: false, waiting: ["Amina", "Zoe"] } };
+    const step = render().querySelector("#drop-note-step")!;
+    expect(step.textContent).toContain("Still using the old address: Amina, Zoe.");
+    expect(step.querySelector("button")!.disabled).toBe(true);
+    expect(step.querySelector("#drop-now")).toBeNull();
+  });
+
+  it("is not shown before the move", () => {
+    expect(render().querySelector("#drop-note-step")).toBeNull();
+  });
+
+  it("counts a member only when their readable profile names the new address exactly", () => {
+    const c = moved();
+    const m = (webId: string, p: ReturnType<typeof profile> | null) => ({ ...view.members[0], webId, profile: p });
+    const members = [
+      m(AMINA, profile("Amina", { memberOf: [c.group] })),
+      m(INES, profile("Inès", { memberOf: [c.movedFrom] })),
+      m("https://pod.example/zoe/profile/card#me", null),
+      m(view.owner, null),
+    ];
+    expect(dropNoteCheck(c, view.owner, members)).toEqual({ ok: false, waiting: ["Inès", "https://pod.example/zoe/profile/card#me"] });
+    expect(dropNoteCheck(c, view.owner, members.slice(0, 1))).toEqual({ ok: true });
   });
 });
 

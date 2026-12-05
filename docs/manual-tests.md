@@ -748,6 +748,11 @@ OpenFab, one at a time.
 5. Half-moved: put a describing `config.ttl` back by hand: Collectives offers
    "Finish the move". Leave `membres.ttl` back at the root: the tab offers
    "Finish the move", which removes it and tells the members again.
+6. Remove the old address: with one member not yet followed, the tab shows
+   "Remove the old address" with their name and no button. After they follow
+   and the tab is reloaded, "Remove the old address" → "Remove it".
+   `config.ttl` answers 404, the collective loads from `collective.ttl`, and
+   the step is gone. An old invitation link with `config.ttl` no longer works.
 
 ## Creating a collective · OpenFab on Maps of Making
 

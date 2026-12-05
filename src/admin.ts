@@ -23,10 +23,12 @@ import {
   suggestNick,
   type InboxMessage,
   type MemberView,
+  type DropCheck,
+  dropNoteCheck,
   type Person,
 } from "./lib/admin";
 import { declaresMembership, loadCollective, type Collective } from "./lib/collective";
-import { canMove, finishMoveTail, leftovers, moveCollective, type MoveCheck } from "./lib/relayout";
+import { canMove, dropForwardingNote, finishMoveTail, leftovers, moveCollective, type MoveCheck } from "./lib/relayout";
 import { tellMembers } from "./lib/follow-move";
 import { finishSetUp, isSetUp, setUpLine, type SetupProgress } from "./lib/setup";
 import { describePodError } from "./lib/pod";
@@ -64,10 +66,13 @@ export interface RunView {
   move?: MoveCheck | null;
   /** Moved, but what the layout before left is still at the pod root: offer to finish the move. */
   moveLeft?: string[];
+  /** Moved and clear: whether the old address (the forwarding note) can go, or who still uses it. */
+  dropNote?: DropCheck;
   /** Set up here but stopped before collective.ttl was made public: offer to finish. */
   unfinished?: boolean;
 }
 
+export { dropNoteCheck };
 export async function loadRun(collective: Collective, owner: string): Promise<RunView> {
   // Everything starts at once; each read waits only for what names it: the
   // members' profiles for the roster, the requesters' for the inbox.
@@ -128,7 +133,13 @@ export async function loadRun(collective: Collective, owner: string): Promise<Ru
   return {
     collective, owner, requests, members, others, inboxError, membersError, move,
     // One step at a time: finishing the set-up comes before finishing a move.
-    ...(finished ? (moveLeft.length ? { moveLeft } : {}) : { unfinished: true }),
+    ...(finished
+      ? moveLeft.length
+        ? { moveLeft }
+        : collective.layout === "collective" && collective.movedFrom && !membersError
+          ? { dropNote: dropNoteCheck(collective, owner, members) }
+          : {}
+      : { unfinished: true }),
   };
 }
 
@@ -411,7 +422,7 @@ export function renderRunView(view: RunView): string {
         <p class="step-error error" role="alert" hidden></p>
       </section>
     </div>
-    ${view.move ? moveStep(view.move) : view.moveLeft?.length ? finishMoveTailStep(view.moveLeft, collective) : ""}`;
+    ${view.move ? moveStep(view.move) : view.moveLeft?.length ? finishMoveTailStep(view.moveLeft, collective) : view.dropNote ? dropNoteStep(view.dropNote, collective) : ""}`;
 }
 
 /* ── Moving to the new layout (ADR 006 §10) ─────────────────────────────── */
@@ -435,6 +446,28 @@ function moveStep(check: MoveCheck): string {
       }
       <ol class="plain-list meta move-log" aria-live="polite" hidden></ol>
       <div class="move-report"></div>
+      <p class="step-error error" role="alert" hidden></p>
+    </section>`;
+}
+
+/** The last of a move: the old address goes once every member's profile uses the new one. */
+function dropNoteStep(check: DropCheck, collective: Collective): string {
+  const name = esc(collective.name);
+  return `
+    <section class="step is-quiet" id="drop-note-step">
+      <h2 class="step-title">Remove the old address</h2>
+      <p class="meta"><code>config.ttl</code> now only says where ${name} moved. Once every member's profile uses the new address, it can go. An old invitation link with <code>config.ttl</code> stops working then.</p>
+      ${
+        check.ok
+          ? `<p id="drop-ask"><button type="button" class="ghost" id="drop-start">Remove the old address</button></p>
+             <div id="drop-confirm" hidden>
+               <p class="meta">Every member uses the new address. <code>config.ttl</code> is deleted, and it cannot be put back by this screen.</p>
+               <p class="actions"><button type="button" id="drop-now">Remove it</button>
+                 <button type="button" class="ghost" id="drop-cancel">Not now</button></p>
+             </div>`
+          : `<p><button type="button" class="ghost" disabled>Remove the old address</button></p>
+             <p class="meta">Still using the old address: ${check.waiting.map(esc).join(", ")}.</p>`
+      }
       <p class="step-error error" role="alert" hidden></p>
     </section>`;
 }
@@ -555,6 +588,28 @@ export function bindRun(app: HTMLElement, view: RunView, rerender: () => void): 
   bindCopy(app);
   if (view.move?.ok) bindMove(app, async () => collective, owner, rerender);
   else if (view.moveLeft?.length) bindMove(app, async () => collective, owner, rerender, finishMoveTail);
+
+  const drop = app.querySelector<HTMLElement>("#drop-note-step");
+  if (drop && view.dropNote?.ok) {
+    const ask = drop.querySelector<HTMLElement>("#drop-ask")!;
+    const confirm = drop.querySelector<HTMLElement>("#drop-confirm")!;
+    const now = drop.querySelector<HTMLButtonElement>("#drop-now")!;
+    drop.querySelector<HTMLButtonElement>("#drop-start")!.addEventListener("click", () => {
+      ask.hidden = true;
+      confirm.hidden = false;
+      now.focus();
+    });
+    drop.querySelector<HTMLButtonElement>("#drop-cancel")!.addEventListener("click", () => {
+      confirm.hidden = true;
+      ask.hidden = false;
+    });
+    bindButton(now, async () => {
+      await dropForwardingNote(collective);
+      const line = `The old address of ${collective.name} is removed.`;
+      toast(line);
+      announce(line);
+    }, rerender);
+  }
 
   const finish = app.querySelector<HTMLButtonElement>("#finish-setup");
   if (finish) {
