@@ -753,7 +753,11 @@ accepted, and one agent made on You (New agent).
    "Access granted." at the end), then the row redraws without the button.
    Pull the network halfway: the button comes back, with the error under
    the list; pressing it again finishes the rest.
-6. Open the step, then edit `collective.ttl` in Pods, then press "Turn on
+6. As a member, "Share this folder" reads "Sharing… 2 of 4" while it
+   writes (a new folder takes more steps), and "Stop sharing" reads
+   "Stopping… 1 of 3". On the owner's side, Delete on another message
+   reads "Deleting…" until the list redraws.
+7. Open the step, then edit `collective.ttl` in Pods, then press "Turn on
    sharing": it says the file changed, and the file holds only your edit.
 
 ## Who can access it · a person and their agents

@@ -34,8 +34,9 @@ export const NOT_SHAREABLE = ["profile/", "settings/", "inbox/"];
 /**
  * Whether `folderUrl` may be shared with a collective: a folder in your pod,
  * not one of the above, not one this app or the connector depends on
- * (`move.ts`'s protected paths), not `agents/` (where the app keeps your
- * agents' profiles), and nothing under `collective/`: a collective's own
+ * (`move.ts`'s protected paths), not `agents/` (a proposed folder, not made yet: a
+ * temporary hand-over between an agent and you when the agent has no write
+ * grant elsewhere. Your agents' profiles are in `profile/`), and nothing under `collective/`: a collective's own
  * working folders are never shared with another collective.
  */
 export function shareable(folderUrl: string, podUrl: string): boolean {
@@ -116,26 +117,47 @@ export async function addGrants(url: string, owner: string, podUrl: string, gran
  * pass on the pod root's (public Read, on a new pod). Returns whether
  * `folderUrl` itself was created.
  */
-async function createMissing(folderUrl: string, owner: string, podUrl: string, delegates: string[]): Promise<boolean> {
+async function missingFolders(folderUrl: string, podUrl: string): Promise<string[]> {
   const missing: string[] = [];
   for (let url: string | null = folderUrl; url && url !== podUrl && url.startsWith(podUrl); url = parentOf(url)) {
     if (await exists(url)) break;
     missing.unshift(url);
   }
+  return missing;
+}
+
+async function createMissing(missing: string[], folderUrl: string, owner: string, delegates: string[], tick: () => void): Promise<void> {
   for (const url of missing) {
     await ensureContainer(url);
+    tick();
     if (url === folderUrl) continue;
     const agents = delegates.map((webId) => ({ webId, modes: PRESETS.edit }));
     await setAccess(url, owner, { agents, public: [], authenticated: [] }, null);
+    tick();
   }
-  return missing.includes(folderUrl);
 }
 
-/** Shares `folderUrl` with `agent` (see the top of this file); creates it first if needed. */
-export async function shareFolder(folderUrl: string, owner: string, podUrl: string, agent: string, delegates: string[]): Promise<void> {
+/**
+ * Shares `folderUrl` with `agent` (see the top of this file); creates it first if needed.
+ * `onStep(done, total)` is called after each write (a folder made, its rules, the grant).
+ */
+export async function shareFolder(
+  folderUrl: string,
+  owner: string,
+  podUrl: string,
+  agent: string,
+  delegates: string[],
+  onStep?: (done: number, total: number) => void
+): Promise<void> {
   if (!shareable(folderUrl, podUrl)) throw new Error("This folder cannot be shared with a collective: pick a folder of your own.");
-  const created = await createMissing(folderUrl, owner, podUrl, delegates);
-  await addGrants(folderUrl, owner, podUrl, sharingRules(agent, delegates), created);
+  const missing = await missingFolders(folderUrl, podUrl);
+  const total = missing.length * 2 - (missing.includes(folderUrl) ? 1 : 0) + 1;
+  let done = 0;
+  const tick = () => onStep?.(++done, total);
+  onStep?.(0, total);
+  await createMissing(missing, folderUrl, owner, delegates, tick);
+  await addGrants(folderUrl, owner, podUrl, sharingRules(agent, delegates), missing.includes(folderUrl));
+  tick();
 }
 
 /** Takes `agent` out of the folder's own rules. Nothing else changes; without rules of its own, nothing to do. */
