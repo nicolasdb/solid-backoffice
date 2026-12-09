@@ -4,6 +4,20 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## Unreleased
+
+Sign-in and the account menu come from solid-kit-core 0.3.0 (solid-kit
+ADR 015) instead of the kit's copied files.
+
+- **Silent switch.** Choosing a remembered WebID on another provider signs
+  in with no page when that provider still knows you; on the same provider,
+  its WebID picker as before. A refused silent try falls back to a normal
+  sign-in, once.
+- **The avatar menu is `<solid-account>`**, the element that began as this
+  menu: same look and same remembered list (`backoffice:identities`). The
+  WebID is copied from You, no longer from the menu.
+- **Instance**: nothing to change.
+
 ## 0.5.0 — 2026-12-04
 
 The collective's new layout is written, not only read (solid-kit ADR 006

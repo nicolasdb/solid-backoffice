@@ -10,7 +10,7 @@ ADRs live beside it. This file owns only facts about the backoffice.
 
 The backoffice: accounts, permissions and membership. Built by copying
 `solid-kit` at `b945ab8` (commit `9ed8327` here is the untouched copy), so
-the kit's shell, `src/lib/{auth,pod,conditional,draft,read}.ts`, `src/ui/` and
+the kit's shell, `src/lib/{pod,conditional,draft,read}.ts`, `src/ui/` and
 `src/styles/{core,theme,patterns}.css` follow the kit's own `CLAUDE.md`.
 Change them here only for a backoffice reason, and carry fixes back to the kit.
 
@@ -44,6 +44,15 @@ signed-in fetch). The cast follows `docs/how-to/set-up-a-collective.md`; when
 one changes, change the other. Never point it at the real provider.
 
 ## Architecture
+
+- `src/lib/auth.ts` — no longer a kit copy: it makes the app's one session
+  with [solid-kit-core](https://github.com/nicolasdb/solid-kit-core)
+  (`createAuth`, kit ADR 015), pinned by its release URL in `package.json`,
+  and the WebIDs remembered on this browser (`identities`, key
+  `backoffice:identities`). The account menu in `src/shell.ts` is core's
+  `<solid-account>`; `src/lib/switch.ts` decides where a choice in it goes.
+  Sign-in fixes land in core, with their tests; an update is a version bump
+  here.
 
 - `src/config.ts` — what is the app's own (`APP_NAME`, `SESSION_ID`); what
   an instance sets is `/instance.json` (`src/instance.ts`, ADR 011). **No collective is listed in the

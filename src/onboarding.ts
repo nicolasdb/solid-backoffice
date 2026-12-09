@@ -15,8 +15,8 @@ import { sharedWith } from "./lib/sharing";
 import { readChoices, type FolderChoices } from "./lib/shared-folders";
 import { setUpNewcomer } from "./lib/newcomer";
 import { forgetReads } from "./lib/read";
-import { listIdentities, rememberIdentity } from "./lib/identities";
-import { switchTo } from "./lib/switch";
+import { endAppSession, identities, switchTo } from "./lib/auth";
+import { switchTarget } from "./lib/switch";
 import type { SwitchChoice } from "./shell";
 import {
   declaresMembership,
@@ -249,16 +249,17 @@ export async function renderMembership(
     leave();
     onLogout();
   };
-  // Switch WebID forgets what sign-out forgets, but ends only the app's session.
+  // Switch WebID forgets what sign-out forgets, but ends only the app's session (lib/switch.ts:
+  // a remembered WebID goes as itself, silent when its provider allows).
   const switchWebId = async (choice: SwitchChoice) => {
-    if (choice.kind === "provider") return logout();
-    const issuer = choice.kind === "identity" ? choice.identity.issuer : listIdentities().find((i) => i.webId === webId)?.issuer;
-    const identifier = choice.kind === "identity" ? issuer || choice.identity.webId : issuer;
-    if (!identifier) return logout();
+    const target = switchTarget(choice, identities.list(), webId);
+    if (!target) return logout();
     leave();
     try {
-      await switchTo(identifier);
+      await switchTo(target);
     } catch (err) {
+      // A silent switch keeps the session until the provider answers: end it, so signed out here is true.
+      await endAppSession().catch(() => {});
       toast(`Could not switch: ${describePodError(err)}`);
       onLogout();
     }
@@ -280,7 +281,7 @@ export async function renderMembership(
   const draw = async (data: Loaded, rosters: Map<string, Roster>, quiet: boolean): Promise<void> => {
     const screen = await compose(app, data, rosters, webId, podUrl, rerender);
     if (mine !== renderCount) return;
-    if (data.profile.name) rememberIdentity({ webId, name: data.profile.name });
+    if (data.profile.name) identities.remember({ webId, name: data.profile.name });
     const html = renderShell({ webId, name: data.profile.name, tabs: screen.tabs, todo: youTodo(data.profile), body: screen.body });
     if (quiet && (html === drawn || busy(app))) return;
     const focused = quiet ? document.activeElement?.id : undefined;
