@@ -997,7 +997,7 @@ provider (B1). Sign in once with each, so the browser remembers them.
 
 ## Account menu from solid-kit-core 0.3 · silent switch
 
-Not yet run. The menu is now solid-kit-core's `<solid-account>`; run with
+The menu is now solid-kit-core's `<solid-account>`; run with
 the same A1, A2 and B1 as above, each signed in once before. The silent
 switch (step 2) needs a Client ID Document (`/id.jsonld`): the image
 writes it at start, and CI writes the dev copy's (backoffice.nicolasdb.eu)
@@ -1017,6 +1017,20 @@ into dist/ before copying it.
    sign-in screen of the backoffice flashing first.
 5. On a tab other than Pods (e.g. `#/c`), reload: you stay on that tab.
 6. Tab through the menu and press Escape: it closes, focus back on the avatar.
+7. **Core 0.3.1, no silent try that cannot work.** Signed in as A1, choose
+   A2 (step 3), then B1, then A1: A's last WebID for this app is A2, so the
+   switch goes straight to A's WebID picker. In the network tab, no request
+   to A with `prompt=none` before it.
+8. **Core 0.3.2, the WebID asked for is preselected.** In step 3 or 7, the
+   authorization request carries `login_hint=<A's WebID wanted>`, and A's
+   consent page (solid-css-overlay 7.3.0-13 or later, solid-kit ADR 016)
+   opens with that WebID already checked: one click to continue.
+
+**Run record, 9 Dec 2026** (backoffice.nicolasdb.eu, the dev copy, against
+pod.nicolasdb.eu; solid-kit-core 0.3.2): 2 passed (the switch to another
+provider is silent), 7 passed, 8 passed. Steps 1, 3–6 not recorded in this
+run. Core 0.3.0's own checks were run the same day in mom-home (its manual
+tests, §17): all four passed.
 
 ## Sharing, small fixes · live test of 5 Dec 2026
 

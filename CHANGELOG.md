@@ -10,6 +10,10 @@ an instance pins it in `instance-template/.env`.
   last gave another one goes straight to its page instead of a silent try
   that came back to fall back (0.3.1). The WebID asked for goes along as
   `login_hint`: our pod servers' page will preselect it (solid-kit ADR 016).
+- **Which build a page is** (#68): every page carries
+  `<meta name="app-version">`, e.g. "solid-backoffice 0.6.0 · 50a9a12 ·
+  solid-kit-core 0.3.2" (the commit only when the build had one: not in the
+  image). `curl -s <address> | grep app-version`.
 - **Instance**: nothing to change.
 
 ## 0.6.0 — 2026-12-09

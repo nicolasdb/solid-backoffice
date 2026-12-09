@@ -8,10 +8,16 @@
 APP         := solid-backoffice
 REMOTE      := hetzner
 
-# TARGET=test deploys a separate copy (own folder, container and domain) beside
-# production, for checks online before a release. The `dev` branch is deployed
-# there by CI (.github/workflows/ci.yml); this target is for the first install
-# and for compose or nginx changes, which CI does not push.
+# TARGET=test is the dev copy: folder and container still named "test", now
+# served at backoffice.nicolasdb.eu (test.nicolasdb.eu only redirects there).
+# The `dev` branch is deployed there by CI (.github/workflows/ci.yml); this
+# target is for the first install and for compose or nginx changes, which CI
+# does not push.
+#
+# TARGET=prod (the default) writes the old production copy: a folder and a
+# container that no domain routes to any more. Production is the image
+# instances on the Maps of Making and Syntonie servers, not deployed from here.
+# Kept until that copy is removed; use TARGET=test.
 TARGET ?= prod
 ifeq ($(TARGET),test)
 DOMAIN      := test.nicolasdb.eu
@@ -38,6 +44,7 @@ help: ## Show this help
 	@echo
 	@echo "Deploy: $(DOMAIN) -> container $(CONTAINER) (gateway network)."
 	@echo "Routing lives in hetzner-gateway; see deploy/gateway-vhost.conf.tmpl."
+	@echo "TARGET=prod (default) reaches nothing any domain routes to; the dev copy is TARGET=test."
 
 # ── Local ────────────────────────────────────────────────────────────────────
 
@@ -77,7 +84,7 @@ clean: ## Remove dist/
 vps-diff: ## Show what a push would change on the VPS, writing nothing
 	@rsync -avzn --delete $(DEPLOY_PATHS) $(REMOTE):$(REMOTE_PATH)/
 
-vps-push: build ## Build, then rsync dist/ + compose + nginx config to the VPS (TARGET=test for the test copy)
+vps-push: build ## Build, then rsync dist/ + compose + nginx config to the VPS (TARGET=test for the dev copy)
 	@ssh $(REMOTE) "mkdir -p $(REMOTE_PATH) && printf 'CONTAINER=%s\nDOMAIN=%s\n' $(CONTAINER) $(DOMAIN) > $(REMOTE_PATH)/.env"
 	rsync -avz --delete $(DEPLOY_PATHS) $(REMOTE):$(REMOTE_PATH)/
 	@echo "Pushed to $(REMOTE):$(REMOTE_PATH)."

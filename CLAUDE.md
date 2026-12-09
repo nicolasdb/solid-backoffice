@@ -25,13 +25,14 @@ npm run dev      # the app at /
 npm run verify   # typecheck + tests + audit
 npm test
 npm run test:pods  # throwaway CSS 7 in memory + a cast of accounts (test/pods/)
-make             # deploy targets (TARGET=test for test.nicolasdb.eu)
+make             # deploy targets (TARGET=test for the dev copy, backoffice.nicolasdb.eu)
 ```
 
 CI (`.github/workflows/ci.yml`) runs `verify`, the build and `test:pods` on
-every push, and deploys the `dev` branch to test.nicolasdb.eu
-(`docs/how-to/deploy-the-test-copy.md`). `claude/*` branches are tried locally
-first; production is not deployed by CI.
+every push, and deploys the `dev` branch to the dev copy, backoffice.nicolasdb.eu
+(`docs/how-to/deploy-the-dev-copy.md`; test.nicolasdb.eu only redirects there).
+`claude/*` branches are tried locally first. Production is the image instances
+on the Maps of Making and Syntonie servers; CI deploys none of them.
 
 `npm run verify` never covers sign-in or a write to a real pod. Those are in
 `docs/manual-tests.md`, and a slice is not done until its section there has

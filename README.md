@@ -88,8 +88,9 @@ not here. The gateway: `instance-template/Caddyfile.tmpl`, or
 An update: `git fetch --tags && git checkout v<new>`, the same version in
 `.env`, then `docker compose pull && docker compose up -d`.
 
-**Not yet on the image:** backoffice.nicolasdb.eu and test.nicolasdb.eu still
-run `dist/` behind a stock nginx (`docker-compose.yml`, `make vps-deploy`, CI's
-`deploy-test`). Moving them is a later step: a checkout at a tag with an `.env`
-(no `instance.json` needed, the defaults are theirs), the gateway vhost pointed
-at `<INSTANCE_NAME>-web`, then `make vps-push` and the rsync deploy go.
+**Not on the image:** backoffice.nicolasdb.eu is the dev copy, `dev` as CI
+built it: `dist/` behind a stock nginx (`docker-compose.yml`, CI's
+`deploy-test`, [deploy the dev copy](docs/how-to/deploy-the-dev-copy.md));
+test.nicolasdb.eu only redirects to it. Production is the image instances on
+the Maps of Making and Syntonie servers. Which build a page is:
+`curl -s <address> | grep app-version`.
