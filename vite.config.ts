@@ -1,7 +1,39 @@
-import { defineConfig } from "vitest/config";
+import { defineConfig, type Plugin } from "vitest/config";
 import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { execSync } from "node:child_process";
+
+/**
+ * Which build a page is: `<meta name="app-version">` in every HTML entry, e.g.
+ * "solid-backoffice 0.6.0 · 1a2b3c4 · solid-kit-core 0.3.0". The commit comes
+ * from CI (GITHUB_SHA) or git; neither (a Docker build without .git): left out.
+ */
+function versionMeta(): Plugin {
+  const pkg = (path: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, path), "utf8"));
+  let commit = (process.env.GITHUB_SHA ?? "").slice(0, 7);
+  if (!commit) {
+    try {
+      commit = execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    } catch {
+      commit = "";
+    }
+  }
+  let core = "";
+  try {
+    core = `solid-kit-core ${pkg("node_modules/solid-kit-core/package.json").version}`;
+  } catch {
+    core = "";
+  }
+  const app = pkg("package.json");
+  const content = [`${app.name} ${app.version}`, commit, core].filter(Boolean).join(" · ");
+  return {
+    name: "version-meta",
+    transformIndexHtml: () => [{ tag: "meta", attrs: { name: "app-version", content }, injectTo: "head" }],
+  };
+}
 
 export default defineConfig({
+  plugins: [versionMeta()],
   build: {
     rollupOptions: {
       input: {
