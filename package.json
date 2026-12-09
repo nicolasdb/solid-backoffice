@@ -37,7 +37,7 @@
     "marked": "^18.0.14",
     "mermaid": "^12.1.0",
     "n3": "^1.26.0",
-    "solid-kit-core": "https://github.com/nicolasdb/solid-kit-core/releases/download/v0.3.0/solid-kit-core-0.3.0.tgz",
+    "solid-kit-core": "https://github.com/nicolasdb/solid-kit-core/releases/download/v0.3.2/solid-kit-core-0.3.2.tgz",
     "turndown": "^7.2.4"
   }
 }
