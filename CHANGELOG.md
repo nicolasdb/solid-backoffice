@@ -4,6 +4,14 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## Unreleased
+
+- **solid-kit-core 0.3.2.** Switching to another WebID at a provider that
+  last gave another one goes straight to its page instead of a silent try
+  that came back to fall back (0.3.1). The WebID asked for goes along as
+  `login_hint`: our pod servers' page will preselect it (solid-kit ADR 016).
+- **Instance**: nothing to change.
+
 ## 0.6.0 — 2026-12-09
 
 Sign-in and the account menu come from solid-kit-core 0.3.0 (solid-kit
