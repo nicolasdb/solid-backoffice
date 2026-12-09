@@ -57,7 +57,10 @@ const OPENFAB = {
   sharing: false as const,
 };
 
-vi.mock("./lib/auth", () => ({ authFetch: vi.fn() }));
+vi.mock("./lib/auth", async () => {
+  const { createIdentities } = await import("solid-kit-core");
+  return { authFetch: vi.fn(), identities: createIdentities("backoffice:identities"), switchTo: vi.fn(), endAppSession: vi.fn() };
+});
 vi.mock("./lib/pod", () => ({
   ensureContainer: async (url: string) => void calls.push(`ensure ${url}`),
   exists: async () => inboxFolderExists,

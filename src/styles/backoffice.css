@@ -190,6 +190,9 @@ details.step:not([open]) {
   min-width: 0;
 }
 
+/* <solid-account> (solid-kit-core) draws its own div.account inside: the element itself takes no box. */
+solid-account { display: contents; }
+
 /* You, under the avatar: a small menu, not a page. */
 .account-menu { position: relative; }
 .account-menu > summary {
@@ -376,6 +379,8 @@ pre.source code { background: none; padding: 0; }
 
 .pill.is-ok { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
 .pill.is-wait { color: var(--warn); border-color: var(--warn-line); background: var(--warn-soft); }
+/* The steps left beside "Your name, agent and inbox": <solid-account> draws them as a bare .pill. */
+.account-pop .menu-link .pill { color: var(--warn); border-color: var(--warn-line); background: var(--warn-soft); }
 
 .actions {
   display: flex;

@@ -7,15 +7,17 @@
  * Tabs: Pods, what people sign in for, then Collectives, one tab for all of
  * them (a badge counts requests waiting in the one you run). You (your name,
  * WebID, profile and sign out) sits under the avatar, with a dot while a
- * step is left to do.
+ * step is left to do: solid-kit-core's `<solid-account>`, which began as
+ * this menu. The element says what was chosen; onboarding.ts does it.
  */
 import { renderThemeButton } from "./ui/theme";
 import { APP_NAME } from "./config";
 import { isCollectives, isPlaces, routeHref, type Route } from "./router";
-import { bindCopy, copyable } from "./steps";
-import { trimAddress } from "./ui/address";
 import { esc } from "./ui/patterns";
-import { forgetIdentity, listIdentities, type Identity } from "./lib/identities";
+import { identities } from "./lib/auth";
+import { defineSolidAccount, type SolidAccount, type SwitchChoice } from "solid-kit-core";
+
+export type { SwitchChoice };
 
 export interface Tab {
   label: string;
@@ -58,35 +60,13 @@ export interface ShellOptions {
   todo?: number;
   /** The screen itself; it carries the `data-view-title` heading. */
   body: string;
-  /** Remembered identities, listed in the account menu; read from this browser when left out. */
-  identities?: Identity[];
 }
 
-/** What a choice among the other WebIDs asks for. */
-export type SwitchChoice = { kind: "identity"; identity: Identity } | { kind: "another" } | { kind: "provider" };
-
-function renderSwitch(others: Identity[]): string {
-  const rows = others
-    .map((i) => {
-      const label = i.name ?? trimAddress(i.webId, i.webId);
-      return `<li class="switch-row" data-webid="${esc(i.webId)}">
-        <button type="button" class="menu-link switch-pick" data-switch="${esc(i.webId)}"><span>${esc(label)}</span>${i.name ? `<span class="meta">${esc(trimAddress(i.webId, i.webId))}</span>` : ""}</button>
-        <button type="button" class="switch-forget" data-forget="${esc(i.webId)}" aria-label="Forget ${esc(label)} on this browser">×</button>
-      </li>`;
-    })
-    .join("");
-  // Nothing is rendered for an empty list: an empty box would show as a blank, hoverable row.
-  return `${rows ? `<div class="account-sec" id="switch-others"><ul class="switch-list" id="switch-list">${rows}</ul></div>` : ""}
-  <div class="account-sec" id="switch-more">
-    <button id="switch-another" type="button" class="menu-link">Another WebID…</button>
-    <button id="switch-provider" type="button" class="menu-link">Another provider…</button>
-    ${others.length ? `<button id="switch-forget-all" type="button" class="menu-link meta">Forget these on this browser</button>` : ""}
-  </div>`;
-}
-
-export function renderShell({ webId, name, tabs, todo = 0, body, identities = listIdentities() }: ShellOptions): string {
-  const who = name ?? webId;
-  const left = todo ? `<span class="pill is-wait">${todo} to do</span>` : "";
+/**
+ * The account menu is drawn by `bindShell`, from the attributes written here: they are part of
+ * the HTML, so a quiet redraw that only changes the name or the steps left is not skipped.
+ */
+export function renderShell({ webId, name, tabs, todo = 0, body }: ShellOptions): string {
   return `
     <div class="app-shell">
       <header class="app-top">
@@ -94,89 +74,30 @@ export function renderShell({ webId, name, tabs, todo = 0, body, identities = li
         <nav class="tabs" aria-label="Main">${tabs.map(renderTab).join("")}</nav>
         <div class="account">
           ${renderThemeButton()}
-          <details class="account-menu" id="account-menu">
-            <summary aria-label="You: ${esc(who)}${todo ? `, ${todo} to do` : ""}">
-              <span class="avatar" aria-hidden="true">${esc(initial(who))}${todo ? `<span class="avatar-dot"></span>` : ""}</span>
-              <span class="account-name" aria-hidden="true">${esc(who)}</span>
-              <span class="caret" aria-hidden="true">▾</span>
-            </summary>
-            <div class="account-pop">
-              <div class="account-sec">
-                <strong>${esc(name ?? "You")}</strong>
-                ${copyable(webId, "WebID copied.", trimAddress(webId, webId))}
-              </div>
-              <div class="account-sec">
-                <a class="menu-link" href="${routeHref({ name: "you" })}"><span>Your name, agent and inbox</span>${left}</a>
-              </div>
-              ${renderSwitch(identities.filter((i) => i.webId !== webId))}
-              <div class="account-sec">
-                <button id="logout" type="button" class="menu-link">Sign out</button>
-              </div>
-            </div>
-          </details>
+          <solid-account id="account" data-webid="${esc(webId)}" data-name="${esc(name ?? "")}" data-todo="${todo}"></solid-account>
         </div>
       </header>
       <main class="screen-wide">${body}</main>
     </div>`;
 }
 
+/** What the menu links to under the name: You, with the steps left to do. */
+function youLink(todo: number) {
+  return { label: "Your name, agent and inbox", href: routeHref({ name: "you" }), note: todo ? `${todo} to do` : undefined };
+}
+
 export function bindShell(app: HTMLElement, onLogout: () => void, onSwitch?: (choice: SwitchChoice) => void): void {
-  app.querySelector("#logout")?.addEventListener("click", onLogout);
-  bindSwitch(app, onSwitch);
-  bindCopy(app.querySelector<HTMLElement>(".account-pop") ?? app);
-  const menu = app.querySelector<HTMLDetailsElement>("#account-menu");
-  if (!menu) return;
-  // A menu, not a disclosure: Escape, a click elsewhere or following its link closes it.
-  menu.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || !menu.open) return;
-    menu.open = false;
-    menu.querySelector("summary")?.focus();
+  defineSolidAccount();
+  const account = app.querySelector<SolidAccount>("solid-account#account");
+  if (!account) return;
+  const todo = Number(account.dataset.todo) || 0;
+  Object.assign(account, {
+    webId: account.dataset.webid ?? null,
+    name: account.dataset.name || null,
+    identities,
+    links: [youLink(todo)],
+    todo,
   });
-  menu.querySelector(".menu-link[href]")?.addEventListener("click", () => (menu.open = false));
-  const outside = (e: Event) => {
-    if (!menu.isConnected) return document.removeEventListener("click", outside);
-    if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
-  };
-  document.addEventListener("click", outside);
-}
-
-function bindSwitch(app: HTMLElement, onSwitch?: (choice: SwitchChoice) => void): void {
-  const pop = app.querySelector<HTMLElement>(".account-pop");
-  if (!pop) return;
-  const known = (webId: string) => listIdentities().find((i) => i.webId === webId);
-  const dropEmpty = () => {
-    if (pop.querySelector("[data-switch]")) return;
-    pop.querySelector("#switch-others")?.remove();
-    pop.querySelector("#switch-forget-all")?.remove();
-  };
-  pop.addEventListener("click", (e) => {
-    const target = e.target as HTMLElement;
-    const forget = target.closest<HTMLElement>("[data-forget]");
-    if (forget) {
-      forgetIdentity(forget.dataset.forget!);
-      forget.closest("li")?.remove();
-      dropEmpty();
-      return;
-    }
-    const pick = target.closest<HTMLElement>("[data-switch]");
-    if (pick) {
-      const identity = known(pick.dataset.switch!);
-      if (identity) onSwitch?.({ kind: "identity", identity });
-      return;
-    }
-    if (target.closest("#switch-forget-all")) {
-      // The current one stays: it is signed in, and is remembered again at the next load.
-      for (const li of pop.querySelectorAll<HTMLElement>(".switch-row")) forgetIdentity(li.dataset.webid!);
-      pop.querySelectorAll(".switch-row").forEach((li) => li.remove());
-      dropEmpty();
-      return;
-    }
-    if (target.closest("#switch-another")) onSwitch?.({ kind: "another" });
-    else if (target.closest("#switch-provider")) onSwitch?.({ kind: "provider" });
-  });
-}
-
-function initial(text: string): string {
-  const letter = text.replace(/^https?:\/\//, "").match(/[\p{L}\p{N}]/u);
-  return letter ? letter[0].toUpperCase() : "?";
+  account.addEventListener("solid-account-signout", () => onLogout());
+  account.addEventListener("solid-account-switch", (e) => onSwitch?.(e.detail));
 }
