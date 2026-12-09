@@ -134,6 +134,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # The dev copy serves dist/ behind nginx:alpine, not the image, so nothing
+      # writes /id.jsonld at start: write it here, or the copy has no Client ID
+      # Document and never tries a silent switch (solid-kit-core 0.3).
+      - name: Client ID Document for backoffice.nicolasdb.eu
+        run: CLIENT_ID_OUT=dist/id.jsonld PUBLIC_URL=https://backoffice.nicolasdb.eu/ sh deploy/docker-entrypoint.d/40-client-id.sh
       - name: Install the deploy key
         env:
           DEPLOY_KEY: ${{ secrets.TEST_DEPLOY_KEY }}
@@ -150,4 +155,6 @@ jobs:
           rsync -rlz --delete -e "ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
             dist/ "root@${DEPLOY_HOST}:"
       - name: Check it is served
-        run: curl -fsS https://backoffice.nicolasdb.eu/ | grep -q '<div id="app">'
+        run: |
+          curl -fsS https://backoffice.nicolasdb.eu/ | grep -q '<div id="app">'
+          curl -fsS https://backoffice.nicolasdb.eu/id.jsonld | jq -e '.client_id == "https://backoffice.nicolasdb.eu/id.jsonld"'
