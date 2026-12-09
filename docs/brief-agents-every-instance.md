@@ -1,5 +1,7 @@
 # Brief for solid-backoffice: one image, every instance
 
+> **Historical** (October 2026): the brief that led to the image and its instances, kept as written. What is built now: [README](../README.md), [slices](slices.md).
+
 From the Maps of Making install (2026-10-23/24). Signed in as
 `https://nicolas-test.pod.mapsofmaking.org/profile/card#me` (server
 `pod.mapsofmaking.org`, solid-css-overlay 7.2.0-5), the You screen shows no

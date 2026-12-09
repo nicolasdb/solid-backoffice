@@ -54,13 +54,14 @@ next person deletes as an inconsistency.
 - **Tesler's law — irreducible complexity has to sit somewhere.** Identity being
   separate from storage is not accidental complexity that better design removes;
   it is the point of Solid, and the portability path
-  ([ADR 002](adr/002-portability-tiers.md)) depends on it. So the question is
+  ([ADR 002](https://github.com/nicolasdb/solid-kit/blob/b945ab8/docs/adr/002-portability-tiers.md)) depends on it. So the question is
   never "how do we make this simple" but "who absorbs it" — and the answer is
   the app. Two-tier pod discovery exists so a person never has to know where
   their storage is advertised. This is the law that says where *not* to
   simplify.
-- **Postel's law — liberal in what the sign-in field accepts.** `auth.ts` takes
-  an issuer URL *or* a WebID and decides which by looking for a `#`; `slugify`
+- **Postel's law — liberal in what the sign-in field accepts.** solid-kit-core's
+  `loginWithIdentifier` takes an issuer URL *or* a WebID: a `#` means a
+  WebID, anything else is first asked whether it is an issuer; `slugify`
   folds accents rather than dropping them. A person who has one string that
   identifies them should not have to know which kind it is.
 - **Jakob's law — sign-in looks like sign-in.** Pod addresses are the unfamiliar
@@ -96,6 +97,6 @@ into the markup where nobody edits it.
 
 These were extracted from `pocpod0/backoffice`. Its `HANDOFF.md` is **stale
 where it disagrees with the code** — it still describes ACLs going through
-`universalAccess` (see [ADR 003](adr/003-acl-writes-are-hand-written-turtle.md))
+`universalAccess` (see [ADR 003](https://github.com/nicolasdb/solid-kit/blob/b945ab8/docs/adr/003-acl-writes-are-hand-written-turtle.md))
 and account creation as simulated, when both had been replaced. Read the code
 first when the two conflict.

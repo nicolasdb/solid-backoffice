@@ -4,7 +4,13 @@ Each slice is usable on its own and is tested by a real person before the next
 one starts. The order follows who is waiting: new members first, then the admin
 who accepts them, then everyone's daily work.
 
-## Where we are (4 Dec 2026)
+## Where we are (9 Dec 2026)
+
+**9 Dec 2026.** 0.6.0 released (sign-in and the account menu from
+solid-kit-core 0.3.0); `dev` is on core 0.3.2 and shows its build in
+`<meta name="app-version">`. The 0.3.1 and 0.3.2 account-menu checks ran
+live on the dev copy ([manual tests](manual-tests.md)). What follows is the
+4 Dec state, unchanged.
 
 **Collectives in their own folder (solid-kit ADR 006 §10).** Read already
 (0.4.0 and dev): `collective.ttl` first, then `config.ttl`, both refused
@@ -436,7 +442,7 @@ dismissed options removed (layout-brief.md, Answers). The last Home change
 
 **How work flows now.** Work happens on the `dev` branch; pushing `dev`
 deploys to test.nicolasdb.eu through CI (`.github/workflows/ci.yml`,
-[deploy the test copy](how-to/deploy-the-test-copy.md)). Production is
+[deploy the test copy](how-to/deploy-the-dev-copy.md)). Production is
 still `make vps-deploy`.
 
 **Next, in order:**

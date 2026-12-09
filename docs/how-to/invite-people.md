@@ -12,10 +12,10 @@ An invitation link is the backoffice's own address followed by
 https://<the backoffice>/?collective=https://<pod>/<collective>/config.ttl
 ```
 
-For HyperScope on the test copy:
+For HyperScope on the dev copy:
 
 ```
-https://test.nicolasdb.eu/?collective=https://pod.nicolasdb.eu/hyperscope/config.ttl
+https://backoffice.nicolasdb.eu/?collective=https://pod.nicolasdb.eu/hyperscope/config.ttl
 ```
 
 You do not have to write it by hand: sign in as the collective, open its tab,

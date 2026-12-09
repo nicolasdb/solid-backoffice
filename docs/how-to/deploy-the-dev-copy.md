@@ -1,10 +1,15 @@
-# Deploy the test copy (test.nicolasdb.eu)
+# Deploy the dev copy (backoffice.nicolasdb.eu)
 
 `claude/*` branches are work in progress, tried locally with `npm run dev`.
 When a change needs a check online (a phone, a real origin for invitation
 links), push it to the `dev` branch: CI checks it and deploys it to
-<https://test.nicolasdb.eu>. Production (`backoffice.nicolasdb.eu`) is not
-deployed by CI; it is still `make vps-deploy` from a laptop.
+<https://backoffice.nicolasdb.eu>, the dev copy. <https://test.nicolasdb.eu>,
+where this copy first lived, now only redirects there (301).
+
+Production is not this copy: it is the image instances on the Maps of Making
+and Syntonie servers (`ghcr.io/nicolasdb/solid-backoffice`, pinned in each
+instance's `.env`, see the [README](../../README.md)). CI deploys none of
+them.
 
 ## Every time
 
@@ -14,7 +19,22 @@ git push origin HEAD:dev        # from the branch you want to try online
 
 Then watch the run: `gh run watch` (from `dropbox-container`), or the
 repository's Actions tab. The `deploy-test` job only runs on `dev`, after
-`verify` and `pods` pass.
+`verify` and `pods` pass. It builds, writes `dist/id.jsonld`, copies
+`dist/`, then checks that the page and `/id.jsonld` are served.
+
+## Which build is live
+
+Every page names its build in `<meta name="app-version">`: the app's
+version, the commit, and the solid-kit-core version.
+
+```bash
+curl -s https://backoffice.nicolasdb.eu/ | grep app-version
+# <meta name="app-version" content="solid-backoffice 0.6.0 · 50a9a12 · solid-kit-core 0.3.2">
+```
+
+The commit is the one CI built (`dev` after a merge). The line exists since
+#68, after 0.6.0: an image instance shows it from the next release on, and
+without the commit, since the image is built without `.git`.
 
 CI copies `dist/` only. After a change to `docker-compose.yml` or
 `deploy/nginx-site.conf`, push them by hand:
@@ -26,25 +46,40 @@ make vps-deploy TARGET=test
 ## How it is wired
 
 - **On the server:** `/home/nicolas/solid-backoffice-test/`, container
-  `solid-backoffice-test-web` on the `gateway` network, beside production
-  (`/home/nicolas/solid-backoffice/`, `solid-backoffice-web`). `make vps-push`
-  writes the `.env` that gives the container its name and domain.
-- **The deploy key** can only write into the test copy's `dist/`. Its line in
+  `solid-backoffice-test-web` on the `gateway` network. The names still say
+  "test" from when it served test.nicolasdb.eu. Beside it,
+  `/home/nicolas/solid-backoffice/` (`solid-backoffice-web`, `make vps-deploy`
+  without `TARGET`) is the old production copy: no domain routes to it any
+  more. `make vps-push` writes the `.env` that gives the container its name
+  and domain.
+- **The Client ID Document.** The dev copy serves `dist/` behind a stock
+  nginx, not the image, so nothing writes `/id.jsonld` at start. CI writes it
+  into `dist/` before copying (`deploy/docker-entrypoint.d/40-client-id.sh`
+  with `PUBLIC_URL=https://backoffice.nicolasdb.eu/`). Without it the consent
+  page shows a random client id instead of the app's address, and
+  solid-kit-core never tries a silent switch to another provider: every
+  switch would show a page.
+- **The deploy key** can only write into the dev copy's `dist/`. Its line in
   the server's `authorized_keys` is
   `restrict,command="rrsync -wo /home/nicolas/solid-backoffice-test/dist" ssh-ed25519 …`:
   no shell, no other folder, no reading back.
 - **GitHub, environment `test`:** secrets `TEST_DEPLOY_KEY` (the private key)
   and `TEST_KNOWN_HOSTS` (the server's host key, so CI refuses an impostor);
   variable `DEPLOY_HOST` (`128.140.72.105`).
-- **The gateway** proxies `test.nicolasdb.eu` to the container:
-  `deploy/gateway-16-test.conf`, installed in `hetzner-gateway` as
-  `nginx/conf.d/16-test.conf`, with a dedicated certificate.
+- **The gateway** (`hetzner-gateway`) proxies `backoffice.nicolasdb.eu` to
+  the container since 30 Nov 2026 (hetzner-gateway PR #1), and redirects
+  `test.nicolasdb.eu` there. The first set-up, below, installed
+  `deploy/gateway-16-test.conf` as `nginx/conf.d/16-test.conf` for
+  test.nicolasdb.eu, with a dedicated certificate.
 - **No secret in the build.** Everything in `dist/` is public; the deploy key
   is the only secret, and it lives in GitHub.
 
 ## Set it up once
 
-### 1. The test copy on the server
+How the copy was first installed, when it served test.nicolasdb.eu. Kept as
+the record, and for a rebuild.
+
+### 1. The dev copy on the server
 
 ```bash
 make vps-deploy TARGET=test
