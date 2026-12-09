@@ -999,10 +999,9 @@ provider (B1). Sign in once with each, so the browser remembers them.
 
 Not yet run. The menu is now solid-kit-core's `<solid-account>`; run with
 the same A1, A2 and B1 as above, each signed in once before. The silent
-switch (step 2) needs a Client ID Document (`/id.jsonld`), which only the
-image writes at start: the copy CI deploys from `dev` (dist/ only) has
-none, so there every switch is a normal sign-in, and step 2 is run on an
-instance from the image (after a release).
+switch (step 2) needs a Client ID Document (`/id.jsonld`): the image
+writes it at start, and CI writes the dev copy's (backoffice.nicolasdb.eu)
+into dist/ before copying it.
 
 1. The list remembered before this version is still there (same
    `backoffice:identities` key). The menu looks as before: name, short

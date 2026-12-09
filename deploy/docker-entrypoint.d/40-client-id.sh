@@ -8,7 +8,8 @@
 # registration, a random client id on the consent page).
 set -eu
 
-out=/usr/share/nginx/html/id.jsonld
+# CLIENT_ID_OUT: CI writes the dev copy's document into dist/ (it serves dist/, not the image).
+out=${CLIENT_ID_OUT:-/usr/share/nginx/html/id.jsonld}
 
 if [ -z "${PUBLIC_URL:-}" ]; then
   rm -f "$out"
