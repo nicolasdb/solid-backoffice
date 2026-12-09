@@ -4,7 +4,7 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
-## Unreleased
+## 0.6.0 — 2026-12-09
 
 Sign-in and the account menu come from solid-kit-core 0.3.0 (solid-kit
 ADR 015) instead of the kit's copied files.
@@ -16,7 +16,64 @@ ADR 015) instead of the kit's copied files.
 - **The avatar menu is `<solid-account>`**, the element that began as this
   menu: same look and same remembered list (`backoffice:identities`). The
   WebID is copied from You, no longer from the menu.
-- **Instance**: nothing to change.
+- **Instance**: bump the pinned version. Nothing to migrate.
+
+## 0.5.5 — 2026-12-05
+
+- **Progress on slow actions** (#62): the button reads "Sharing… n of m"
+  (share a folder), "Stopping… n of 3" (stop sharing), "Granting… n of m"
+  (let them read it), "Deleting…" (an inbox message), so nobody leaves
+  mid-way. Screen readers hear every fifth step and the last.
+- **Instance**: bump the pinned version. Nothing to migrate.
+
+## 0.5.4 — 2026-12-05
+
+- **Turn on sharing** (#59, #60). A membership-only collective gets its
+  working folders and its agent's reading in one click: open the step,
+  choose the agent, press the button. Progress lines show as it runs.
+- **Let them read it** shows "Granting… n of m" and writes up to four
+  folders at once, never the same `.acl` twice at once (#60).
+- **Folder picker** (#60): never offers protected paths, `collective/` or
+  `agents/`; a last option "New folder…" makes it when shared.
+- **Invitation link** uses the collective's own provider's backoffice
+  (`apps.backoffice.url` in `provider.json`), else this app (#60).
+- **Inbox messages in words** (#58, #60): who did what, by name; links
+  open the message in Pods; a Move is cleared after "Follow the move".
+- **Instance**: bump the pinned version. Nothing to migrate.
+
+## 0.5.3 — 2026-12-05
+
+- **Switch WebID** (#55, #56). The account menu lists the other identities
+  signed in on this browser (WebID, provider and name only, in
+  localStorage; each can be forgotten). Choosing one ends only the app's
+  session, so the provider offers its WebID picker without a password while
+  its cookie lasts. "Another WebID…" and "Another provider…" too.
+- **Who can access it: "name+"** (#53). A person shows as one chip; "+" when
+  their agents are granted too, listed when the row is opened.
+- **`collective/README.md`** (#53), written at set-up and on a move: what
+  each folder holds and who reads it.
+- **The set-up form no longer asks for confronters** (#54); they come later.
+- **Instance**: bump the pinned version. Nothing to migrate.
+
+## 0.5.2 — 2026-12-05
+
+- **Remove the old address** (#50). After a move, the admin page offers to
+  delete `config.ttl`, the forwarding note, once every member's profile uses
+  the new address; until then it names who still uses the old one. The note
+  is read again first and deleted only if it is still just that line.
+- **Instance**: bump the pinned version. Nothing to migrate.
+
+## 0.5.1 — 2026-12-05
+
+- **Members can read the roster in the `collective/` layout** (#48). The
+  members list read only `members.ttl`'s own rules, so every member showed
+  "Cannot read the roster yet" and "Let them read it" did nothing. It now
+  reads the rules of `collective/`, which `members.ttl` follows.
+- **The set-up form suggests the pod's agents** (#48), from `profile/`: the
+  only one is filled in, several are offered, and the hint says where to
+  create one (You, New agent).
+- The sharing lines say "the collective's description", not `config.ttl`.
+- **Instance**: bump the pinned version. Nothing to migrate.
 
 ## 0.5.0 — 2026-12-04
 
