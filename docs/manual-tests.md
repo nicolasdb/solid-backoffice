@@ -995,6 +995,30 @@ provider (B1). Sign in once with each, so the browser remembers them.
 7. In the browser's storage, `backoffice:identities` holds only webId,
    issuer and name for each identity: no token. Nothing on any pod changed.
 
+## Account menu from solid-kit-core 0.3 · silent switch
+
+Not yet run. The menu is now solid-kit-core's `<solid-account>`; run with
+the same A1, A2 and B1 as above, each signed in once before. The silent
+switch (step 2) needs a Client ID Document (`/id.jsonld`), which only the
+image writes at start: the copy CI deploys from `dev` (dist/ only) has
+none, so there every switch is a normal sign-in, and step 2 is run on an
+instance from the image (after a release).
+
+1. The list remembered before this version is still there (same
+   `backoffice:identities` key). The menu looks as before: name, short
+   WebID, "Your name, agent and inbox" with "n to do" while steps are left,
+   the others, "Another WebID…", "Another provider…", "Sign out". The WebID
+   is no longer copied from the menu: You still has it to copy.
+2. Signed in as A1, choose B1: no page at B's provider, you land as B1
+   (silent switch). Choose A1 back: same, no page.
+3. Signed in as A1, choose A2: A's consent page shows its WebID picker
+   (same provider: never silent). Pick A2, you land as A2.
+4. Sign out at B's provider itself (its own site), then from A1 choose B1:
+   B's sign-in page opens once (the silent try was refused), no loop, no
+   sign-in screen of the backoffice flashing first.
+5. On a tab other than Pods (e.g. `#/c`), reload: you stay on that tab.
+6. Tab through the menu and press Escape: it closes, focus back on the avatar.
+
 ## Sharing, small fixes · live test of 5 Dec 2026
 
 Not yet run. Needs the OpenFab pod's owner, signed in at

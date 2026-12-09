@@ -1,13 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderShell, tabsFor, bindShell } from "./shell";
-import { listIdentities, rememberIdentity } from "./lib/identities";
+import { identities } from "./lib/auth";
 
 const WEBID = "https://pod.example/neil/profile/card#me";
 
-function shell(todo = 0): HTMLElement {
+vi.mock("./lib/auth", async () => {
+  const { createIdentities } = await import("solid-kit-core");
+  return { identities: createIdentities("backoffice:identities") };
+});
+
+/** The shell as drawn and bound, in the document (the menu is a custom element: it draws once connected). */
+function shell(todo = 0, onLogout = vi.fn(), onSwitch = vi.fn()) {
   const box = document.createElement("div");
   box.innerHTML = renderShell({ webId: WEBID, name: "Neil", tabs: tabsFor({ name: "places", path: "" }), todo, body: "" });
-  return box;
+  document.body.replaceChildren(box);
+  bindShell(box, onLogout, onSwitch);
+  return { box, onLogout, onSwitch };
 }
 
 describe("the tabs", () => {
@@ -37,85 +45,67 @@ describe("the tabs", () => {
   });
 });
 
-describe("you, under the avatar", () => {
-  it("holds your name, your WebID to copy, the way to You, and Sign out", () => {
-    const box = shell();
+describe("you, under the avatar (solid-kit-core's <solid-account>)", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("holds your name, your WebID, the way to You, and Sign out", () => {
+    const { box, onLogout } = shell();
     const pop = box.querySelector(".account-pop")!;
     expect(pop.textContent).toContain("Neil");
-    expect(pop.querySelector<HTMLElement>("[data-copy]")!.dataset.copy).toBe(WEBID);
+    expect(pop.querySelector<HTMLElement>(".meta[title]")!.title).toBe(WEBID);
     expect(pop.querySelector('a[href="#/you"]')!.textContent).toContain("Your name, agent and inbox");
-    expect(pop.querySelector("#logout")).not.toBeNull();
     expect(box.querySelector(".avatar-dot")).toBeNull();
+    pop.querySelector<HTMLButtonElement>('[data-action="signout"]')!.click();
+    expect(onLogout).toHaveBeenCalledOnce();
   });
 
   it("puts a dot on the avatar while a step of You is left to do", () => {
-    const box = shell(1);
+    const { box } = shell(1);
     expect(box.querySelector(".avatar-dot")).not.toBeNull();
     expect(box.querySelector(".account-pop")!.textContent).toContain("1 to do");
     expect(box.querySelector("summary")!.getAttribute("aria-label")).toContain("1 to do");
+  });
+
+  it("writes the name and the steps left into the HTML, so a quiet redraw sees them change", () => {
+    const html = (name: string, todo: number) =>
+      renderShell({ webId: WEBID, name, tabs: tabsFor({ name: "places", path: "" }), todo, body: "" });
+    expect(html("Neil", 0)).not.toBe(html("Neil Armstrong", 0));
+    expect(html("Neil", 0)).not.toBe(html("Neil", 1));
   });
 });
 
 describe("Other WebIDs, listed in the account menu", () => {
   const OTHER = "https://other.example/sam/profile/card#me";
-  beforeEach(() => localStorage.clear());
-
-  function mounted(onSwitch = vi.fn()) {
-    rememberIdentity({ webId: OTHER, issuer: "https://other.example/", name: "Sam" });
-    rememberIdentity({ webId: WEBID, issuer: "https://pod.example/", name: "Neil" });
-    const box = shell();
-    document.body.append(box);
-    bindShell(box, vi.fn(), onSwitch);
-    return { box, onSwitch };
-  }
-
-  it("lists the others directly between You and Sign out, not the current one, with no toggle", () => {
-    const { box } = mounted();
-    const links = [...box.querySelectorAll(".account-pop .menu-link")].map((l) => l.id || l.getAttribute("href") || l.getAttribute("data-switch"));
-    expect(box.querySelector("#switch-open")).toBeNull();
-    expect(links.indexOf(OTHER)).toBeGreaterThan(links.indexOf("#/you"));
-    expect(links.indexOf(OTHER)).toBeLessThan(links.indexOf("switch-another"));
-    expect(links.indexOf("switch-provider")).toBeLessThan(links.indexOf("logout"));
-    const list = box.querySelector<HTMLElement>("#switch-list")!;
-    expect(list.hidden).toBe(false);
-    expect(list.textContent).toContain("Sam");
-    expect(list.textContent).not.toContain("Neil");
-    expect(box.querySelector("#switch-forget-all")).not.toBeNull();
+  const SAM = { webId: OTHER, issuer: "https://other.example/", name: "Sam" };
+  beforeEach(() => {
+    localStorage.clear();
+    identities.remember(SAM);
+    identities.remember({ webId: WEBID, issuer: "https://pod.example/", name: "Neil" });
   });
 
-  it("renders nothing empty when there is no other identity", () => {
-    rememberIdentity({ webId: WEBID, issuer: "https://pod.example/", name: "Neil" });
-    const box = shell();
-    expect(box.querySelector("#switch-list")).toBeNull();
-    expect(box.querySelector("#switch-others")).toBeNull();
-    expect(box.querySelector("#switch-forget-all")).toBeNull();
-    expect(box.querySelector("#switch-another")).not.toBeNull();
-    for (const el of box.querySelectorAll(".account-pop .account-sec")) expect(el.children.length).toBeGreaterThan(0);
+  it("lists the others from the backoffice's own list, not the current one", () => {
+    const { box } = shell();
+    const list = box.querySelector(".switch-list")!;
+    expect(list.textContent).toContain("Sam");
+    expect(list.textContent).not.toContain("Neil");
+    expect(localStorage.getItem("backoffice:identities")).toContain(OTHER);
   });
 
   it("hands the chosen identity over, and the two other ways", () => {
-    const { box, onSwitch } = mounted();
-    box.querySelector<HTMLButtonElement>("[data-switch]")!.click();
-    expect(onSwitch).toHaveBeenLastCalledWith({ kind: "identity", identity: { webId: OTHER, issuer: "https://other.example/", name: "Sam" } });
-    box.querySelector<HTMLButtonElement>("#switch-another")!.click();
+    const { box, onSwitch } = shell();
+    box.querySelector<HTMLButtonElement>(".switch-pick")!.click();
+    expect(onSwitch).toHaveBeenLastCalledWith({ kind: "identity", identity: SAM });
+    box.querySelector<HTMLButtonElement>('[data-action="another"]')!.click();
     expect(onSwitch).toHaveBeenLastCalledWith({ kind: "another" });
-    box.querySelector<HTMLButtonElement>("#switch-provider")!.click();
+    box.querySelector<HTMLButtonElement>('[data-action="provider"]')!.click();
     expect(onSwitch).toHaveBeenLastCalledWith({ kind: "provider" });
   });
 
   it("forgets one with the ×, without switching", () => {
-    const { box, onSwitch } = mounted();
-    box.querySelector<HTMLButtonElement>("[data-forget]")!.click();
-    expect(listIdentities().map((i) => i.webId)).toEqual([WEBID]);
-    expect(box.querySelector("[data-switch]")).toBeNull();
-    expect(box.querySelector("#switch-forget-all")).toBeNull();
-    expect(box.querySelector("#switch-others")).toBeNull();
+    const { box, onSwitch } = shell();
+    box.querySelector<HTMLButtonElement>(".switch-forget")!.click();
+    expect(identities.list().map((i) => i.webId)).toEqual([WEBID]);
+    expect(box.querySelector(".switch-list")).toBeNull();
     expect(onSwitch).not.toHaveBeenCalled();
-  });
-
-  it("forgets the others with one line, and keeps the signed-in one", () => {
-    const { box } = mounted();
-    box.querySelector<HTMLButtonElement>("#switch-forget-all")!.click();
-    expect(listIdentities().map((i) => i.webId)).toEqual([WEBID]);
   });
 });

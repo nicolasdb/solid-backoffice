@@ -13,8 +13,8 @@ import "./styles/core.css";
 import "./styles/theme.css";
 import "./styles/patterns.css";
 import "./styles/editorial.css";
-import { completeLogin, discoverOidcIssuer, logout } from "./lib/auth";
-import { rememberIdentity } from "./lib/identities";
+import { completeLogin, discoverOidcIssuer, identities, logout } from "./lib/auth";
+import { defineSolidAccount } from "solid-kit-core";
 import { describePodError, getPrimaryPodUrl, isAuthError } from "./lib/pod";
 import { instance, loadInstance } from "./instance";
 import { readDescriptor } from "./lib/provider";
@@ -48,7 +48,12 @@ async function main(): Promise<void> {
   const start = takeStartMode();
   // Before anything renders: the login screen shows its values.
   await loadInstance();
+  // Before any screen is drawn: properties set on a <solid-account> not yet upgraded would hide the element's own.
+  defineSolidAccount();
   const state = await completeLogin();
+  // Back from a silent switch the provider refused, or that came back as another WebID: core has
+  // already started a normal sign-in there and the page is leaving. Draw nothing.
+  if (state.redirecting) return;
 
   if (!state.loggedIn) {
     await renderLoginView(
@@ -62,8 +67,8 @@ async function main(): Promise<void> {
 
   const webId = state.webId!;
   // For Switch WebID: this browser's list, three fields, never a pod.
-  rememberIdentity({ webId });
-  void discoverOidcIssuer(webId).then((issuer) => rememberIdentity({ webId, issuer }), () => {});
+  identities.remember({ webId });
+  void discoverOidcIssuer(webId).then((issuer) => identities.remember({ webId, issuer }), () => {});
   renderLoadingView(webId);
 
   try {
