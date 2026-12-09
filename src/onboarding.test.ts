@@ -802,7 +802,7 @@ describe("C1 — Places inside the shell", () => {
 
   it("forgets what Places read at sign-out", async () => {
     const app = await render("#/p/");
-    app.querySelector<HTMLButtonElement>("#logout")!.click();
+    app.querySelector<HTMLButtonElement>('solid-account [data-action="signout"]')!.click();
     expect(places).toContain("forget");
   });
 });
