@@ -378,10 +378,11 @@ async function compose(
 
   let route = currentRoute();
   if (route.name === "home") route = landing(podUrl);
-  // The pod a set-up link names already runs a collective: the link no longer
-  // applies. Forgotten after landing, so it still lands on Collectives.
+  // The pod a set-up link names already runs a collective, usable or not
+  // (`runError`: no form is offered then): the link no longer applies.
+  // Forgotten after landing, so it still lands on Collectives.
   const setup = pendingSetup();
-  if (setup && (data.run || data.halfMoved) && samePod(setup.pod, podUrl)) setSetup(null);
+  if (setup && (data.run || data.runError) && samePod(setup.pod, podUrl)) setSetup(null);
   let body: string;
   let bind: () => void;
   let focus: string | undefined;

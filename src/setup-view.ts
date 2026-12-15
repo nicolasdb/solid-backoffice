@@ -48,7 +48,6 @@ export function renderSetupStep(podUrl: string): string {
         <summary class="step-title"${linked ? " data-setup-focus" : ""}>Set up a collective on this pod</summary>
         <form id="setup-form" class="stack">
           <p class="hint">This pod becomes the collective's home: its description, its inbox and its members list live at the root of this pod.</p>
-          ${linked ? `<p class="hint">Filled in from the link you opened. Check it: nothing is written until you press the button.</p>` : ""}
           <div class="field">
             <label for="setup-title">Title</label>
             <input id="setup-title" name="title" required />

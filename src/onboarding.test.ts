@@ -29,6 +29,8 @@ let inboxFolderExists = false;
 let failFolder = false;
 let configStatus: number | null = null;
 let runs: typeof COLLECTIVE | null = null;
+/** This pod's collective.ttl is there but cannot be used. */
+let runBroken = false;
 /** What readRoster returns to this member; null: it refuses (not a member yet). */
 let rosterEntries: { webId: string; nick: string | null }[] | null = null;
 /** Short names the roster keeps for people no longer listed (a removal). */
@@ -122,7 +124,10 @@ vi.mock("./lib/collective", async (importOriginal) => {
       throw Object.assign(new Error("not a collective"), { address });
     },
     isListed: async () => listed,
-    findRunCollective: async () => runs,
+    findRunCollective: async () => {
+      if (runBroken) throw new Error("collective.ttl is not valid Turtle.");
+      return runs;
+    },
     updateOwnProfile: async (_w: string, edit: (t: unknown) => unknown) => {
       calls.push(`profile ${edit.name || "edit"}`);
     },
@@ -203,6 +208,7 @@ beforeEach(() => {
   inboxFolderExists = false;
   configStatus = null;
   runs = null;
+  runBroken = false;
   profileGate = null;
   profileReads = 0;
   places.length = 0;
@@ -802,6 +808,16 @@ describe("a set-up link (?setup=)", () => {
     const app = await render();
     expect(window.location.hash).toBe("#/c");
     expect(app.textContent).toContain("You run");
+    expect(app.querySelector("#setup-form, .notice")).toBeNull();
+    expect(waiting()).toBe(false);
+  });
+
+  it("is forgotten too when that collective's description cannot be used: no form is offered", async () => {
+    runBroken = true;
+    setupLink(POD);
+    const app = await render();
+    expect(window.location.hash).toBe("#/c");
+    expect(app.textContent).toContain("cannot be used");
     expect(app.querySelector("#setup-form, .notice")).toBeNull();
     expect(waiting()).toBe(false);
   });
