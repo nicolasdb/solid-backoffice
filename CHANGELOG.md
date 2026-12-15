@@ -4,6 +4,16 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## Unreleased
+
+- **A link that opens the set-up form.** `/?setup=<pod root>&title=…&description=…`
+  lands on Collectives, signed in to that pod, with "Set up a collective on
+  this pod" open and filled in; nothing is written until the button is
+  pressed. Signed in to another pod, it names both pods and says to switch
+  account. Maps of Making's Home will send new networks here.
+  ([How](docs/how-to/set-up-a-collective.md#in-the-backoffice-the-collective-layout).)
+- **Instance**: nothing to change.
+
 ## 0.6.1 — 2026-12-15
 
 - **Asking to join sets up your inbox.** Without one, "Ask to join" was

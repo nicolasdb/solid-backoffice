@@ -4,22 +4,51 @@
  * form opens inline; on submit each write is listed as it is done, then the
  * screen is drawn again from the pod and the run card takes its place.
  * The writes and their order are src/lib/setup.ts's.
+ *
+ * A set-up link (`?setup=`, src/invite.ts) opens the form filled in, only on
+ * the pod it names; on another pod a notice says which account to switch to.
  */
 import { podAgents, setUpCollective, setUpLine, slugProblem, type PodAgent, type SetupChoices, type SetupProgress } from "./lib/setup";
 import { announce } from "./ui/a11y";
-import { toast } from "./ui/patterns";
+import { esc, toast } from "./ui/patterns";
 import { isValidWebId } from "./lib/acl";
 import { slugify } from "./lib/pod";
 import { bindForm } from "./bind";
+import { pendingSetup, samePod, setSetup, type SetupLink } from "./invite";
 import type { ViewContext } from "./onboarding";
 
-export function renderSetupStep(): string {
+/** Where focus goes when a set-up link decides the screen: the form's title, or the notice's. */
+export const SETUP_FOCUS = "[data-setup-focus]";
+
+/** The set-up link waiting, when it is for this pod. */
+function linkFor(podUrl: string): SetupLink | null {
+  const link = pendingSetup();
+  return link && samePod(link.pod, podUrl) ? link : null;
+}
+
+/** On another pod than the link's: which is which, and what to do. Nothing from the link is filled in. */
+export function renderSetupElsewhere(podUrl: string): string {
+  const link = pendingSetup();
+  if (!link || samePod(link.pod, podUrl)) return "";
+  return `
+    <section class="step notice">
+      <div class="step-head"><h2 tabindex="-1" data-setup-focus>This link sets up a collective on another pod</h2></div>
+      <p>It is for <code>${esc(link.pod)}</code>. You are signed in to <code>${esc(podUrl)}</code>, so nothing is filled in here.</p>
+      <p>Switch to that pod's account in the account menu, under your avatar at the top: the form opens there, filled in.</p>
+      <div class="actions"><button type="button" class="ghost small" data-setup-forget>Not now</button></div>
+    </section>`;
+}
+
+/** `podUrl` is the pod signed in to: a set-up link for it opens the form. Its values are filled in by `bindSetup`. */
+export function renderSetupStep(podUrl: string): string {
+  const linked = linkFor(podUrl) !== null;
   return `
     <section class="step is-quiet setup-step">
-      <details id="setup-details">
-        <summary class="step-title">Set up a collective on this pod</summary>
+      <details id="setup-details"${linked ? " open" : ""}>
+        <summary class="step-title"${linked ? " data-setup-focus" : ""}>Set up a collective on this pod</summary>
         <form id="setup-form" class="stack">
           <p class="hint">This pod becomes the collective's home: its description, its inbox and its members list live at the root of this pod.</p>
+          ${linked ? `<p class="hint">Filled in from the link you opened. Check it: nothing is written until you press the button.</p>` : ""}
           <div class="field">
             <label for="setup-title">Title</label>
             <input id="setup-title" name="title" required />
@@ -46,7 +75,7 @@ export function renderSetupStep(): string {
               <p class="hint" id="setup-agent-hint">The one agent that reads what members share. Create it first, on You (New agent), or paste one from another pod.</p>
             </div>
           </div>
-          <p><button type="submit">Set up the collective</button></p>
+          <p><button type="submit">Set up the collective</button>${linked ? ` <button type="button" class="ghost" data-setup-forget>Not now</button>` : ""}</p>
           <ol class="hint setup-progress" aria-live="polite" hidden></ol>
         </form>
       </details>
@@ -97,6 +126,10 @@ export function offerAgents(form: HTMLFormElement, list: PodAgent[], prefix = "s
 }
 
 export function bindSetup(app: HTMLElement, ctx: ViewContext): void {
+  app.querySelector("[data-setup-forget]")?.addEventListener("click", () => {
+    setSetup(null);
+    ctx.rerender();
+  });
   const form = app.querySelector<HTMLFormElement>("#setup-form");
   if (!form) return;
   const title = form.querySelector<HTMLInputElement>("#setup-title")!;
@@ -109,6 +142,13 @@ export function bindSetup(app: HTMLElement, ctx: ViewContext): void {
   title.addEventListener("input", () => {
     if (!slugTouched) slug.value = slugify(title.value, "").slice(0, 40).replace(/-+$/, "");
   });
+  const link = linkFor(ctx.podUrl);
+  if (link) {
+    // As properties, never as HTML; the event makes the short name follow, as typing does.
+    title.value = link.title;
+    title.dispatchEvent(new Event("input"));
+    form.querySelector<HTMLTextAreaElement>("#setup-description")!.value = link.description;
+  }
   const agent = form.querySelector<HTMLInputElement>("#setup-agent")!;
   // This pod's agents, read once when sharing is first ticked (ADR 006 §10:
   // nobody types an agent's WebID by hand when the pod already holds it).
@@ -137,7 +177,9 @@ export function bindSetup(app: HTMLElement, ctx: ViewContext): void {
       list.append(item);
     });
     // The screen is drawn again at once: the outcome stays in one line.
-    const line = setUpLine(choices.name, done);
+    // No link back: the address would come from whoever wrote the set-up link.
+    const line = setUpLine(choices.name, done) + (link ? " You can go back to the page that sent you here." : "");
+    if (link) setSetup(null);
     toast(line);
     announce(line);
   }, ctx.rerender);
