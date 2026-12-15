@@ -20,7 +20,7 @@
  */
 import { Parser, type Quad } from "n3";
 import { authFetch, discoverOidcIssuer } from "./auth";
-import { readDescriptor } from "./provider";
+import { orNull, readDescriptor } from "./provider";
 import { readTurtle } from "./read";
 import { NS } from "./vocab";
 import { buildAnswer, buildRemove } from "./activity";
@@ -239,7 +239,11 @@ export function requestFlags(message: InboxMessage, person: Person, collective: 
  * first free `-2`, `-3`…: the nick names a folder, so it must be unique.
  */
 export function suggestNick(person: Person, taken: Iterable<string> = []): string {
-  const from = person.profile?.name ?? new URL(person.webId).pathname.split("/").filter(Boolean)[0] ?? "";
+  return uniqueNick(person.profile?.name ?? new URL(person.webId).pathname.split("/").filter(Boolean)[0] ?? "", taken);
+}
+
+/** A nick from any text, the first free one among `taken`. */
+export function uniqueNick(from: string, taken: Iterable<string> = []): string {
   const base = slugify(from, "member").slice(0, 37).replace(/-+$/, "");
   const used = new Set(taken);
   if (!used.has(base)) return base;
@@ -411,11 +415,7 @@ export function readersOf(person: Person): string[] {
  * for any reason: the link then uses the app being viewed.
  */
 export async function inviteBase(owner: string): Promise<string | null> {
-  try {
-    return (await readDescriptor(await discoverOidcIssuer(owner)))?.backoffice ?? null;
-  } catch {
-    return null;
-  }
+  return orNull((async () => (await readDescriptor(await discoverOidcIssuer(owner)))?.backoffice ?? null)());
 }
 
 /**
@@ -532,6 +532,8 @@ export async function revokeMemberRead(targets: string[], owner: string, webId: 
 export interface Outcome {
   /** Whether the answer reached the person's inbox. `false`: they have none. */
   answered: boolean;
+  /** Set when the ideas folder exists but has no rules of its own, so they were not given access to it. */
+  ideasSkipped?: boolean;
 }
 
 /**
@@ -548,12 +550,91 @@ export async function accept(
 ): Promise<Outcome> {
   if (!join.actor || join.actor !== person.webId) throw new Error("This request has no sender to accept.");
   const targets = await memberReadTargets(collective, owner);
+  // Without rules of its own the folder is left alone: it must not stop someone from joining.
+  const ideas = await integratorAccess(collective, owner);
   await addToRoster(collective, person.webId, nick);
   await grantMemberReads(targets, owner, readersOf(person));
+  // Someone who can already add keeps what they have: it may be more than Read and Append.
+  if (ideas && !ideas.inherited && !ideas.canAdd(person.webId)) await grantIntegrator(ideas.folder, owner, person.webId);
   const inbox = person.profile?.inbox ?? null;
   if (inbox) await sendToInbox(inbox, buildAnswer("Accept", owner, join.url, collective.group));
   await deleteMessage(join.url);
-  return { answered: inbox !== null };
+  return { answered: inbox !== null, ...(ideas?.inherited ? { ideasSkipped: true } : {}) };
+}
+
+/* ── The integrator's folder, and the invite that accepts ahead ────────── */
+
+/** Where members write their ideas (`integrator/`, beside the collective's description). */
+export function integratorFolder(collective: Pick<Collective, "configUrl">): string {
+  return new URL("integrator/", new URL("./", collective.configUrl)).href;
+}
+
+/** The integrator's folder and who may add to it (Read and Append), or null when the pod has no such folder. */
+async function integratorAccess(
+  collective: Pick<Collective, "configUrl">,
+  owner: string
+): Promise<{ folder: string; inherited: boolean; canAdd: (webId: string) => boolean } | null> {
+  const folder = integratorFolder(collective);
+  if (!(await exists(folder))) return null;
+  const { inherited, inherits } = await getAccess(folder, owner);
+  // What the folder passes on: the ideas are inside it, in ideas/.
+  const canAdd = (webId: string) =>
+    inherits.agents.some((a) => a.webId === webId && a.modes.includes("read") && (a.modes.includes("append") || a.modes.includes("write")));
+  return { folder, inherited, canAdd };
+}
+
+/**
+ * The integrator's folder when the pod has one, checked BEFORE any write: it
+ * must have rules of its own, or granting one person would replace what it
+ * inherits. Null when there is no such folder: nothing to grant, no error.
+ */
+export async function integratorTarget(collective: Pick<Collective, "configUrl">, owner: string): Promise<string | null> {
+  const ideas = await integratorAccess(collective, owner);
+  if (!ideas) return null;
+  const { folder } = ideas;
+  if (ideas.inherited) {
+    throw adminError(
+      "acl-inherited",
+      `${folder} has no access rules of its own. Give it an .acl first (docs/how-to/set-up-a-collective.md), so granting one member does not remove the others' access.`
+    );
+  }
+  return folder;
+}
+
+/**
+ * One person's rule on the integrator's folder: Read and Append, on it and
+ * on everything under it (`acl:accessTo` and `acl:default`). Append lets
+ * them add a row, never change or delete one: no Write, no Control, and
+ * never a group (ADR 006 §2). Every other rule there is kept.
+ */
+export async function grantIntegrator(folder: string, owner: string, webId: string): Promise<void> {
+  await setAgentAccess(folder, owner, webId, ["read", "append"]);
+}
+
+/** What `acceptAhead` checked before the invite was sent, and needs to write after it. */
+export interface AheadPlan {
+  targets: string[];
+  integrator: string | null;
+}
+
+/** Every refusal that can be foreseen, before an account exists. */
+export async function planAhead(collective: Collective, owner: string): Promise<AheadPlan> {
+  return { targets: await memberReadTargets(collective, owner), integrator: await integratorTarget(collective, owner) };
+}
+
+/**
+ * The owner's half of `accept()` for someone invited by email, who has not
+ * asked yet: roster, reads, then the integrator rule. The same order as
+ * `accept`, so accepting their request later finds all of it done. `local`
+ * (the email's part before the @) names their folder when they have no nick.
+ */
+export async function acceptAhead(collective: Collective, owner: string, webId: string, local: string, plan: AheadPlan): Promise<void> {
+  await updateDocument(collective.roster, (text) => {
+    const { nicks } = parseRosterEntries(text, collective.roster, collective.group);
+    return addMemberText(text, collective.roster, collective.group, webId, nicks.get(webId) ?? uniqueNick(local, nicks.values()));
+  });
+  await grantMemberReads(plan.targets, owner, [webId]);
+  if (plan.integrator) await grantIntegrator(plan.integrator, owner, webId);
 }
 
 /** Refuse: `as:Reject` (with the reason, when given) → delete the Join. Nothing is written to the roster. */
@@ -573,7 +654,9 @@ export async function refuse(collective: Collective, owner: string, join: InboxM
  */
 export async function removeMember(collective: Collective, owner: string, person: Person, reason?: string): Promise<Outcome> {
   const targets = await memberReadTargets(collective, owner);
+  const ideas = await integratorAccess(collective, owner);
   for (const reader of readersOf(person)) await revokeMemberRead(targets, owner, reader);
+  if (ideas && !ideas.inherited) await setAgentAccess(ideas.folder, owner, person.webId, []);
   await removeFromRoster(collective, person.webId);
   const inbox = person.profile?.inbox ?? null;
   if (inbox) await sendToInbox(inbox, buildRemove(owner, person.webId, collective.group, undefined, reason));
@@ -595,12 +678,16 @@ export interface MemberView extends Person {
   /**
    * Where they, or an agent their profile declares, cannot read yet (paths
    * from the pod root): an agent added after they were accepted, or a folder
-   * created since. Only folders with rules of their own are checked.
+   * created since. Only folders with rules of their own are checked. For
+   * `integrator/` (`IDEAS`), where the person themselves cannot add an idea.
    */
   missing: string[];
   /** Folders they announced. Only their pod can say whether the grant still holds. */
   announced: string[];
 }
+
+/** The ideas folder's path, as it appears in `missing`. */
+export const IDEAS = "integrator/";
 
 export function memberState(person: Person, collective: string | Pick<Collective, "group" | "movedFrom">): MembershipState {
   if (!person.profile) return "unknown";
@@ -620,10 +707,11 @@ export async function readMembers(
 ): Promise<MemberView[]> {
   const entries = (roster ?? readRoster(collective)).then((r) => r.members);
   const people = entries.then((members) => Promise.all(members.map((entry) => readPerson(entry.webId))));
-  const [members, access, folders, persons, inbox] = await Promise.all([
+  const [members, access, folders, ideas, persons, inbox] = await Promise.all([
     entries,
     rosterAccess(collective, owner),
     folderReaders(collective, owner),
+    integratorAccess(collective, owner).catch(() => null),
     people,
     messages,
   ]);
@@ -637,7 +725,10 @@ export async function readMembers(
     missing:
       entry.webId === owner
         ? []
-        : everywhere.filter((t) => readersOf(persons[i]).some((r) => !t.readers.has(r))).map((t) => t.path),
+        : [
+            ...everywhere.filter((t) => readersOf(persons[i]).some((r) => !t.readers.has(r))).map((t) => t.path),
+            ...(ideas && !ideas.inherited && !ideas.canAdd(entry.webId) ? [IDEAS] : []),
+          ],
     announced: announcedBy(inbox, entry.webId),
   }));
 }

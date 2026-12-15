@@ -238,6 +238,14 @@ function noSharing(name: string): string {
     </section>`;
 }
 
+/** Where "Open the ideas board" goes: the board's own address, told which collective to open. Null: no button. */
+export function ideasBoardLink(view: Pick<CollectiveView, "integrator" | "collective">): string | null {
+  if (!view.integrator) return null;
+  const url = new URL(view.integrator);
+  url.searchParams.set("collective", view.collective.configUrl);
+  return url.href;
+}
+
 export function renderMemberView(view: CollectiveView, i: number, roster: RosterMember[] | null, webId: string, podUrl: string, hasInbox = true): string {
   const { collective, state, published, answer, folderUrl } = view;
   const name = esc(collective.name);
@@ -300,6 +308,7 @@ export function renderMemberView(view: CollectiveView, i: number, roster: Roster
         state === "member" && nick ? ` Its roster lists you as <span class="label-mono">${esc(nick)}</span>.` : ""
       }</p>
       <p class="actions">
+        ${state === "member" && ideasBoardLink(view) ? `<a class="button-ghost" href="${esc(ideasBoardLink(view)!)}">Open the ideas board</a>` : ""}
         ${collective.movedFrom && (state === "member" || state === "pending") ? `<button id="follow-${i}">Follow the move</button>` : ""}
         ${state === "pending" ? `<button id="resend-${i}" class="ghost">${answer ? "Ask again" : "Send the request again"}</button>` : ""}
         <button id="leave-${i}" class="ghost">${answer ? "Take it out of my profile" : `Leave ${name}`}</button>

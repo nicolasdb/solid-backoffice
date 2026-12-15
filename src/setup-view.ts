@@ -38,6 +38,7 @@ export function renderSetupStep(): string {
             <textarea id="setup-description" name="description" rows="3"></textarea>
           </div>
           <label class="opt opt-top"><input type="checkbox" name="sharing" id="setup-sharing" value="on" /><span>Members share a folder with the collective's agent<br /><span class="meta">Off: membership only. On: an agent reads what members share.</span></span></label>
+          <label class="opt opt-top"><input type="checkbox" name="integrator" id="setup-integrator" value="on" /><span>An ideas folder for members<br /><span class="meta">Makes integrator/ (the folder of HyperActive, the Hypers ideas board) with ideas/, voices/, comments/, links/ and answers/. Each member gets Read and Append there, by name, when you invite or accept them.</span></span></label>
           <div id="setup-agents" class="stack" hidden>
             <div class="field">
               <label for="setup-agent">The agent's WebID</label>
@@ -58,10 +59,11 @@ export function renderSetupStep(): string {
 export function formChoices(form: HTMLFormElement): SetupChoices {
   const value = (name: string) => ((form.elements.namedItem(name) as HTMLInputElement | null)?.value ?? "").trim();
   const sharing = (form.elements.namedItem("sharing") as HTMLInputElement).checked;
+  const integrator = (form.elements.namedItem("integrator") as HTMLInputElement | null)?.checked ?? false;
   const slug = value("slug");
   const problem = slugProblem(slug);
   if (problem) throw new Error(problem);
-  const choices: SetupChoices = { slug, name: value("title"), sharing };
+  const choices: SetupChoices = { slug, name: value("title"), sharing, ...(integrator ? { integrator } : {}) };
   if (value("slogan")) choices.slogan = value("slogan");
   if (value("description")) choices.description = value("description");
   if (sharing) {

@@ -18,6 +18,17 @@ it already names an inbox. Interrupted, it offers "Finish setting up",
 which writes only what is missing. What ends up where:
 [the pod tree](../reference/collective-files.md#the-pod-tree).
 
+**An ideas folder (optional).** Tick "An ideas folder for members" and the
+set-up also makes `integrator/` with `ideas/`, `voices/`, `comments/`,
+`links/` and `answers/` (the folder of HyperActive, the Hypers ideas
+board; the name `integrator/` is kept). Only `integrator/` gets rules,
+owner-only; the five below inherit them, so a member's rule written once on
+`integrator/.acl` reaches all five. Members are never granted by default:
+accepting someone, or inviting them by email, adds that one WebID with Read
+and Append (they add rows, read them, and cannot replace or delete one).
+The pod-side check is `test/pods/integrator.test.ts`, on the `ideas` role
+of `test/pods/cast.ts`.
+
 Membership only, in this layout, accepting a member grants Read on
 `collective/`: the members list and the guide (which is public anyway).
 

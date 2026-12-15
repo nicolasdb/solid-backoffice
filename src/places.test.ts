@@ -541,6 +541,14 @@ describe("C2 — who can access it: one panel for folders and files", () => {
     expect(app.querySelector(".person .is-warn")!.textContent).toBe("Left HyperScope. Still has access until removed.");
   });
 
+  it("does not say \"left\" of someone the collective still lists: they may not have joined yet", async () => {
+    groups = [{ ...HS, left: HS.left.map((m) => ({ ...m, listed: true })) }];
+    pod[POD + "projects/drafts/.acl"].body += `\n<#n> a acl:Authorization; acl:agent <${NEIL}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`;
+    await panelFor("projects/drafts/");
+    await until(() => app.querySelector(".person .is-warn"));
+    expect(app.querySelector(".person .is-warn")!.textContent).toBe("Listed by HyperScope, but not joined on their side. Has access until removed.");
+  });
+
   it("refuses a WebID that is not one, and yourself", async () => {
     await panelFor("projects/drafts/");
     const add = (value: string) => {

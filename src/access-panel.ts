@@ -41,7 +41,7 @@ export interface Group {
   agent?: string;
   members: { webId: string; label: string }[];
   /** Once members: the roster keeps their short name, or their profile left. */
-  left: { webId: string; label: string }[];
+  left: { webId: string; label: string; /** Still on the roster: they left, or have not joined yet. */ listed?: boolean }[];
 }
 
 export type Visibility = "me" | "inherit" | "link" | "people";
@@ -197,7 +197,12 @@ function placeName(url: string, podUrl: string): string {
 
 function leftNote(webId: string, env: AccessEnv): string {
   const groups = (env.groups ?? []).filter((g) => g.left.some((m) => m.webId === webId) && !g.members.some((m) => m.webId === webId));
-  return groups.map((g) => `Left ${g.name}. Still has access until removed.`).join(" ");
+  return groups
+    .map((g) =>
+      g.left.some((m) => m.webId === webId && m.listed)
+        ? `Listed by ${g.name}, but not joined on their side. Has access until removed.`
+        : `Left ${g.name}. Still has access until removed.`
+    ).join(" ");
 }
 
 function initial(text: string): string {

@@ -80,7 +80,7 @@ async function main(): Promise<void> {
 }
 
 /** Sign in, or create an account on our provider: src/signup.ts. */
-async function renderLoginView(message?: string, mode?: "signup"): Promise<void> {
+async function renderLoginView(message?: string, mode?: "signup" | "signin"): Promise<void> {
   // The provider's layout first, so the landing shows pod addresses its way.
   const provider = instance().signupProvider;
   if (provider) await readDescriptor(provider);
@@ -94,12 +94,16 @@ async function renderLoginView(message?: string, mode?: "signup"): Promise<void>
  * once at start-up, then dropped from the address, so a later sign-out
  * shows Sign in and a signed-in screen never carries it. First version
  * (0.4.0) read it only when drawing Sign in: someone already signed in kept
- * `?start=signup` on every screen.
+ * `?start=signup` on every screen. `?start=signin` does the opposite for an
+ * invitation: someone invited by email who has just chosen a password lands
+ * here with `?collective=` (solid-css-overlay's reset page), which alone
+ * would offer "Create your account".
  */
-function takeStartMode(): "signup" | undefined {
+function takeStartMode(): "signup" | "signin" | undefined {
   const url = new URL(location.href);
   if (!url.searchParams.has("start")) return undefined;
-  const mode = url.searchParams.get("start") === "signup" ? "signup" : undefined;
+  const asked = url.searchParams.get("start");
+  const mode = asked === "signup" || asked === "signin" ? asked : undefined;
   url.searchParams.delete("start");
   history.replaceState(history.state, "", url.pathname + url.search + url.hash);
   return mode;

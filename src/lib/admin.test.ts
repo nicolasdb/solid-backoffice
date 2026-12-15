@@ -9,6 +9,13 @@ const calls: string[] = [];
 let inherited = false;
 let failAt: string | null = null;
 let rosterText = "";
+let integratorThere = false;
+/** Only integrator/ has no rules of its own. */
+let ideasInherited = false;
+/** Who integrator/ names, for readAccess and getAccess alike. */
+let ideasAgents: { webId: string; modes: string[] }[] = [];
+/** Their rule covers the folder itself, not what is in it. */
+let ideasFolderOnly = false;
 
 function step(name: string): void {
   calls.push(name);
@@ -23,11 +30,12 @@ vi.mock("./auth", () => ({
 }));
 vi.mock("./pod", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./pod")>()),
-  exists: async (url: string) => url.endsWith("depots/"),
+  exists: async (url: string) => url.endsWith("depots/") || (integratorThere && url.endsWith("integrator/")),
 }));
 vi.mock("./acl", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./acl")>()),
-  getAccess: async () => ({ agents: [], inherited }),
+  getAccess: async (url: string) =>
+    url.endsWith("integrator/") ? { agents: ideasAgents, inherits: { agents: ideasFolderOnly ? [] : ideasAgents }, inherited: inherited || ideasInherited } : { agents: [], inherits: { agents: [] }, inherited },
   readAccess: async () => ({ agents: [], inherited }),
   setAgentAccess: async (url: string, _o: string, agent: string, modes: string[]) =>
     step(`acl ${url} ${agent} ${modes.join(",") || "none"}`),
@@ -77,6 +85,10 @@ beforeEach(() => {
   calls.length = 0;
   inherited = false;
   failAt = null;
+  integratorThere = false;
+  ideasInherited = false;
+  ideasAgents = [];
+  ideasFolderOnly = false;
   rosterText = "# written by hand\n<config.ttl#hs> <http://xmlns.com/foaf/0.1/member> <https://pod.example/amina#me> .\n";
 });
 
@@ -199,6 +211,104 @@ describe("order of writes", () => {
       "send https://pod.example/ines/inbox/ Accept",
       `DELETE ${JOIN_URL}`,
     ]);
+  });
+
+  it("accepts ahead (invite by email): roster, reads, then the integrator rule, one WebID, Read and Append", async () => {
+    integratorThere = true;
+    const plan = await admin.planAhead(COLLECTIVE, OWNER);
+    await admin.acceptAhead(COLLECTIVE, OWNER, INES, "ines", plan);
+    expect(calls).toEqual([
+      `roster ${COLLECTIVE.roster}`,
+      `acl ${COLLECTIVE.roster} ${INES} read`,
+      `acl ${POD}depots/ ${INES} read`,
+      `acl ${POD}integrator/ ${INES} read,append`,
+    ]);
+    expect(admin.parseRosterEntries(rosterText, COLLECTIVE.roster, COLLECTIVE.group).nicks.get(INES)).toBe("ines");
+  });
+
+  it("skips the integrator rule, with no error, when there is no integrator/ folder", async () => {
+    await admin.acceptAhead(COLLECTIVE, OWNER, INES, "ines", await admin.planAhead(COLLECTIVE, OWNER));
+    expect(calls.some((c) => c.includes("integrator"))).toBe(false);
+  });
+
+  it("writes nothing, mail included, when integrator/ has no rules of its own", async () => {
+    integratorThere = true;
+    inherited = true;
+    await expect(admin.planAhead(COLLECTIVE, OWNER)).rejects.toThrow(/access rules of its own/);
+    expect(calls).toEqual([]);
+  });
+
+  it("accepting their request after an invite adds no roster line and repeats grants without widening them", async () => {
+    integratorThere = true;
+    await admin.acceptAhead(COLLECTIVE, OWNER, INES, "ines", await admin.planAhead(COLLECTIVE, OWNER));
+    const after = rosterText;
+    calls.length = 0;
+    await admin.accept(COLLECTIVE, OWNER, join, ines(), "ines");
+    expect(rosterText).toBe(after);
+    expect(rosterText.split(INES).length - 1).toBe(2); // one foaf:member line, one foaf:nick line
+    expect(calls).toEqual([
+      `roster ${COLLECTIVE.roster}`,
+      `acl ${COLLECTIVE.roster} ${INES} read`,
+      `acl ${POD}depots/ ${INES} read`,
+      `acl ${POD}integrator/ ${INES} read,append`,
+      "send https://pod.example/ines/inbox/ Accept",
+      `DELETE ${JOIN_URL}`,
+    ]);
+  });
+
+  it("accepts someone when integrator/ has no rules of its own: the folder is left alone, and the outcome says so", async () => {
+    integratorThere = true;
+    ideasInherited = true;
+    const out = await admin.accept(COLLECTIVE, OWNER, join, ines(), "ines");
+    expect(out).toEqual({ answered: true, ideasSkipped: true });
+    expect(calls.some((c) => c.includes("integrator"))).toBe(false);
+    expect(calls.at(-1)).toBe(`DELETE ${JOIN_URL}`);
+  });
+
+  it("accepting again leaves more than Read and Append on the ideas folder as it was given", async () => {
+    integratorThere = true;
+    ideasAgents = [{ webId: INES, modes: ["read", "append", "write"] }];
+    await admin.accept(COLLECTIVE, OWNER, join, ines(), "ines");
+    expect(calls.some((c) => c.includes("integrator"))).toBe(false);
+  });
+
+  it("accepting gives the ideas folder to someone whose rule does not reach what is in it", async () => {
+    integratorThere = true;
+    ideasFolderOnly = true;
+    ideasAgents = [{ webId: INES, modes: ["read", "append"] }];
+    await admin.accept(COLLECTIVE, OWNER, join, ines(), "ines");
+    expect(calls.some((c) => c.includes("integrator"))).toBe(true);
+  });
+
+  it("removing takes the ideas folder back too, before the roster; one without rules of its own is left alone", async () => {
+    rosterText = admin.addMemberText(rosterText, COLLECTIVE.roster, COLLECTIVE.group, INES, "ines");
+    const before = rosterText;
+    integratorThere = true;
+    await admin.removeMember(COLLECTIVE, OWNER, ines());
+    const revoked = calls.indexOf(`acl ${POD}integrator/ ${INES} none`);
+    expect(revoked).toBeGreaterThan(-1);
+    expect(revoked).toBeLessThan(calls.indexOf(`roster ${COLLECTIVE.roster}`));
+    calls.length = 0;
+    rosterText = before;
+    ideasInherited = true;
+    await admin.removeMember(COLLECTIVE, OWNER, ines());
+    expect(calls.some((c) => c.includes("integrator"))).toBe(false);
+    expect(calls).toContain(`roster ${COLLECTIVE.roster}`);
+  });
+
+  it("says who cannot add to the ideas folder yet", async () => {
+    rosterText = admin.addMemberText(rosterText, COLLECTIVE.roster, COLLECTIVE.group, INES, "ines");
+    const roster = Promise.resolve(admin.parseRosterEntries(rosterText, COLLECTIVE.roster, COLLECTIVE.group));
+    const missing = async () => (await admin.readMembers(COLLECTIVE, OWNER, [], roster)).find((m) => m.webId === INES)!.missing;
+    expect(await missing()).not.toContain("integrator/");
+    integratorThere = true;
+    expect(await missing()).toContain("integrator/");
+    ideasAgents = [{ webId: INES, modes: ["read"] }];
+    expect(await missing()).toContain("integrator/");
+    ideasAgents = [{ webId: INES, modes: ["read", "append"] }];
+    expect(await missing()).not.toContain("integrator/");
+    ideasAgents = [{ webId: INES, modes: ["read", "write"] }];
+    expect(await missing()).not.toContain("integrator/");
   });
 
   it("accepts a member's agents with them: the member's grants first, then each agent's", async () => {

@@ -65,7 +65,7 @@ Then the provider's own page (not ours, not designable) and back.
      inbox), warnings, a short-name field (`neil`), **Accept** / Refuse, and a
      line explaining that accepting is two writes;
    - **Members**: a list, each with name, WebID, short name, state ("Member:
-     both sides agree." / "Left: …" / profile unreadable), folders announced,
+     both sides agree." / "Not joined: …" / profile unreadable), folders announced,
      "Let them read it" if accepting stopped halfway, Remove (asks twice);
    - **Other messages**: inbox items that are not requests, each deletable.
 4. **You**: one lead line ("Everything here is written on your own pod…"),

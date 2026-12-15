@@ -64,6 +64,12 @@ It holds nothing secret. A provider-wide limit does not exist in WAC.
 Send the invitation link, copied from the collective's tab.
 → [Invite people](how-to/invite-people.md)
 
+**Can I invite someone who has no account?**
+Yes, where the provider offers it: "Invite by email" on the collective's
+tab makes their account and pod and mails them a link to choose a password.
+They are listed and granted at once; they still press "Join" themselves.
+→ [Invite people](how-to/invite-people.md)
+
 **Where do the words on the invited landing come from?**
 The backoffice's own, unless the collective's `config.ttl` has a
 `schema:slogan` or `schema:description`. → [Invite people](how-to/invite-people.md#the-collectives-own-welcome-words-optional)

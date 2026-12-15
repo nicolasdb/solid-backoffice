@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderShell, tabsFor, bindShell } from "./shell";
+import { renderShell, tabsFor, bindShell, passwordLink } from "./shell";
 import { identities } from "./lib/auth";
 
 const WEBID = "https://pod.example/neil/profile/card#me";
@@ -71,6 +71,24 @@ describe("you, under the avatar (solid-kit-core's <solid-account>)", () => {
       renderShell({ webId: WEBID, name, tabs: tabsFor({ name: "places", path: "" }), todo, body: "" });
     expect(html("Neil", 0)).not.toBe(html("Neil Armstrong", 0));
     expect(html("Neil", 0)).not.toBe(html("Neil", 1));
+  });
+});
+
+describe("Change password", () => {
+  it("is a plain link to the issuer's account page, never a field", async () => {
+    expect(passwordLink("https://pod.example/.account/")).toEqual([{ label: "Change password", href: "https://pod.example/.account/" }]);
+    expect(passwordLink(null)).toEqual([]);
+    const box = document.createElement("div");
+    box.innerHTML = renderShell({ webId: WEBID, name: "Neil", tabs: tabsFor({ name: "places", path: "" }), todo: 0, body: "" });
+    document.body.replaceChildren(box);
+    bindShell(box, vi.fn(), vi.fn(), Promise.resolve("https://pod.example/.account/"));
+    await Promise.resolve();
+    const link = [...box.querySelectorAll<HTMLAnchorElement>(".account-pop a")].find((a) => a.textContent?.includes("Change password"));
+    expect(link?.getAttribute("href")).toBe("https://pod.example/.account/");
+    expect(box.querySelector(".account-pop input[type=password]")).toBeNull();
+  });
+  it("is absent when the provider lists no account page", () => {
+    expect(shell().box.querySelector(".account-pop")!.textContent).not.toContain("Change password");
   });
 });
 

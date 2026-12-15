@@ -116,7 +116,8 @@ export function bindCollectives(app: HTMLElement, data: Loaded, ctx: ViewContext
     const { collective } = view;
     bindButton(join, async () => {
       // The inbox before anything: if it cannot be made, nothing is declared or sent.
-      await ensureInbox(webId, ctx.podUrl);
+      // Already listed: no request goes out, so no answer needs an inbox.
+      if (view.state !== "left") await ensureInbox(webId, ctx.podUrl);
       // Profile first: if the message then fails, the screen shows the
       // request as pending and offers to send it again. The other order
       // would leave the collective holding a request the profile denies.
@@ -130,12 +131,13 @@ export function bindCollectives(app: HTMLElement, data: Loaded, ctx: ViewContext
       setInvite(null);
       // Written to an extended profile your profile does not link yet: the
       // collective cannot see it until the two lines on You are added.
+      const done = view.state === "left" ? `You belong to ${collective.name} now.` : `Request sent to ${collective.name}.`;
       if (written?.linkToAdd) {
-        const msg = `Request sent to ${collective.name}. It sees your membership once your profile links your extended profile: You shows the two lines to add.`;
+        const msg = `${done} It sees your membership once your profile links your extended profile: You shows the two lines to add.`;
         toast(msg);
         announce(msg);
       } else {
-        announce(`Request sent to ${collective.name}.`);
+        announce(done);
       }
     }, rerender);
   });
@@ -179,9 +181,11 @@ function collectiveCard(view: CollectiveView): string {
 function joinStep(view: CollectiveView, i: number, profile: MemberDeclaration): string {
   const { collective, state } = view;
   const joinLabel = state === "left" ? "Confirm membership" : "Ask to join";
+  // Already listed (an invitation by email accepted them ahead): only the profile line is written, no request, so no inbox is needed.
+  const needsInbox = state !== "left" && !profile.inbox;
   return step(`Join ${collective.name}`, false, `
     <p class="lead">${esc(stateLabel(state, collective.name))}</p>
-    ${profile.inbox ? "" : INBOX_NOTE}
+    ${needsInbox ? INBOX_NOTE : ""}
     <p>
       <button id="join-${i}">${joinLabel}</button>
       <button class="ghost" data-dismiss="${esc(collective.configUrl)}">Not now</button>

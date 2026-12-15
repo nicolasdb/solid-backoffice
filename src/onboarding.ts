@@ -15,7 +15,8 @@ import { sharedWith } from "./lib/sharing";
 import { readChoices, type FolderChoices } from "./lib/shared-folders";
 import { setUpNewcomer } from "./lib/newcomer";
 import { forgetReads } from "./lib/read";
-import { endAppSession, identities, switchTo } from "./lib/auth";
+import { discoverOidcIssuer, endAppSession, identities, switchTo } from "./lib/auth";
+import { orNull, readDescriptor } from "./lib/provider";
 import { switchTarget } from "./lib/switch";
 import type { SwitchChoice } from "./shell";
 import {
@@ -43,7 +44,7 @@ import { forgetAgents } from "./agents-view";
 import { bindMember, renderMemberView, loadRoster } from "./member";
 import { currentRoute, isPlaces, onRouteChange, replaceRoute, type Route } from "./router";
 import { forgetPlaces, mountPlaces, placesFrame, showPlaces, type Group } from "./places";
-import { answerFrom, readInboxAt, readRoster, type Answer } from "./lib/admin";
+import { answerFrom, integratorFolder, readInboxAt, readRoster, type Answer } from "./lib/admin";
 import { bindShell, renderShell, tabsFor } from "./shell";
 import { declared } from "./steps";
 
@@ -71,6 +72,8 @@ export interface CollectiveView {
   alsoSharedWith: Collective[];
   /** While "pending": the collective's refusal or removal, found in your own inbox. */
   answer: Answer | null;
+  /** Where the provider's ideas board is (`apps.integrator.url`), when it lists one. */
+  integrator?: string | null;
 }
 
 export interface Loaded {
@@ -149,6 +152,7 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
 
   // Which folder you share with each: your own settings, read once. Unreadable
   // is treated as no choice made: the suggestion is shown, nothing is written.
+  const integrator = found.length ? orNull(integratorBoard(webId)) : Promise.resolve(null);
   const choices: Promise<FolderChoices> = found.length ? readChoices(podUrl).catch(() => new Map()) : Promise.resolve(new Map());
   const views = Promise.all(
     found.map(async (collective): Promise<CollectiveView> => {
@@ -171,6 +175,7 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
         published,
         alsoSharedWith: [],
         answer: null,
+        integrator: await boardFor(collective, integrator),
       };
     })
   );
@@ -266,6 +271,7 @@ export async function renderMembership(
   };
   stopRouting ??= onRouteChange(() => renderMembership(app, webId, podUrl, onLogout, true));
   const mine = ++renderCount;
+  const accountPage = accountPageOf(webId);
 
   const newcomer = takeNewcomer(webId);
   if (newcomer) {
@@ -287,7 +293,7 @@ export async function renderMembership(
     const focused = quiet ? document.activeElement?.id : undefined;
     app.innerHTML = html;
     drawn = html;
-    bindShell(app, logout, switchWebId);
+    bindShell(app, logout, switchWebId, accountPage);
     screen.bind();
     if (!quiet) focusView(app);
     else if (focused) document.getElementById(focused)?.focus();
@@ -433,7 +439,8 @@ function agentNames(data: Loaded): Map<string, string> {
  * The collectives whose members the permissions panel offers as chips, one
  * WebID each (ADR 006 §2). Someone is "left" when the roster keeps their
  * short name but no longer lists them (a removal), or, for the collective
- * you run, when their own profile no longer declares it. A roster you cannot
+ * you run, when their own profile does not declare it (they left, or were
+ * invited by email and have not joined yet). A roster you cannot
  * read gives no chips; nothing is guessed.
  */
 async function groupsOf(data: Loaded, names: Map<string, string>): Promise<Group[]> {
@@ -459,7 +466,7 @@ async function groupsOf(data: Loaded, names: Map<string, string>): Promise<Group
       left: [
         ...[...nicks.keys()].filter((w) => !listed.has(w)),
         ...leftOwnSide,
-      ].map((webId) => ({ webId, label: label(webId) })),
+      ].map((webId) => ({ webId, label: label(webId), ...(leftOwnSide.has(webId) ? { listed: true } : {}) })),
     });
   });
   return groups;
@@ -468,4 +475,28 @@ async function groupsOf(data: Loaded, names: Map<string, string>): Promise<Group
 /** A collective is named by its entry file, its group IRI, or the IRI it had before it moved. */
 function sameCollective(collective: Collective, address: string): boolean {
   return isNamedBy(collective, address);
+}
+
+/** The provider's account page (`capabilities.account`) for this WebID, or null: nothing is offered then. */
+async function accountPageOf(webId: string): Promise<string | null> {
+  try {
+    return (await readDescriptor(await discoverOidcIssuer(webId)))?.account ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The board, when you can open this collective's ideas folder: without it the board has nothing to show. */
+async function boardFor(collective: Collective, board: Promise<string | null>): Promise<string | null> {
+  const address = await board;
+  return address && (await exists(integratorFolder(collective)).catch(() => false)) ? address : null;
+}
+
+/** Where the provider's ideas board is, or null for any reason: a button that is missing is better than a broken view. */
+async function integratorBoard(webId: string): Promise<string | null> {
+  try {
+    return (await readDescriptor(await discoverOidcIssuer(webId)))?.integrator ?? null;
+  } catch {
+    return null;
+  }
 }
