@@ -4,7 +4,7 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
-## Unreleased
+## 0.6.1 — 2026-12-15
 
 - **Asking to join sets up your inbox.** Without one, "Ask to join" was
   greyed out until you made it on You. The same click now creates it, opens
@@ -22,7 +22,7 @@ an instance pins it in `instance-template/.env`.
   `<meta name="app-version">`, e.g. "solid-backoffice 0.6.0 · 50a9a12 ·
   solid-kit-core 0.3.2" (the commit only when the build had one: not in the
   image). `curl -s <address> | grep app-version`.
-- **Instance**: nothing to change.
+- **Instance**: bump the pinned version. Nothing to migrate.
 
 ## 0.6.0 — 2026-12-09
 

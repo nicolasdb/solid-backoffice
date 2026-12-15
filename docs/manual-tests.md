@@ -704,7 +704,7 @@ member through the new flow.
 
 ## Asking to join without an inbox
 
-Not yet run. An account made in mom-home (no `inbox/`, nothing in the profile
+An account made in mom-home (no `inbox/`, nothing in the profile
 about one) and a collective's invitation link.
 
 1. You: "Your inbox" reads Optional and is folded; with a name set, the
@@ -721,6 +721,11 @@ about one) and a collective's invitation link.
    the request again" sets it up too.
 6. A new account sets up a collective: its `profile/card` then names
    `inbox/`, and You shows the inbox as Done.
+
+**Run record, 15 Dec 2026** (backoffice.nicolasdb.eu, the dev copy, build
+f8c4891; Nicolas): 2 and 3 passed. The way back too: the collective removes
+the member, and the member takes back their request. Steps 1, 4–6 not
+recorded in this run.
 
 ## Set up a collective · the collective/ layout
 

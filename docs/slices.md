@@ -4,7 +4,10 @@ Each slice is usable on its own and is tested by a real person before the next
 one starts. The order follows who is waiting: new members first, then the admin
 who accepts them, then everyone's daily work.
 
-## Where we are (9 Dec 2026)
+## Where we are (15 Dec 2026)
+
+**15 Dec 2026.** 0.6.1: asking to join sets up a missing inbox (#71), run
+live on the dev copy ([manual tests](manual-tests.md)).
 
 **9 Dec 2026.** 0.6.0 released (sign-in and the account menu from
 solid-kit-core 0.3.0); `dev` is on core 0.3.2 and shows its build in
