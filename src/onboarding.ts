@@ -36,8 +36,9 @@ import { focusView } from "./ui/a11y";
 import { busy } from "./ui/typing";
 import { renderError, renderPending, toast } from "./ui/patterns";
 import { bindRun, loadRun, renderRunView, type RunView } from "./admin";
-import { pendingInvite, pendingOpen, setInvite, setOpen, takeNewcomer } from "./invite";
+import { pendingInvite, pendingOpen, pendingSetup, samePod, setInvite, setOpen, setSetup, takeNewcomer } from "./invite";
 import { bindCollectives, renderCollectivesView } from "./collectives";
+import { SETUP_FOCUS } from "./setup-view";
 import { bindYou, readSource, renderYouView, youTodo } from "./you";
 import { forgetAgents } from "./agents-view";
 import { bindMember, renderMemberView, loadRoster } from "./member";
@@ -289,7 +290,12 @@ export async function renderMembership(
     drawn = html;
     bindShell(app, logout, switchWebId);
     screen.bind();
-    if (!quiet) focusView(app);
+    const target = !quiet && screen.focus ? app.querySelector<HTMLElement>(screen.focus) : null;
+    if (target) {
+      target.focus({ preventScroll: true });
+      // The whole section, not only its title ("?.": jsdom has no scrollIntoView).
+      target.closest("section")?.scrollIntoView?.({ block: "nearest" });
+    } else if (!quiet) focusView(app);
     else if (focused) document.getElementById(focused)?.focus();
   };
 
@@ -342,7 +348,7 @@ export async function renderMembership(
 /**
  * Where `#/` lands: what an open link named (in Pods when it is on your pod,
  * read with your WebID when it is someone else's), then Collectives while an
- * invitation waits (joining is the one thing waiting on you), Pods otherwise.
+ * invitation or a set-up link waits (both are shown there), Pods otherwise.
  * The address bar then says which.
  */
 export function landing(podUrl: string): Route {
@@ -352,7 +358,7 @@ export function landing(podUrl: string): Route {
     ? open.startsWith(podUrl)
       ? { name: "places", path: open.slice(podUrl.length) }
       : { name: "followed", address: open }
-    : pendingInvite()
+    : pendingInvite() || pendingSetup()
       ? { name: "collectives" }
       : { name: "places", path: "" };
   replaceRoute(route);
@@ -367,13 +373,19 @@ async function compose(
   webId: string,
   podUrl: string,
   rerender: () => void
-): Promise<{ tabs: ReturnType<typeof tabsFor>; body: string; bind: () => void }> {
+): Promise<{ tabs: ReturnType<typeof tabsFor>; body: string; bind: () => void; focus?: string }> {
   const ctx: ViewContext = { webId, podUrl, profile: data.profile, rerender };
 
   let route = currentRoute();
   if (route.name === "home") route = landing(podUrl);
+  // The pod a set-up link names already runs a collective, usable or not
+  // (`runError`: no form is offered then): the link no longer applies.
+  // Forgotten after landing, so it still lands on Collectives.
+  const setup = pendingSetup();
+  if (setup && (data.run || data.runError) && samePod(setup.pod, podUrl)) setSetup(null);
   let body: string;
   let bind: () => void;
+  let focus: string | undefined;
   const target = route.name === "collective" ? route.address : null;
   const memberIndex = target ? data.collectives.findIndex((c) => declared(c.state) && sameCollective(c.collective, target)) : -1;
 
@@ -411,10 +423,12 @@ async function compose(
       route = { name: "collectives" };
       replaceRoute(route);
     }
-    body = renderCollectivesView(data);
+    body = renderCollectivesView(data, podUrl);
     bind = () => bindCollectives(app, data, ctx);
+    // An invitation keeps the screen's usual start: its card comes before the form.
+    if (!pendingInvite()) focus = SETUP_FOCUS;
   }
-  return { tabs: tabsFor(route, data.run?.requests.length ?? 0), body, bind };
+  return { tabs: tabsFor(route, data.run?.requests.length ?? 0), body, bind, focus };
 }
 
 /** WebIDs the app can put a name on, for "who can read it". */

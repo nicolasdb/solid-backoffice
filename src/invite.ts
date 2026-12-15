@@ -34,6 +34,7 @@ export function linkFace(link: string, param: "collective" | "open"): string {
  */
 const INVITE_KEY = "solid-backoffice.invite";
 const OPEN_KEY = "solid-backoffice.open";
+const SETUP_KEY = "solid-backoffice.setup";
 
 export function captureInvite(): void {
   const params = new URL(window.location.href).searchParams;
@@ -41,6 +42,88 @@ export function captureInvite(): void {
   if (address) setInvite(address);
   const open = params.get("open");
   if (open) setOpen(open);
+  captureSetup(params);
+}
+
+/**
+ * A set-up link: `…/?setup=<pod root>&title=…&description=…`, sent by an app
+ * that wants a collective set up on that pod (mom-home, for a network). It
+ * opens the form on Collectives and fills it in; nothing is written until the
+ * person presses the form's button. Anyone can write such a link: all three
+ * are untrusted text.
+ *
+ * Which link wins: `?open=` decides where sign-in lands, once; then an
+ * invitation or a set-up link lands on Collectives. Neither hides the other:
+ * with both, Collectives shows the invitation as ever, and the form below it.
+ */
+export interface SetupLink {
+  /** The pod the link is for, as `podRoot` writes it. */
+  pod: string;
+  title: string;
+  description: string;
+}
+
+const TITLE_MAX = 200;
+const DESCRIPTION_MAX = 2000;
+
+/**
+ * Taken out of the address at once, unlike the other two: a reload, or a
+ * silent restore, would otherwise bring back a link already used. The last
+ * link opened counts; one whose address is refused leaves none waiting.
+ */
+function captureSetup(params: URLSearchParams): void {
+  const address = params.get("setup");
+  if (address === null) return;
+  const pod = podRoot(address);
+  // By character, so a cut never splits an emoji.
+  const text = (name: string, max: number) => [...(params.get(name) ?? "").trim()].slice(0, max).join("");
+  setSetup(pod ? { pod, title: text("title", TITLE_MAX), description: text("description", DESCRIPTION_MAX) } : null);
+  const url = new URL(window.location.href);
+  for (const name of ["setup", "title", "description"]) url.searchParams.delete(name);
+  history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+}
+
+/**
+ * A pod root in one spelling: host in lowercase, a slash at the end, no query,
+ * fragment or user name. Null for anything but https, or http on this
+ * computer (a development server).
+ */
+export function podRoot(address: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(address.trim());
+  } catch {
+    return null;
+  }
+  const local = /^(localhost|.+\.localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) return null;
+  return url.origin + url.pathname.replace(/\/?$/, "/");
+}
+
+/** Whether two addresses are the same pod root. */
+export function samePod(a: string, b: string): boolean {
+  const root = podRoot(a);
+  return root !== null && root === podRoot(b);
+}
+
+/** The set-up link waiting: until it is used, put off ("Not now"), or its pod runs a collective. */
+export function pendingSetup(): SetupLink | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(SETUP_KEY) ?? "null");
+    if (typeof value?.pod !== "string" || typeof value.title !== "string" || typeof value.description !== "string") return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+export function setSetup(link: SetupLink | null): void {
+  try {
+    if (link) sessionStorage.setItem(SETUP_KEY, JSON.stringify(link));
+    else sessionStorage.removeItem(SETUP_KEY);
+  } catch {
+    /* storage blocked: see the header */
+  }
 }
 
 /** What someone pastes to follow: an open link (its `?open=` is the address) or the address itself. */

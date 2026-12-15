@@ -29,6 +29,8 @@ let inboxFolderExists = false;
 let failFolder = false;
 let configStatus: number | null = null;
 let runs: typeof COLLECTIVE | null = null;
+/** This pod's collective.ttl is there but cannot be used. */
+let runBroken = false;
 /** What readRoster returns to this member; null: it refuses (not a member yet). */
 let rosterEntries: { webId: string; nick: string | null }[] | null = null;
 /** Short names the roster keeps for people no longer listed (a removal). */
@@ -63,7 +65,8 @@ vi.mock("./lib/auth", async () => {
   const { createIdentities } = await import("solid-kit-core");
   return { authFetch: vi.fn(), identities: createIdentities("backoffice:identities"), switchTo: vi.fn(), endAppSession: vi.fn() };
 });
-vi.mock("./lib/pod", () => ({
+vi.mock("./lib/pod", async (importOriginal) => ({
+  slugify: (await importOriginal<typeof import("./lib/pod")>()).slugify,
   ensureContainer: async (url: string) => {
     if (failFolder) throw new Error(`Could not create ${url} (403).`);
     calls.push(`ensure ${url}`);
@@ -121,7 +124,10 @@ vi.mock("./lib/collective", async (importOriginal) => {
       throw Object.assign(new Error("not a collective"), { address });
     },
     isListed: async () => listed,
-    findRunCollective: async () => runs,
+    findRunCollective: async () => {
+      if (runBroken) throw new Error("collective.ttl is not valid Turtle.");
+      return runs;
+    },
     updateOwnProfile: async (_w: string, edit: (t: unknown) => unknown) => {
       calls.push(`profile ${edit.name || "edit"}`);
     },
@@ -202,6 +208,7 @@ beforeEach(() => {
   inboxFolderExists = false;
   configStatus = null;
   runs = null;
+  runBroken = false;
   profileGate = null;
   profileReads = 0;
   places.length = 0;
@@ -730,6 +737,119 @@ describe("layout A — tabs", () => {
     expect(own.textContent).toContain("Members");
     expect(own.querySelector(".crumbs")!.textContent!.replace(/\s+/g, " ").trim()).toBe("Collectives / HyperScope");
     expect(own.querySelector('.tab[aria-current="page"]')!.textContent).toContain("Collectives");
+  });
+});
+
+describe("a set-up link (?setup=)", () => {
+  const OTHER = "https://zz-net.pod.example/";
+  const setupLink = (pod: string, title = "ZZ Net") => {
+    window.history.replaceState(null, "", `/?setup=${pod}&title=${encodeURIComponent(title)}&description=Spaces`);
+    captureInvite();
+  };
+  const title = (app: HTMLElement) => app.querySelector<HTMLInputElement>("#setup-title")!;
+  const isOpen = (app: HTMLElement) => app.querySelector<HTMLDetailsElement>("#setup-details")!.open;
+  const waiting = () => sessionStorage.getItem("solid-backoffice.setup") !== null;
+  beforeEach(() => sessionStorage.clear());
+
+  it("on its pod, lands on Collectives with the form open, filled in and focused, and writes nothing", async () => {
+    setupLink("https://POD.example/neil");
+    const app = await render();
+    expect(window.location.hash).toBe("#/c");
+    expect(isOpen(app)).toBe(true);
+    expect([title(app).value, app.querySelector<HTMLInputElement>("#setup-slug")!.value]).toEqual(["ZZ Net", "zz-net"]);
+    expect(app.querySelector<HTMLTextAreaElement>("#setup-description")!.value).toBe("Spaces");
+    expect(document.activeElement?.textContent).toBe("Set up a collective on this pod");
+    expect(calls).toEqual([]);
+  });
+
+  it("on another pod, fills in nothing, names both pods, and opens the form after the switch", async () => {
+    setupLink(OTHER, "<img src=x>");
+    const app = await render();
+    expect(window.location.hash).toBe("#/c");
+    expect(isOpen(app)).toBe(false);
+    expect(title(app).value).toBe("");
+    const notice = app.querySelector(".notice")!;
+    expect([...notice.querySelectorAll("code")].map((c) => c.textContent)).toEqual([OTHER, POD]);
+    expect(notice.textContent).toContain("account menu");
+    expect(document.activeElement).toBe(notice.querySelector("h2"));
+
+    window.history.replaceState(null, "", "/");
+    const there = document.createElement("div");
+    document.body.replaceChildren(there);
+    await renderMembership(there, OTHER + "profile/card#me", OTHER, () => {});
+    expect(there.querySelector(".notice")).toBeNull();
+    expect(isOpen(there)).toBe(true);
+    expect(title(there).value).toBe("<img src=x>");
+    expect(there.querySelector("#setup-form img")).toBeNull();
+  });
+
+  it("never takes the pod from the WebID: only the pod signed in to counts", async () => {
+    setupLink(OTHER);
+    window.history.replaceState(null, "", "/");
+    const app = document.createElement("div");
+    document.body.replaceChildren(app);
+    await renderMembership(app, OTHER + "profile/card#me", POD, () => {});
+    expect(isOpen(app)).toBe(false);
+    expect(app.querySelector(".notice")).not.toBeNull();
+  });
+
+  it("is forgotten with Not now on another pod, and the next sign-in lands on Pods", async () => {
+    setupLink(OTHER);
+    const app = await render();
+    await click(app, "[data-setup-forget]");
+    expect(waiting()).toBe(false);
+    await render();
+    expect(window.location.hash).toBe("#/p/");
+  });
+
+  it("is forgotten when its pod already runs a collective, still landing on Collectives", async () => {
+    runs = COLLECTIVE;
+    setupLink(POD);
+    const app = await render();
+    expect(window.location.hash).toBe("#/c");
+    expect(app.textContent).toContain("You run");
+    expect(app.querySelector("#setup-form, .notice")).toBeNull();
+    expect(waiting()).toBe(false);
+  });
+
+  it("is forgotten too when that collective's description cannot be used: no form is offered", async () => {
+    runBroken = true;
+    setupLink(POD);
+    const app = await render();
+    expect(window.location.hash).toBe("#/c");
+    expect(app.textContent).toContain("cannot be used");
+    expect(app.querySelector("#setup-form, .notice")).toBeNull();
+    expect(waiting()).toBe(false);
+  });
+
+  it("is kept when the pod that runs a collective is another one", async () => {
+    runs = COLLECTIVE;
+    setupLink(OTHER);
+    const app = await render();
+    expect(app.querySelector(".notice")).not.toBeNull();
+    expect(waiting()).toBe(true);
+  });
+
+  it("with an invitation, shows the invitation as ever, focus on the heading, and the form below it", async () => {
+    invitedTo(COLLECTIVE.configUrl);
+    setupLink(POD);
+    const app = await render();
+    expect(window.location.hash).toBe("#/c");
+    const join = app.querySelector("#join-0")!;
+    expect(isOpen(app)).toBe(true);
+    expect(join.compareDocumentPosition(title(app)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe("Collectives");
+    expect(sessionStorage.getItem("solid-backoffice.invite")).toBe(COLLECTIVE.configUrl);
+  });
+
+  it("lets an open link land first, once, then waits on Collectives", async () => {
+    window.history.replaceState(null, "", `/?open=${POD}notes/&setup=${POD}&title=ZZ`);
+    captureInvite();
+    await render();
+    expect(window.location.hash).toBe("#/p/notes/");
+    const app = await render();
+    expect(window.location.hash).toBe("#/c");
+    expect(title(app).value).toBe("ZZ");
   });
 });
 
