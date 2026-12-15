@@ -6,7 +6,8 @@ who accepts them, then everyone's daily work.
 
 ## Where we are (15 Dec 2026)
 
-**15 Dec 2026.** 0.6.1: asking to join sets up a missing inbox (#71), run
+**15 Dec 2026.** 0.6.2: a link that opens the set-up form, filled in (#75,
+[manual test](manual-tests.md) not yet run). 0.6.1: asking to join sets up a missing inbox (#71), run
 live on the dev copy ([manual tests](manual-tests.md)).
 
 **9 Dec 2026.** 0.6.0 released (sign-in and the account menu from
