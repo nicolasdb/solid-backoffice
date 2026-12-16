@@ -66,6 +66,23 @@ describe("settings/following.ttl", () => {
     expect(parseFollowing(mixed, DOC)).toEqual([entry(X, { title: "Xavier" }), entry(Y, { title: "Yann", favourite: true })]);
   });
 
+  // Live 2026-12-16: an address followed with a space in it was written raw,
+  // and every later follow failed on 'Unexpected "<https://…/test" on line 20'.
+  it("writes an address with a space as %20, and reads back a list written raw before", () => {
+    const spaced = "https://simetric.pod.example/test folder/";
+    const written = serializeFollowing([entry(spaced), entry(X)], DOC);
+    expect(written).toContain("<https://simetric.pod.example/test%20folder/>");
+    expect(parseFollowing(written, DOC).map((f) => f.address)).toEqual(["https://simetric.pod.example/test%20folder/", X]);
+
+    const broken = `@prefix sc: <${SC}>. @prefix schema: <http://schema.org/>. @prefix dct: <http://purl.org/dc/terms/>.
+<#a> a sc:Followed; schema:url <${spaced}>; dct:title "Test, with <a> bracket".
+<#x> a sc:Followed; schema:url <${X}>; dct:title "Xavier".`;
+    expect(parseFollowing(broken, DOC)).toEqual([
+      entry("https://simetric.pod.example/test%20folder/", { title: "Test, with <a> bracket" }),
+      entry(X, { title: "Xavier" }),
+    ]);
+  });
+
   it("ignores entries without an http(s) address", () => {
     const turtle = `@prefix hs: <https://pod.nicolasdb.eu/hyperscope/vocab#>. @prefix schema: <http://schema.org/>.
 <#a> a hs:Followed; schema:url <javascript:alert(1)>.`;
@@ -106,6 +123,12 @@ describe("following an address", () => {
     mockFetch.mockResolvedValueOnce(res(404)).mockResolvedValueOnce(res(403));
     await expect(follow(POD, X.replace(/^https:\/\//, ""))).rejects.toMatchObject({ code: "unreadable" });
     expect(mockFetch.mock.calls.map(([url]) => String(url))).toContain(X);
+  });
+
+  it("keeps a folder named with a space as its %20 address", async () => {
+    mockFetch.mockResolvedValueOnce(res(404)).mockResolvedValueOnce(res(403));
+    await expect(follow(POD, "https://pod.example/xavier/test folder/")).rejects.toMatchObject({ code: "unreadable" });
+    expect(mockFetch.mock.calls.map(([url]) => String(url))).toContain("https://pod.example/xavier/test%20folder/");
   });
 
   it("refuses what is not an address", async () => {

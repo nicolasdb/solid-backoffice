@@ -4,6 +4,16 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## Unreleased
+
+- **Following an address with a space in it no longer breaks the list.**
+  The address was written raw into `settings/following.ttl`, which made the
+  file unreadable: every later follow failed with 'Unexpected "<https://…"
+  on line 20'. Addresses are now kept encoded (`test%20folder/`), and a
+  list written before is read again and saved fixed at the next change.
+- **A pod sign-in that has ended says so** when an agent is created or
+  changed ("reload the page to sign in again"), instead of a bare 401.
+
 ## 0.6.1 — 2026-12-15
 
 - **Asking to join sets up your inbox.** Without one, "Ask to join" was
