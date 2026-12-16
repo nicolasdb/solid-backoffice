@@ -750,33 +750,6 @@ Not yet run. On backoffice.nicolasdb.eu, two throwaway accounts with no
 6. Cut the network after a few lines, reconnect, open the collective: "Finish
    setting up" writes only what is missing, and no grant on `inbox/` is lost.
 
-## A link that opens the set-up form · `?setup=`
-
-Not yet run. On backoffice.nicolasdb.eu: a throwaway account with no
-collective (its pod root is POD below) and any other account.
-
-1. Signed out, open `/?setup=POD&title=Réseau%20ZZ&description=Two%20words` in a
-   private window and sign in as the throwaway account: Collectives, the form
-   open, the title and description filled in, the short name `reseau-zz`. The
-   address bar no longer holds `setup`. In Pods, nothing was written.
-2. Already signed in, open the link again with `POD` without its last slash
-   and its host in capitals: the same screen. Change the title: the short name
-   follows. With the keyboard only, Tab goes from the form's title to its
-   fields; a screen reader says the form's title on arrival.
-3. Reload: the form is still filled in. Press "Not now": it closes, and after
-   a reload the form is closed and empty.
-4. Signed in as the other account, open the link: a notice names both pods, the
-   form below is closed and empty. Switch to the throwaway account from the
-   avatar menu: the form opens, filled in. Do it once with Sign out and a new
-   sign-in instead.
-5. Set it up: the line ends with "You can go back to the page that sent you
-   here." Reload, then sign out and in: no form, no notice, sign-in lands on
-   Pods.
-6. Open the link again, now that the pod runs a collective: Collectives as
-   usual, no form; the next sign-in lands on Pods.
-7. `?setup=javascript:alert(1)&title=x`: nothing happens, sign-in lands on Pods.
-8. On a phone, steps 1 and 4: the notice and the form fit the width.
-
 ## Turn on sharing · a membership-only collective
 
 Not yet run. A throwaway account set up with sharing off, one member

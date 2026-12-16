@@ -4,8 +4,8 @@
  * pods on every render (docs/explanation/membership.md).
  *
  *   #/            where signing in lands: Pods, or Collectives while an
- *                 invitation or a set-up link waits (resolved by
- *                 onboarding.ts, which then writes the address it chose)
+ *                 invitation waits (resolved by onboarding.ts, which then
+ *                 writes the address it chose)
  *   #/c           Collectives: the ones you run and belong to, joining
  *   #/c/<address> one collective, opened inside Collectives
  *   #/you         You: your name, agent and inbox, and your profile's source

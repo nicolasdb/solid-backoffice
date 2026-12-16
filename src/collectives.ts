@@ -24,13 +24,13 @@ import { announce } from "./ui/a11y";
 import { esc, renderError, toast } from "./ui/patterns";
 import { bindButton, bindForm } from "./bind";
 import { bindFinishMove, finishMoveStep, runSummary, type RunView } from "./admin";
-import { bindSetup, renderSetupElsewhere, renderSetupStep } from "./setup-view";
+import { bindSetup, renderSetupStep } from "./setup-view";
 import { collectiveFromInput, pendingInvite, setInvite } from "./invite";
 import { routeHref } from "./router";
 import { answerLabel, answerPill, declared, INBOX_NOTE, stateLabel, statePill, step } from "./steps";
 import type { CollectiveView, Loaded, ViewContext } from "./onboarding";
 
-export function renderCollectivesView(data: Loaded, podUrl: string): string {
+export function renderCollectivesView(data: Loaded): string {
   const { run, runError, halfMoved, profile, collectives, broken, other } = data;
   const joined = collectives.map((c, i) => [c, i] as const).filter(([c]) => declared(c.state));
   const notJoined = collectives.map((c, i) => [c, i] as const).filter(([c]) => !declared(c.state));
@@ -41,7 +41,6 @@ export function renderCollectivesView(data: Loaded, podUrl: string): string {
       <p class="meta">The ones you run and the ones you belong to. Belonging grants nothing on its own: you share each folder yourself.</p>
     </div>
     <div class="stack collectives-main">
-      ${renderSetupElsewhere(podUrl)}
       ${run ? runCard(run) : ""}
       ${halfMoved ? finishMoveStep() : runError ? `<section class="step">${renderRunError(runError)}</section>` : ""}
 
@@ -53,7 +52,7 @@ export function renderCollectivesView(data: Loaded, podUrl: string): string {
       ${notJoined.map(([c, i]) => joinStep(c, i, profile)).join("")}
       ${broken.map((b) => `<section class="step">${renderBroken(b)}</section>`).join("")}
       ${stepFindCollective(collectives.length === 0)}
-      ${!run && !runError ? renderSetupStep(podUrl) : ""}
+      ${!run && !runError ? renderSetupStep() : ""}
       ${
         other.length
           ? `<p class="meta">Other memberships in your profile, not managed here:

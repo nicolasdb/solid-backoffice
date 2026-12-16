@@ -21,33 +21,6 @@ which writes only what is missing. What ends up where:
 Membership only, in this layout, accepting a member grants Read on
 `collective/`: the members list and the guide (which is public anyway).
 
-**From a link.** Another app can send someone here to set a collective up:
-
-```
-https://<the backoffice>/?setup=https://zz-net.pod.example/&title=ZZ%20Net&description=Spaces%20of%20ZZ
-```
-
-- `setup`: the address of the pod's root. `:` and `/` can stay as they are,
-  the rest is percent-encoded. `https` only (`http` on `localhost`);
-  anything else is ignored.
-- `title` and `description`: optional, percent-encoded, cut at 200 and 2000
-  characters.
-
-It survives the sign-in page, like an [invitation](invite-people.md#the-invitation-link),
-and only opens and fills in the form: nothing is written until the button
-is pressed. What it does depends on the pod you are signed in to:
-
-| Signed in to | Collectives shows |
-|---|---|
-| that pod, no collective yet | the form, open and filled in, to check and change |
-| that pod, which already runs a collective | the usual screen; the link is forgotten |
-| another pod | both addresses, and how to switch account; nothing is filled in |
-
-The link waits in this browser tab until the collective is set up or you
-press "Not now". With an invitation waiting too, Collectives shows both, the
-invitation first; a `?open=` link lands where it points, once, and the form
-waits on Collectives.
-
 **Turn sharing on later.** A collective set up for membership only gets
 "Turn on sharing" on its own tab. Pick its agent: the agents of this pod
 are suggested (the only one is filled in), or paste a WebID; with none yet,
