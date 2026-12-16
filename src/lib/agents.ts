@@ -183,6 +183,17 @@ export class AgentCreateError extends Error {
   }
 }
 
+/**
+ * Your own pod answering 401 means your sign-in to it has ended, not that an
+ * address is taken or refused: on a private pod an expired token makes
+ * everything answer 401, probes included (kit CLAUDE.md, "Auth errors").
+ * Seen live on 2026-12-16: "Could not check …/profile/<name> (401)" from a tab
+ * left open, gone after a reload, and nothing on screen said to reload.
+ * This is the pod's session (authFetch), not the provider's account session
+ * (AccountSessionError), which ends on its own and is redrawn by the view.
+ */
+const POD_SIGN_IN_ENDED = "Your sign-in to your pod has ended: reload the page to sign in again.";
+
 export const AGENT_NAME_MAX = 64;
 /** Names `profile/` already uses, never given to an agent. */
 const RESERVED = new Set(["card", "index", "settings"]);
@@ -211,6 +222,7 @@ export async function freeAgentDoc(podUrl: string, name: string): Promise<string
     const url = `${podUrl}profile/${n === 1 ? slug : `${slug}-${n}`}`;
     const res = await authFetch(url, { method: "HEAD" });
     if (res.status === 404) return url;
+    if (res.status === 401) throw new Error(`${POD_SIGN_IN_ENDED} Nothing was written.`);
     if (!res.ok) throw new Error(`Could not check ${url} (${res.status}).`);
   }
   throw new Error("Too many agents of that name. Choose another name.");
@@ -260,6 +272,7 @@ export function ownershipToken(message: string): string | null {
 
 async function put(url: string, body: string, init: HeadersInit = {}): Promise<void> {
   const res = await authFetch(url, { method: "PUT", headers: { "Content-Type": "text/turtle", ...init }, body });
+  if (res.status === 401) throw new Error(POD_SIGN_IN_ENDED);
   if (!res.ok) throw new Error(`${url} answered ${res.status}`);
 }
 
