@@ -99,8 +99,7 @@ one changes, change the other. Never point it at the real provider.
   (invitation → create first), inside the landing of `src/welcome.ts`
   (generic words, or the invited collective's from its public `config.ttl`,
   read before sign-in). `src/invite.ts` carries the invitation (`?collective=`), an open link
-  (`?open=`, landing in Pods or on the followed view), a set-up link
-  (`?setup=`, opening the form on Collectives on the pod it names) and the new
+  (`?open=`, landing in Pods or on the followed view) and the new
   account's name across the provider's sign-in page;
   `src/lib/newcomer.ts` writes that name and the inbox on the first home
   screen.
@@ -109,7 +108,7 @@ one changes, change the other. Never point it at the real provider.
   render (a tab switch draws from the last load first), then shows the
   screen the hash names (`src/router.ts`) inside `src/shell.ts` (tabs on
   top, a bottom bar on a phone; the avatar opens You). `#/` lands on Pods,
-  or on Collectives while an invitation or a set-up link waits. Tabs: Pods, then
+  or on Collectives while an invitation waits. Tabs: Pods, then
   Collectives (`src/collectives.ts`: the one you run, the ones you belong
   to, joining); one collective opens inside it as `src/member.ts`
   (sharing, leaving, its members and agent) or `src/admin.ts` (the one you
