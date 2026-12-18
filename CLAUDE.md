@@ -112,7 +112,10 @@ one changes, change the other. Never point it at the real provider.
   Collectives (`src/collectives.ts`: the one you run, the ones you belong
   to, joining); one collective opens inside it as `src/member.ts`
   (sharing, leaving, its members and agent) or `src/admin.ts` (the one you
-  run). `src/you.ts` is You (name, inbox, may act for you, your agents on our
+  run). `src/news-view.ts` draws what one collected lately (`src/lib/news.ts`,
+  read in `load` for a member or the one you run, when it collects shared
+  folders): three unseen at the top of it, all at `#/c/<address>/new`, a
+  pill on its card and a dot on the tab; "seen" stays in this browser. `src/you.ts` is You (name, inbox, may act for you, your agents on our
   provider, and `profile/card` read only with the steps' lines marked,
   the extended profile below it, and the two lines to add when the profile
   cannot be written and does not link it). `src/steps.ts` holds the pieces they
