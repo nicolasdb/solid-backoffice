@@ -95,14 +95,40 @@ function repairIris(turtle: string): string {
   return turtle.replace(/<(https?:\/\/[^<>"\n]*)>/g, (_, iri: string) => `<${iri.replace(/ /g, "%20")}>`);
 }
 
+/**
+ * The list is on the pod but does not parse. Nothing reads it as empty and
+ * nothing writes over it: every write parses it first (changeFollowing), so
+ * following waits until the file is fixed (solid-backoffice#81).
+ */
+export interface UnreadableListError extends Error {
+  code: "unreadable-list";
+  line: number | null;
+}
+
+function unreadableList(err: unknown): UnreadableListError {
+  const detail = err instanceof Error ? err.message : String(err);
+  const line = Number(detail.match(/on line (\d+)/)?.[1]) || null;
+  const out = new Error(
+    `Your list of followed addresses cannot be read: settings/following.ttl has a mistake${line ? ` on line ${line}` : ""}. ` +
+      `Nothing in it was changed or lost, and following is paused until it reads again. (${detail})`
+  ) as UnreadableListError;
+  out.code = "unreadable-list";
+  out.line = line;
+  return out;
+}
+
 export function parseFollowing(turtle: string, docUrl: string): Followed[] {
   let quads;
   try {
     quads = new Parser({ baseIRI: docUrl }).parse(turtle);
   } catch (err) {
     const repaired = repairIris(turtle);
-    if (repaired === turtle) throw err;
-    quads = new Parser({ baseIRI: docUrl }).parse(repaired);
+    if (repaired === turtle) throw unreadableList(err);
+    try {
+      quads = new Parser({ baseIRI: docUrl }).parse(repaired);
+    } catch {
+      throw unreadableList(err);
+    }
   }
   const followed = scTerm("Followed");
   const subjects = new Set(

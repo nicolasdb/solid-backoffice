@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const mockFetch = vi.fn();
 vi.mock("./auth", () => ({ authFetch: (...args: unknown[]) => mockFetch(...args) }));
 
-const { parseFollowing, serializeFollowing, markdownSummary, sortFollowing, followedFor, follow, recordVisit, followingUrl } =
+const { parseFollowing, serializeFollowing, markdownSummary, sortFollowing, followedFor, follow, unfollow, setFavourite, recordVisit, followingUrl } =
   await import("./following");
 const { forgetReads } = await import("./read");
 
@@ -81,6 +81,20 @@ describe("settings/following.ttl", () => {
       entry("https://simetric.pod.example/test%20folder/", { title: "Test, with <a> bracket" }),
       entry(X, { title: "Xavier" }),
     ]);
+  });
+
+  it("never writes a list it cannot read, and names the line", async () => {
+    // A character no repair covers (a space would be read back as %20).
+    const broken = `@prefix sc: <https://w3id.org/solid-collective/vocab#>. @prefix schema: <http://schema.org/>.
+<#x> a sc:Followed; schema:url <${X}>.
+<#b> a sc:Followed; schema:url <https://pod.example/a{b>.`;
+    expect(() => parseFollowing(broken, DOC)).toThrow(/settings\/following\.ttl has a mistake on line 3\. Nothing in it was changed/);
+    mockFetch.mockImplementation(async () => res(200, broken, { "Content-Type": "text/turtle", ETag: '"b"' }));
+    await expect(setFavourite(POD, X, true)).rejects.toMatchObject({ code: "unreadable-list", line: 3 });
+    await expect(unfollow(POD, X)).rejects.toMatchObject({ code: "unreadable-list" });
+    await expect(follow(POD, "https://pod.example/zoe/shared/")).rejects.toMatchObject({ code: "unreadable-list" });
+    const writes = mockFetch.mock.calls.filter(([, init]) => init?.method && init.method !== "GET");
+    expect(writes).toEqual([]);
   });
 
   it("ignores entries without an http(s) address", () => {
