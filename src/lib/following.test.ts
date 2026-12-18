@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const mockFetch = vi.fn();
 vi.mock("./auth", () => ({ authFetch: (...args: unknown[]) => mockFetch(...args) }));
 
-const { parseFollowing, serializeFollowing, markdownSummary, sortFollowing, followedFor, follow, recordVisit, followingUrl } =
+const { parseFollowing, serializeFollowing, markdownSummary, sortFollowing, followedFor, follow, unfollow, setFavourite, recordVisit, followingUrl } =
   await import("./following");
 const { forgetReads } = await import("./read");
 
@@ -66,6 +66,37 @@ describe("settings/following.ttl", () => {
     expect(parseFollowing(mixed, DOC)).toEqual([entry(X, { title: "Xavier" }), entry(Y, { title: "Yann", favourite: true })]);
   });
 
+  // Live 2026-12-16: an address followed with a space in it was written raw,
+  // and every later follow failed on 'Unexpected "<https://…/test" on line 20'.
+  it("writes an address with a space as %20, and reads back a list written raw before", () => {
+    const spaced = "https://simetric.pod.example/test folder/";
+    const written = serializeFollowing([entry(spaced), entry(X)], DOC);
+    expect(written).toContain("<https://simetric.pod.example/test%20folder/>");
+    expect(parseFollowing(written, DOC).map((f) => f.address)).toEqual(["https://simetric.pod.example/test%20folder/", X]);
+
+    const broken = `@prefix sc: <${SC}>. @prefix schema: <http://schema.org/>. @prefix dct: <http://purl.org/dc/terms/>.
+<#a> a sc:Followed; schema:url <${spaced}>; dct:title "Test, with <a> bracket".
+<#x> a sc:Followed; schema:url <${X}>; dct:title "Xavier".`;
+    expect(parseFollowing(broken, DOC)).toEqual([
+      entry("https://simetric.pod.example/test%20folder/", { title: "Test, with <a> bracket" }),
+      entry(X, { title: "Xavier" }),
+    ]);
+  });
+
+  it("never writes a list it cannot read, and names the line", async () => {
+    // A character no repair covers (a space would be read back as %20).
+    const broken = `@prefix sc: <https://w3id.org/solid-collective/vocab#>. @prefix schema: <http://schema.org/>.
+<#x> a sc:Followed; schema:url <${X}>.
+<#b> a sc:Followed; schema:url <https://pod.example/a{b>.`;
+    expect(() => parseFollowing(broken, DOC)).toThrow(/settings\/following\.ttl has a mistake on line 3\. Nothing in it was changed/);
+    mockFetch.mockImplementation(async () => res(200, broken, { "Content-Type": "text/turtle", ETag: '"b"' }));
+    await expect(setFavourite(POD, X, true)).rejects.toMatchObject({ code: "unreadable-list", line: 3 });
+    await expect(unfollow(POD, X)).rejects.toMatchObject({ code: "unreadable-list" });
+    await expect(follow(POD, "https://pod.example/zoe/shared/")).rejects.toMatchObject({ code: "unreadable-list" });
+    const writes = mockFetch.mock.calls.filter(([, init]) => init?.method && init.method !== "GET");
+    expect(writes).toEqual([]);
+  });
+
   it("ignores entries without an http(s) address", () => {
     const turtle = `@prefix hs: <https://pod.nicolasdb.eu/hyperscope/vocab#>. @prefix schema: <http://schema.org/>.
 <#a> a hs:Followed; schema:url <javascript:alert(1)>.`;
@@ -106,6 +137,12 @@ describe("following an address", () => {
     mockFetch.mockResolvedValueOnce(res(404)).mockResolvedValueOnce(res(403));
     await expect(follow(POD, X.replace(/^https:\/\//, ""))).rejects.toMatchObject({ code: "unreadable" });
     expect(mockFetch.mock.calls.map(([url]) => String(url))).toContain(X);
+  });
+
+  it("keeps a folder named with a space as its %20 address", async () => {
+    mockFetch.mockResolvedValueOnce(res(404)).mockResolvedValueOnce(res(403));
+    await expect(follow(POD, "https://pod.example/xavier/test folder/")).rejects.toMatchObject({ code: "unreadable" });
+    expect(mockFetch.mock.calls.map(([url]) => String(url))).toContain("https://pod.example/xavier/test%20folder/");
   });
 
   it("refuses what is not an address", async () => {

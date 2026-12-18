@@ -374,7 +374,11 @@ function renderSide(): string {
             return `<a class="place${on ? " is-current" : ""}" href="${routeHref({ name: "followed", address: f.address })}"${on ? ' aria-current="page"' : ""}><span>${esc(f.title || nameOf(f.address))}</span><span class="meta">${f.unreadableSince ? "cannot be read now" : "read with your WebID"}</span></a>`;
           })
           .join("")}
-        <a class="place is-action is-small" id="side-add-follow" href="${routeHref({ name: "following" })}">+ Add an address</a>
+        ${
+          followingError
+            ? `<a class="place" href="${routeHref({ name: "following" })}"><span>Your list</span><span class="meta">cannot be read now</span></a>`
+            : `<a class="place is-action is-small" id="side-add-follow" href="${routeHref({ name: "following" })}">+ Add an address</a>`
+        }
       </div>
     </nav>
     <label class="field place-picker">
@@ -382,7 +386,7 @@ function renderSide(): string {
       <select id="place-picker">
         <option value="${routeHref({ name: "places", path: "" })}"${onPod ? " selected" : ""}>My pod · ${esc(pod)}</option>
         ${followed.map((f) => `<option value="${routeHref({ name: "followed", address: f.address })}"${f.address === current ? " selected" : ""}>${esc(f.title || nameOf(f.address))}</option>`).join("")}
-        <option value="${routeHref({ name: "following" })}"${route.name === "following" ? " selected" : ""}>Followed · add an address</option>
+        <option value="${routeHref({ name: "following" })}"${route.name === "following" ? " selected" : ""}>Followed · ${followingError ? "cannot be read now" : "add an address"}</option>
       </select>
     </label>`;
 }
