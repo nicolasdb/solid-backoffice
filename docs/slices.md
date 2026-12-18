@@ -4,7 +4,11 @@ Each slice is usable on its own and is tested by a real person before the next
 one starts. The order follows who is waiting: new members first, then the admin
 who accepts them, then everyone's daily work.
 
-## Where we are (15 Dec 2026)
+## Where we are (18 Dec 2026)
+
+**18 Dec 2026.** 0.6.2: Followed keeps addresses with a space encoded and
+reads back lists written raw (#80); a list that cannot be read says so and
+is never written (#87, issue #81); an ended pod sign-in says so (#78).
 
 **15 Dec 2026.** 0.6.1: asking to join sets up a missing inbox (#71), run
 live on the dev copy ([manual tests](manual-tests.md)).

@@ -541,6 +541,16 @@ the provider, a real browser, a phone, both themes.
    sign in as that person, and you land on the folder read with their
    WebID, "Follow it" beside it. Open the same link as yourself: it opens
    in Pods. Paste it into "Follow an address": the folder is followed.
+8. **A list that cannot be read** (#80, #87). Follow a folder whose name
+   has a space: it is kept as `%20`. In a test account's
+   `settings/following.ttl`, put a `{` inside an address: the side list
+   says "cannot be read now", Followed names the file and the line, links
+   to it, and offers no follow; the file's date does not change.
+
+   **Run record, 18 Dec 2026** (Nicolas): a list written raw by 0.6.1 (a
+   space after `…/test`) failed on backoffice.syntonie.be and read whole on
+   the dev copy; one Favourite there saved it fixed, and Syntonie read it
+   again. The `{` case not run live.
 
 ### C6 · Technical rules, advanced mode
 

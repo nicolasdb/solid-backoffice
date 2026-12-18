@@ -4,7 +4,7 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
-## Unreleased
+## 0.6.2 — 2026-12-18
 
 - **Following an address with a space in it no longer breaks the list.**
   The address was written raw into `settings/following.ttl`, which made the
