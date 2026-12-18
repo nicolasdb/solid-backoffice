@@ -1087,7 +1087,7 @@ backoffice.nicolasdb.eu (not at backoffice.syntonie.be), and a member account.
 
 ## New · what a collective collected lately
 
-Not yet run. Needs a collective that collects shared folders, its connector
+Needs a collective that collects shared folders, its connector
 having pulled at least one file (`snapshots/sources.ttl`) and solid-pad
 having saved a pad (`snapshots/pad/`), and a member account. Check at
 1541×751 and on a phone.
@@ -1103,5 +1103,13 @@ having saved a pad (`snapshots/pad/`), and a member account. Check at
    this collective collected.", no error box. Nothing collected yet: "Nothing
    collected yet."
 4. Paste `#/c/<address>/new` into a tab already signed in, then reload: it
-   lands on the page again. Known gap, not a pass: opened signed out, it
-   lands on Pods after signing in (a first sign-in drops the hash).
+   lands on the page again. Opened signed out (a private window), it lands
+   on the same page after signing in, not on Pods.
+
+**Run record, 18 Dec 2026** (dev copy, build 0bfdff9, Nicolas on
+pod.nicolasdb.eu): steps 1 and 2 passed on mom-team (two files, one a
+changed copy) and OpenFab (pads); "Mark all as seen" cleared the dots and
+pills. A pad's line read "pad · pad · yesterday", fixed in #92. Every click
+was slow, which was his network: about 500 ms round trip to any host,
+while the pod servers answer in 50 to 120 ms. Not run: step 3, step 4's
+signed-out case, and the check at 1541×751 and on a phone.
