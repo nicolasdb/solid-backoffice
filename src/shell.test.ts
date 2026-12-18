@@ -33,11 +33,21 @@ describe("the tabs", () => {
   });
 
   it("marks Collectives on the list and on one collective, with the requests waiting", () => {
-    for (const route of [{ name: "collectives" }, { name: "collective", address: "https://pod.example/hs/config.ttl" }] as const) {
+    for (const route of [
+      { name: "collectives" },
+      { name: "collective", address: "https://pod.example/hs/config.ttl" },
+      { name: "news", address: "https://pod.example/hs/config.ttl" },
+    ] as const) {
       expect(tabsFor(route).filter((t) => t.current).map((t) => t.label)).toEqual(["Collectives"]);
     }
     expect(tabsFor({ name: "collectives" }, 2)[1].badge).toBe(2);
     expect(tabsFor({ name: "collectives" }, 0)[1].badge).toBeUndefined();
+  });
+
+  it("puts a dot on Collectives while something new waits, unless requests already say so", () => {
+    expect(tabsFor({ name: "places", path: "" }, 0, true)[1].dot).toBe(true);
+    expect(tabsFor({ name: "places", path: "" }, 0, false)[1].dot).toBeUndefined();
+    expect(tabsFor({ name: "places", path: "" }, 2, true)[1].dot).toBeUndefined();
   });
 
   it("marks no tab on You", () => {

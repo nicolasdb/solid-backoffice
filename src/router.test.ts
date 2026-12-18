@@ -10,6 +10,7 @@ describe("routes in the address bar", () => {
       { name: "collectives" },
       { name: "you" },
       { name: "collective", address: config },
+      { name: "news", address: config },
       { name: "places", path: "" },
       { name: "places", path: "projects/drafts/" },
       { name: "places", path: "notes%20%C3%A9t%C3%A9.md" },
@@ -22,6 +23,17 @@ describe("routes in the address bar", () => {
   it("keeps a collective's address intact, fragment included", () => {
     const group = `${config}#hs`;
     expect(parseRoute(routeHref({ name: "collective", address: group }))).toEqual({ name: "collective", address: group });
+  });
+
+  it("opens what a collective collected at #/c/<address>/new, the address encoded", () => {
+    const group = `${config}#hs`;
+    expect(routeHref({ name: "news", address: config })).toBe(`#/c/${encodeURIComponent(config)}/new`);
+    expect(parseRoute(routeHref({ name: "news", address: group }))).toEqual({ name: "news", address: group });
+    expect(parseRoute(`#/c/${encodeURIComponent(config)}/new/`)).toEqual({ name: "news", address: config });
+    // An address that itself ends in /new stays a collective: its slash is encoded.
+    const odd = "https://pod.example/new";
+    expect(parseRoute(routeHref({ name: "collective", address: odd }))).toEqual({ name: "collective", address: odd });
+    expect(parseRoute("#/c/%E0%A4%A/new")).toEqual({ name: "home" });
   });
 
   it("falls back to home for anything it does not know", () => {

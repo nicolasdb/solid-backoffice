@@ -1084,3 +1084,24 @@ backoffice.nicolasdb.eu (not at backoffice.syntonie.be), and a member account.
    folder" makes the folder (rules of its own: you and your agents) and
    shares it; the collective's inbox gets the announcement. A name with a
    slash, or `inbox`, is refused with a plain line.
+
+## New · what a collective collected lately
+
+Not yet run. Needs a collective that collects shared folders, its connector
+having pulled at least one file (`snapshots/sources.ttl`) and solid-pad
+having saved a pad (`snapshots/pad/`), and a member account. Check at
+1541×751 and on a phone.
+
+1. Open the collective as a member: at the top, "New" with at most three
+   items (title, kind, who, "2 h ago"), then "See all". The Collectives tab
+   has a dot; its card says "N new".
+2. "See all" (`#/c/<address>/new`): every item, newest first, the unseen ones
+   with a dot. Opening one shows the collective's copy read only (Pods,
+   followed view) and marks it seen; "Original on <nick>'s pod" opens the
+   member's file. "Mark all as seen" clears the dots, the pill and the tab's dot.
+3. A member who cannot read `snapshots/`: one line, "You cannot read what
+   this collective collected.", no error box. Nothing collected yet: "Nothing
+   collected yet."
+4. Paste `#/c/<address>/new` into a tab already signed in, then reload: it
+   lands on the page again. Known gap, not a pass: opened signed out, it
+   lands on Pods after signing in (a first sign-in drops the hash).

@@ -44,6 +44,8 @@ import { announce } from "./ui/a11y";
 import { esc, toast } from "./ui/patterns";
 import { bindButton, bindForm, run, stepProgress } from "./bind";
 import { bindCopy, collectiveHead, copyable } from "./steps";
+import { renderNewsSection, unseenIds } from "./news-view";
+import type { News } from "./lib/news";
 
 interface Request {
   message: InboxMessage;
@@ -83,6 +85,8 @@ export interface RunView {
   inviteBase?: string | null;
   /** Names read for the other messages' actors and collectives (by WebID or IRI). */
   names?: Map<string, string>;
+  /** What it collected lately (src/lib/news.ts), read only when it collects shared folders. */
+  news?: News;
 }
 
 export { dropNoteCheck };
@@ -419,6 +423,7 @@ export function renderRunView(view: RunView): string {
       "run-head"
     )}
     ${view.unfinished ? finishStep() : ""}
+    ${view.news ? `<div class="run-news">${renderNewsSection(view.news, collective.configUrl, unseenIds(view.news, owner, collective.group), "run")}</div>` : ""}
 
     <nav class="jump" aria-label="Sections">
       <button type="button" class="chip" data-jump="run-requests">Requests <span>${requestCount}</span></button>

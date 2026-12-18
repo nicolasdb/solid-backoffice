@@ -42,6 +42,9 @@ const places: string[] = [];
 let ownInbox: import("./lib/admin").InboxMessage[] = [];
 /** Settings: the folder picked per collective IRI. */
 let choices: Record<string, string> = {};
+/** What the collective collected (lib/news.ts), and the ids this browser has seen. */
+let news: import("./lib/news").News = { items: [], unreadable: "absent" };
+const seenIds = new Set<string>();
 /** What stopPlan reads: the folder's rules and the choices they allow. */
 const OUTSIDER = "https://pod.example/ana/profile/card#me";
 const shareRules = (agents: { webId: string; modes: string[] }[], pub: string[] = []) => ({ agents, public: pub, authenticated: [] });
@@ -163,6 +166,12 @@ vi.mock("./places", () => ({
   forgetPlaces: () => void places.push("forget"),
 }));
 
+vi.mock("./lib/news", () => ({
+  loadNews: async () => news,
+  unseen: (items: { id: string }[]) => items.filter((i) => !seenIds.has(i.id)),
+  markSeen: (ids: string[]) => ids.forEach((id) => seenIds.add(id)),
+}));
+
 const { renderMembership } = await import("./onboarding");
 const { authFetch } = await import("./lib/auth");
 const { captureInvite } = await import("./invite");
@@ -208,6 +217,8 @@ beforeEach(() => {
   rosterLeft = {};
   placesCtx = null;
   choices = {};
+  news = { items: [], unreadable: "absent" };
+  seenIds.clear();
   extraCollectives = [];
   plan = {
     basedOn: '"e1"',
@@ -864,5 +875,71 @@ describe("C2 — the members the permissions panel offers", () => {
     await render("#/p/");
     rosterEntries = null;
     expect(await placesCtx!.loadGroups()).toEqual([]);
+  });
+});
+
+describe("the New view: what a collective collected lately", () => {
+  const item = (n: number) => ({
+    id: `https://pod.example/hs/snapshots/ana/notes/2026-12-1${n}T1000/`,
+    kind: "file" as const,
+    title: `Note ${n}`,
+    author: OUTSIDER,
+    authorLabel: "ana",
+    when: `2026-12-1${n}T10:00:00Z`,
+    status: "pulled",
+    snapshotUrl: `https://pod.example/hs/snapshots/ana/notes/2026-12-1${n}T1000/note-${n}.md`,
+    sourceUrl: `https://pod.example/ana/notes/note-${n}.md`,
+  });
+  const member = () => {
+    profile.inbox = POD + "inbox/";
+    profile.memberOf = [COLLECTIVE.group];
+    listed = true;
+    rosterEntries = [{ webId: WEBID, nick: "neil" }];
+  };
+
+  it("shows a member three unseen items at most, with a pill on its card and a dot on the tab", async () => {
+    member();
+    news = { items: [item(4), item(3), item(2), item(1)], unreadable: null };
+    const app = await render(tab(COLLECTIVE));
+    expect(app.querySelectorAll("[data-news] .news-item").length).toBe(3);
+    expect(app.querySelector(".news-all")!.getAttribute("href")).toBe(`${tab(COLLECTIVE)}/new`);
+    expect(app.querySelector(".tab-dot")).not.toBeNull();
+    const list = await render("#/c");
+    expect(list.querySelector(".ccard")!.textContent).toContain("4 new");
+  });
+
+  it("lists everything at #/c/<address>/new; opening one and Mark all as seen mark them seen", async () => {
+    member();
+    news = { items: [item(2), item(1)], unreadable: null };
+    const app = await render(`${tab(COLLECTIVE)}/new`);
+    expect(app.querySelector("h1")!.textContent).toBe("New");
+    expect(app.querySelectorAll(".news-item.is-new").length).toBe(2);
+    const first = app.querySelector<HTMLAnchorElement>(".news-title")!;
+    first.addEventListener("click", (e) => e.preventDefault()); // stay on the page: the followed view is Places'
+    first.click();
+    expect([...seenIds]).toEqual([item(2).id]);
+    await click(app, "#news-seen-all");
+    await vi.waitFor(() => expect(app.querySelectorAll(".news-item.is-new").length).toBe(0));
+    expect(seenIds.size).toBe(2);
+    expect(app.querySelector(".tab-dot")).toBeNull();
+  });
+
+  it("says in one line that a member cannot read what it collected, without an error box", async () => {
+    member();
+    news = { items: [], unreadable: "forbidden" };
+    const app = await render(tab(COLLECTIVE));
+    expect(app.textContent).toContain("You cannot read what this collective collected.");
+    expect(app.querySelector(".error-state")).toBeNull();
+  });
+
+  it("sends someone not accepted yet from /new to the collective itself", async () => {
+    profile.inbox = POD + "inbox/";
+    profile.memberOf = [COLLECTIVE.group];
+    listed = false;
+    rosterEntries = null;
+    news = { items: [item(1)], unreadable: null };
+    const app = await render(`${tab(COLLECTIVE)}/new`);
+    expect(window.location.hash).toBe(tab(COLLECTIVE));
+    expect(app.querySelector("[data-news]")).toBeNull();
   });
 });
