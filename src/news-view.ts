@@ -61,7 +61,7 @@ function removed(item: NewsItem): boolean {
 
 /** Kind, who, when: one line under the title. */
 function facts(item: NewsItem, now: number): string {
-  return [item.kind, item.authorLabel, ago(item.when, now), removed(item) ? "removed at source" : ""]
+  return [item.kind, item.kind === "pad" ? "" : item.authorLabel, ago(item.when, now), removed(item) ? "removed at source" : ""]
     .filter(Boolean)
     .map(esc)
     .join(" · ");
