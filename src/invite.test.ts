@@ -1,5 +1,26 @@
 import { describe, it, expect } from "vitest";
-import { appLink, collectiveFromInput, linkFace, openFromInput } from "./invite";
+import { appLink, captureRoute, collectiveFromInput, linkFace, openFromInput, takeRoute } from "./invite";
+
+describe("a collective link opened before sign-in", () => {
+  const hash = `#/c/${encodeURIComponent("https://pod.example/hs/config.ttl")}/new`;
+  it("is kept for the round trip and taken once", () => {
+    sessionStorage.clear();
+    window.history.replaceState(null, "", `/${hash}`);
+    captureRoute();
+    window.history.replaceState(null, "", "/"); // the redirect strips the fragment
+    captureRoute(); // and a load without a route leaves the saved one alone
+    expect(takeRoute()).toEqual({ name: "news", address: "https://pod.example/hs/config.ttl" });
+    expect(takeRoute()).toBeNull();
+  });
+  it("keeps nothing for other routes", () => {
+    sessionStorage.clear();
+    for (const h of ["#/", "#/you", "#/p/private/", "#/f/https%3A%2F%2Fx.example%2F"]) {
+      window.history.replaceState(null, "", `/${h}`);
+      captureRoute();
+    }
+    expect(takeRoute()).toBeNull();
+  });
+});
 
 describe("what someone pastes to join a collective", () => {
   const address = "https://pod.example/hs/config.ttl";
