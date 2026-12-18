@@ -5,7 +5,8 @@
  * one list of links for keyboards and screen readers whatever the width.
  *
  * Tabs: Pods, what people sign in for, then Collectives, one tab for all of
- * them (a badge counts requests waiting in the one you run). You (your name,
+ * them (a badge counts requests waiting in the one you run; else a dot while
+ * one of them collected something you have not seen, src/news-view.ts). You (your name,
  * WebID, profile and sign out) sits under the avatar, with a dot while a
  * step is left to do: solid-kit-core's `<solid-account>`, which began as
  * this menu. The element says what was chosen; onboarding.ts does it.
@@ -25,10 +26,12 @@ export interface Tab {
   href: string;
   current: boolean;
   badge?: number;
+  /** Something new to see there: a dot, as on the avatar while a step is left. */
+  dot?: boolean;
 }
 
 /** `route` is the one on screen, after `#/` was resolved to Pods or Collectives. */
-export function tabsFor(route: Route, requests = 0): Tab[] {
+export function tabsFor(route: Route, requests = 0, news = false): Tab[] {
   return [
     { label: "Pods", icon: "places", href: routeHref({ name: "places", path: "" }), current: isPlaces(route) },
     {
@@ -37,6 +40,8 @@ export function tabsFor(route: Route, requests = 0): Tab[] {
       href: routeHref({ name: "collectives" }),
       current: isCollectives(route),
       badge: requests || undefined,
+      // One signal per tab: requests waiting say more than something new.
+      dot: (!requests && news) || undefined,
     },
   ];
 }
@@ -49,7 +54,8 @@ const ICONS: Record<Tab["icon"], string> = {
 function renderTab(tab: Tab): string {
   const icon = `<svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[tab.icon]}</svg>`;
   const badge = tab.badge ? ` <span class="tab-badge">${tab.badge}<span class="visually-hidden"> waiting</span></span>` : "";
-  return `<a class="tab${tab.current ? " is-current" : ""}" href="${tab.href}"${tab.current ? ' aria-current="page"' : ""}>${icon}<span class="tab-label">${esc(tab.label)}</span>${badge}</a>`;
+  const dot = !tab.badge && tab.dot ? ` <span class="tab-dot" aria-hidden="true"></span><span class="visually-hidden"> (something new)</span>` : "";
+  return `<a class="tab${tab.current ? " is-current" : ""}" href="${tab.href}"${tab.current ? ' aria-current="page"' : ""}>${icon}<span class="tab-label">${esc(tab.label)}</span>${badge}${dot}</a>`;
 }
 
 export interface ShellOptions {

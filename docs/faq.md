@@ -83,15 +83,25 @@ Once you asked to join. The collective only collects after it accepted you.
 → [Sharing](explanation/sharing.md#when)
 
 **Where do I put what I share?**
-In `output2/<collective>/` on your own pod. → [Sharing](explanation/sharing.md#folder)
+In the folder you pick when you share, on your own pod.
+→ [Sharing](explanation/sharing.md#folder)
 
 **Do I press "send" after adding a file?**
-No. The collective's agent is told when the folder changes.
-→ [Sharing](explanation/sharing.md#status)
+No. The collective's agent checks the folder on a schedule (every 5 minutes
+on Maps of Making) and finds the new file. → [Sharing](explanation/sharing.md#after-you-share)
+
+**Is an announcement sent to the collective's inbox for each file?**
+No, one per folder, when you share it: it says "follow this folder".
+→ [Sharing](explanation/sharing.md#after-you-share)
+
+**Why a schedule, and not a message when a file changes?**
+Nothing tells the collective yet; Solid notifications will, and the
+schedule stays as the catch-up. → [Sharing](explanation/sharing.md#after-you-share)
 
 **How do I know what happened to what I shared?**
-The agent writes a status for each file on the collective's pod, and you can
-read it. → [Sharing](explanation/sharing.md#status) · ADR 006 §3
+A message in the collective's channel, when it has one, names you and each
+new file. The backoffice shows it in Collectives → New, in the collective's
+page: what was collected lately, newest first. → [Sharing](explanation/sharing.md#after-you-share)
 
 **If I edit a file, what happens?**
 The agent copies the whole changed file again (only that file) and runs the
@@ -99,6 +109,7 @@ checks on the new copy. → ADR 006 §3 "Versions"
 
 **If I delete a file from my folder?**
 The collective marks it as removed and keeps the copies it already made.
+Putting the same file back makes no new copy.
 → [Sharing](explanation/sharing.md#undo) · ADR 006 §3
 
 **Does stopping sharing or leaving delete anything?**
@@ -107,7 +118,8 @@ were collected. → [Sharing](explanation/sharing.md#undo)
 
 **Won't every save create a new version on the collective's pod?**
 No: a copy is made only when the content changed, after the file has been
-quiet for a while. Old versions may be pruned, never the ones a review
+quiet for a while (that delay is not built yet: today each pass copies new
+content). Old versions may be pruned, never the ones a review
 refers to. → ADR 006 §3 "Versions"
 
 **Should the collective use git for versions?**

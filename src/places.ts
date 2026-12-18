@@ -58,7 +58,7 @@ import { diagramExpanded, drawDiagrams, forgetDiagrams } from "./ui/mermaid";
 import { busy } from "./ui/typing";
 import { esc, renderError, renderPending, renderProgress, setProgress, setProgressQueue, toast } from "./ui/patterns";
 import { accessChips, bindAccess, labelOf, loadDraft, renderAccess, rulesOf, type Draft, type Group } from "./access-panel";
-import { podLabel, webIdName } from "./ui/address";
+import { podLabel, podSource, webIdName } from "./ui/address";
 import { bindRules, rawDirty, renderRules, startRaw, type RawEdit } from "./raw-rules";
 
 export type { Group };
@@ -371,7 +371,7 @@ function renderSide(): string {
         ${followed
           .map((f) => {
             const on = f.address === current;
-            return `<a class="place${on ? " is-current" : ""}" href="${routeHref({ name: "followed", address: f.address })}"${on ? ' aria-current="page"' : ""}><span>${esc(f.title || nameOf(f.address))}</span><span class="meta">${f.unreadableSince ? "cannot be read now" : "read with your WebID"}</span></a>`;
+            return `<a class="place${on ? " is-current" : ""}" href="${routeHref({ name: "followed", address: f.address })}"${on ? ' aria-current="page"' : ""}><span>${esc(f.title || nameOf(f.address))}</span><span class="meta">${f.unreadableSince ? "cannot be read now" : esc(podSource(f.address, ctx!.podUrl))}</span></a>`;
           })
           .join("")}
         ${
@@ -385,7 +385,7 @@ function renderSide(): string {
       <span class="label-mono">Pod</span>
       <select id="place-picker">
         <option value="${routeHref({ name: "places", path: "" })}"${onPod ? " selected" : ""}>My pod · ${esc(pod)}</option>
-        ${followed.map((f) => `<option value="${routeHref({ name: "followed", address: f.address })}"${f.address === current ? " selected" : ""}>${esc(f.title || nameOf(f.address))}</option>`).join("")}
+        ${followed.map((f) => `<option value="${routeHref({ name: "followed", address: f.address })}"${f.address === current ? " selected" : ""}>${esc(f.title || nameOf(f.address))} · ${esc(podSource(f.address, ctx!.podUrl))}</option>`).join("")}
         <option value="${routeHref({ name: "following" })}"${route.name === "following" ? " selected" : ""}>Followed · ${followingError ? "cannot be read now" : "add an address"}</option>
       </select>
     </label>`;

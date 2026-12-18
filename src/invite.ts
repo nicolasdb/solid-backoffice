@@ -5,6 +5,7 @@
  * conveniences: if storage is blocked, the person pastes the address or types
  * their name on the home screen, and nothing breaks.
  */
+import { parseRoute, routeHref, type Route } from "./router";
 
 /**
  * A link to this backoffice carrying one address: `…/?collective=<address>`
@@ -34,6 +35,36 @@ export function linkFace(link: string, param: "collective" | "open"): string {
  */
 const INVITE_KEY = "solid-backoffice.invite";
 const OPEN_KEY = "solid-backoffice.open";
+const ROUTE_KEY = "solid-backoffice.route";
+
+/**
+ * A link to a collective (`#/c/<address>`) or to what it collected
+ * (`#/c/<address>/new`, the one a Matrix notification posts) is kept for the
+ * sign-in round trip, since the kit strips the fragment from the redirect.
+ * Only these two: every other route is either the home or reachable in a click.
+ * A later load without one (the redirect back) leaves the saved one alone.
+ */
+export function captureRoute(): void {
+  const route = parseRoute(window.location.hash);
+  if (route.name !== "collective" && route.name !== "news") return;
+  try {
+    sessionStorage.setItem(ROUTE_KEY, routeHref(route));
+  } catch {
+    /* storage blocked: see the header */
+  }
+}
+
+/** The route saved before sign-in, removed as it is read. */
+export function takeRoute(): Route | null {
+  try {
+    const hash = sessionStorage.getItem(ROUTE_KEY);
+    sessionStorage.removeItem(ROUTE_KEY);
+    const route = hash ? parseRoute(hash) : null;
+    return route && route.name !== "home" ? route : null;
+  } catch {
+    return null;
+  }
+}
 
 export function captureInvite(): void {
   const params = new URL(window.location.href).searchParams;
@@ -41,6 +72,7 @@ export function captureInvite(): void {
   if (address) setInvite(address);
   const open = params.get("open");
   if (open) setOpen(open);
+  captureRoute();
 }
 
 /** What someone pastes to follow: an open link (its `?open=` is the address) or the address itself. */

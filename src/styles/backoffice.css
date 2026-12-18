@@ -331,6 +331,41 @@ pre.source code { background: none; padding: 0; }
 }
 .ccard:hover { border-color: var(--accent-line); }
 .ccard-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: var(--text-h4); }
+
+/* What a collective collected lately (src/news-view.ts): a short list in the
+   collective opened, all of it at #/c/<address>/new. */
+.news-line { margin: 0; }
+.news-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.news-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.news-title { font-weight: 600; overflow-wrap: anywhere; }
+.news-item .meta { overflow-wrap: anywhere; }
+.news-all { font-size: var(--text-small); white-space: nowrap; }
+.run-news { margin-bottom: var(--space-4); max-width: 44rem; }
+.news-error .error-state { padding: var(--space-4); }
+.news-error .error-state h2 { font-size: var(--text-body); margin: 0; }
+.news-page { max-width: var(--width-reading); }
+.news-list.is-page { gap: 0; }
+.news-list.is-page .news-item {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: var(--border-width) solid var(--border-subtle);
+}
+.news-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* Unseen: a dot, the same shape as the avatar's; seen keeps its place empty. */
+.news-dot { flex: none; width: 8px; height: 8px; border-radius: var(--radius-full); transform: translateY(-1px); }
+.news-item.is-new .news-dot { background: var(--accent); }
+.ccard-pills { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+/* Collectives, while something new waits there (shell.ts): the avatar's dot, on the tab. */
+.tab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  box-sizing: content-box;
+}
 .join-row { max-width: 44rem; }
 .join-row .step-title { margin: 0; font-size: var(--text-body); font-weight: 600; }
 
@@ -673,6 +708,7 @@ table.members .row-actions button { margin-top: var(--space-1); }
   .tab.is-current .tab-icon { stroke: var(--accent); }
   .tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .tab .soon, .tab-badge { position: absolute; top: 0; right: var(--space-1); }
+  .tab-dot { position: absolute; top: var(--space-1); right: calc(50% - 16px); }
 
   .tab-icon {
     display: block;

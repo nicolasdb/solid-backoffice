@@ -28,9 +28,11 @@ import { bindSetup, renderSetupStep } from "./setup-view";
 import { collectiveFromInput, pendingInvite, setInvite } from "./invite";
 import { routeHref } from "./router";
 import { answerLabel, answerPill, declared, INBOX_NOTE, stateLabel, statePill, step } from "./steps";
+import { unseenIds } from "./news-view";
+import type { News } from "./lib/news";
 import type { CollectiveView, Loaded, ViewContext } from "./onboarding";
 
-export function renderCollectivesView(data: Loaded): string {
+export function renderCollectivesView(data: Loaded, webId = ""): string {
   const { run, runError, halfMoved, profile, collectives, broken, other } = data;
   const joined = collectives.map((c, i) => [c, i] as const).filter(([c]) => declared(c.state));
   const notJoined = collectives.map((c, i) => [c, i] as const).filter(([c]) => !declared(c.state));
@@ -41,12 +43,12 @@ export function renderCollectivesView(data: Loaded): string {
       <p class="meta">The ones you run and the ones you belong to. Belonging grants nothing on its own: you share each folder yourself.</p>
     </div>
     <div class="stack collectives-main">
-      ${run ? runCard(run) : ""}
+      ${run ? runCard(run, webId) : ""}
       ${halfMoved ? finishMoveStep() : runError ? `<section class="step">${renderRunError(runError)}</section>` : ""}
 
       <h2 class="section-title">You belong to</h2>
       ${joined.length ? "" : `<p class="lead">No collective yet.</p>`}
-      ${joined.length ? `<ul class="ccards">${joined.map(([c]) => collectiveCard(c)).join("")}</ul>` : ""}
+      ${joined.length ? `<ul class="ccards">${joined.map(([c]) => collectiveCard(c, webId)).join("")}</ul>` : ""}
 
       ${notJoined.length ? `<h2 class="section-title">Not joined yet</h2>` : ""}
       ${notJoined.map(([c, i]) => joinStep(c, i, profile)).join("")}
@@ -144,25 +146,31 @@ export function bindCollectives(app: HTMLElement, data: Loaded, ctx: ViewContext
 /* ── Collectives ───────────────────────────────────────────────────────── */
 
 /** A collective as a card that opens it (canvas board 4): name, state, one line. */
-function card(collective: Collective, pill: string, line: string): string {
+function card(collective: Collective, pill: string, line: string, fresh = 0): string {
+  const pills = fresh ? `<span class="ccard-pills"><span class="pill is-ok">${fresh} new</span>${pill}</span>` : pill;
   return `
     <li><a class="ccard" href="${routeHref({ name: "collective", address: collective.configUrl })}">
-      <span class="ccard-head"><strong>${esc(collective.name)}</strong>${pill}</span>
+      <span class="ccard-head"><strong>${esc(collective.name)}</strong>${pills}</span>
       <span class="meta">${esc(line)}</span>
     </a></li>`;
 }
 
-function runCard(run: RunView): string {
+/** How many items it collected that you have not seen (src/news-view.ts). */
+function freshCount(news: News | null | undefined, webId: string, group: string): number {
+  return webId ? unseenIds(news, webId, group).size : 0;
+}
+
+function runCard(run: RunView, webId: string): string {
   const waiting = run.requests.length;
   const pill = waiting
     ? `<span class="pill is-wait">${waiting} ${waiting === 1 ? "request" : "requests"}</span>`
     : `<span class="pill">You run it</span>`;
   return `
     <h2 class="section-title">You run</h2>
-    <ul class="ccards">${card(run.collective, pill, runSummary(run))}</ul>`;
+    <ul class="ccards">${card(run.collective, pill, runSummary(run), freshCount(run.news, webId, run.collective.group))}</ul>`;
 }
 
-function collectiveCard(view: CollectiveView): string {
+function collectiveCard(view: CollectiveView, webId: string): string {
   const { collective, state, published, answer } = view;
   if (answer) return card(collective, answerPill(answer), answerLabel(answer, collective.name));
   const line =
@@ -173,7 +181,7 @@ function collectiveCard(view: CollectiveView): string {
           ? "Your folder is not shared with it yet"
           : "Membership only: it collects no shared folders"
       : stateLabel(state, collective.name);
-  return card(collective, statePill(state), line);
+  return card(collective, statePill(state), line, state === "member" ? freshCount(view.news, webId, collective.group) : 0);
 }
 
 function joinStep(view: CollectiveView, i: number, profile: MemberDeclaration): string {
