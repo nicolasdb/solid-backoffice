@@ -11,6 +11,12 @@ an instance pins it in `instance-template/.env`.
   file unreadable: every later follow failed with 'Unexpected "<https://…"
   on line 20'. Addresses are now kept encoded (`test%20folder/`), and a
   list written before is read again and saved fixed at the next change.
+- **A list of followed addresses that cannot be read says so**
+  (solid-backoffice#81). It showed as an empty sidebar, as if every address
+  had been removed. The sidebar now says "cannot be read now", Followed
+  names `settings/following.ttl` and the line with the mistake, links to
+  the file, and offers no follow until it reads again. Nothing ever wrote
+  over such a list: every change parses it first, and stops there.
 - **A pod sign-in that has ended says so** when an agent is created or
   changed ("reload the page to sign in again"), instead of a bare 401.
 
