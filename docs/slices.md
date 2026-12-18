@@ -6,18 +6,17 @@ who accepts them, then everyone's daily work.
 
 ## Where we are (18 Dec 2026)
 
-**18 Dec 2026.** Collectives → New. A collective you belong to, or run,
+**18 Dec 2026.** 0.6.3: Collectives → New. A collective you belong to, or run,
 shows what it collected lately: the three newest unseen items at the top of
 its page, and "See all" for the whole list at `#/c/<address>/new`, newest
 first, with a pill on its card and a dot on the Collectives tab. It reads
 `collective/snapshots/sources.ttl` (files the connector pulled) and
 `snapshots/pad/` (pads). "Seen" is kept in the browser, not on a pod. The
-route `#/c/<address>/new` is a contract: the Matrix notifier will link to
-it. Honest limits: pads are flat copies with no history and no author, so a
+route `#/c/<address>/new` is a contract, kept across a first sign-in; the
+Matrix notifier carries no link for now (Nicolas, 18 Dec). Honest limits: pads are flat copies with no history and no author, so a
 pad is one line, however often it was saved; an item opens in the followed
 view, with no link back to New; the layout at 1541x751 and on a phone is not
-checked yet; a link that survives the first sign-in is being added
-(`claude/new-link-signin`).
+checked yet. Run live on the dev copy ([manual tests](manual-tests.md)).
 
 **18 Dec 2026.** 0.6.2: Followed keeps addresses with a space encoded and
 reads back lists written raw (#80); a list that cannot be read says so and
