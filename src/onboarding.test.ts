@@ -661,6 +661,9 @@ describe("layout A — tabs", () => {
   });
 
   it("lands on the collective link that was open before sign-in, once, and not over an invitation", async () => {
+    // A member: a link to a collective you do not belong to falls back to Collectives.
+    profile.memberOf = [COLLECTIVE.group];
+    listed = true;
     const link = `#/c/${encodeURIComponent(COLLECTIVE.configUrl)}/new`;
     const arrive = (hash: string) => {
       window.history.replaceState(null, "", `/${hash}`);
