@@ -660,6 +660,27 @@ describe("layout A — tabs", () => {
     expect(window.location.hash).toBe("#/c");
   });
 
+  it("lands on the collective link that was open before sign-in, once, and not over an invitation", async () => {
+    const link = `#/c/${encodeURIComponent(COLLECTIVE.configUrl)}/new`;
+    const arrive = (hash: string) => {
+      window.history.replaceState(null, "", `/${hash}`);
+      captureInvite();
+      window.history.replaceState(null, "", "/"); // the redirect back: fragment gone
+    };
+    arrive(link);
+    await render();
+    expect(window.location.hash).toBe(link);
+    expect(sessionStorage.getItem("solid-backoffice.route")).toBeNull();
+    await render();
+    expect(window.location.hash).toBe("#/p/");
+    arrive("#/p/private/"); // not a route worth keeping
+    expect(sessionStorage.getItem("solid-backoffice.route")).toBeNull();
+    arrive(link);
+    invitedTo("https://pod.example/other/config.ttl");
+    await render();
+    expect(window.location.hash).toBe("#/c");
+  });
+
   it("lands on Pods once the invitation's collective is joined, and forgets the invitation", async () => {
     profile.memberOf = [COLLECTIVE.group];
     listed = true;

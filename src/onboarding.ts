@@ -37,7 +37,7 @@ import { focusView } from "./ui/a11y";
 import { busy } from "./ui/typing";
 import { renderError, renderPending, toast } from "./ui/patterns";
 import { bindRun, loadRun, renderRunView, type RunView } from "./admin";
-import { pendingInvite, pendingOpen, setInvite, setOpen, takeNewcomer } from "./invite";
+import { pendingInvite, pendingOpen, setInvite, setOpen, takeNewcomer, takeRoute } from "./invite";
 import { bindCollectives, renderCollectivesView } from "./collectives";
 import { bindYou, readSource, renderYouView, youTodo } from "./you";
 import { forgetAgents } from "./agents-view";
@@ -368,19 +368,22 @@ export async function renderMembership(
 /**
  * Where `#/` lands: what an open link named (in Pods when it is on your pod,
  * read with your WebID when it is someone else's), then Collectives while an
- * invitation waits (joining is the one thing waiting on you), Pods otherwise.
- * The address bar then says which.
+ * invitation waits (joining is the one thing waiting on you), then the
+ * collective link that was open before sign-in (`#/c/…`, `#/c/…/new`; taken
+ * once), Pods otherwise. An invitation or open link wins over it: it was
+ * chosen on purpose just now. The address bar then says which.
  */
 export function landing(podUrl: string): Route {
   const open = pendingOpen();
   setOpen(null);
+  const saved = takeRoute();
   const route: Route = open
     ? open.startsWith(podUrl)
       ? { name: "places", path: open.slice(podUrl.length) }
       : { name: "followed", address: open }
     : pendingInvite()
       ? { name: "collectives" }
-      : { name: "places", path: "" };
+      : (saved ?? { name: "places", path: "" });
   replaceRoute(route);
   return route;
 }
