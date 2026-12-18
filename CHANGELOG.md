@@ -4,6 +4,13 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## Unreleased
+
+- **Followed tells apart folders with the same name.** The side list's
+  second line, "read with your WebID" on every entry, now names the pod
+  each address is on ("openfab", "mom-team", "your pod"), and so does the
+  phone's place picker (#82).
+
 ## 0.6.2 — 2026-12-18
 
 - **Following an address with a space in it no longer breaks the list.**
