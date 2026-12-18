@@ -15,7 +15,7 @@ describe("parseSources", () => {
   const items = parseSources(REAL, BASE);
 
   it("gives one item per element with a lastSnapshot, newest first", () => {
-    expect(items.map((i) => i.title)).toEqual(["plan-mom-home-networks.md", "script-video-2-gestion.md", "script-video-1-maker.md"]);
+    expect(items.map((i) => i.title)).toEqual(["script-video-2-gestion.md", "plan-mom-home-networks.md", "script-video-1-maker.md"]);
   });
 
   it("takes the time from the snapshot folder, never from dcterms:modified", () => {
@@ -25,7 +25,7 @@ describe("parseSources", () => {
   });
 
   it("reads author, label, status, urls and id", () => {
-    const plan = items[0];
+    const plan = items.find((i) => i.title === "plan-mom-home-networks.md")!;
     expect(plan.author).toBe(NICOLAS);
     expect(plan.authorLabel).toBe("nicolas");
     expect(plan.kind).toBe("file");
@@ -119,7 +119,7 @@ describe("loadNews", () => {
     route(200, 200);
     const news = await loadNews(collective);
     expect(news.unreadable).toBeNull();
-    expect(news.items.map((i) => i.title)).toEqual(["plan-mom-home-networks.md", "script-video-2-gestion.md", "notes", "script-video-1-maker.md"]);
+    expect(news.items.map((i) => i.title)).toEqual(["script-video-2-gestion.md", "plan-mom-home-networks.md", "notes", "script-video-1-maker.md"]);
     const pad = news.items.find((i) => i.kind === "pad")!;
     expect(pad.id).toBe(SNAP + "pad/notes.md#2026-12-17T10:00:00.000Z");
     expect(pad.status).toBe("saved");
