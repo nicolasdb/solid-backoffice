@@ -46,22 +46,54 @@ and its rules were set whole.)
 Everything you put in that folder is shared, including files added later.
 The screen says so.
 
-## Status
+## After you share
 
-There is no "send" button. The collective's agent is told when the folder
-changes, and checks it on a schedule in case a notification was lost.
+There is no "send" button, and nothing to send per file.
 
-For each file, the agent writes a status on the collective's pod (collected,
-reviewed, flagged, error), which you can read as a member. The backoffice
-shows it next to the file; your own agent or a script can read the same
-document. The format is ADR 006 §3.
+**The announcement is sent once per folder.** Right after the grant, the
+backoffice posts an `as:Announce` in the collective's `inbox/`. It says
+"follow this folder", nothing more. It is not sent again when you add a
+file, so a collective's `inbox/` holds one announcement per shared folder
+(one more each time a folder is shared again), never one per file. An
+announcement starts the following; it does not start a collection.
+
+**The collective's agent then checks the folder on a schedule.** Each pass
+lists every folder it follows; on Maps of Making a pass runs every 5
+minutes (the instance sets it). A file you add or change is found by the
+next pass, with no step on your side:
+
+- **A new file, or new content in a file:** the agent keeps a dated copy
+  (a snapshot) on the collective's pod. When the collective has a channel,
+  one message per pass names you and the file, never a line of it.
+- **A file put back with the same bytes** (deleted, then uploaded again):
+  nothing. No copy, no message. The agent compares the content, not the
+  date.
+- **A file deleted:** marked as removed, and the copies are kept (Undo,
+  below). No message.
+
+Why a schedule: nothing tells the collective that a file changed. A
+message per file would rest on every app you write with sending one, and
+an editor, a pad or a sync tool does not. Solid notifications can (the
+provider tells the agent when a followed folder changes, ADR 006 §4), but
+that trigger is not built yet. Until then the schedule is the only one,
+and it stays afterwards as the catch-up for missed notifications. Its cost
+is one listing per folder per pass; a file is read only when its date or
+size changed.
+
+How a pass works, step by step: the connector's README,
+[A collective's pull](https://github.com/nicolasdb/solid-css-overlay/blob/main/mcp-connector/README.md#a-collectives-pull).
+
+The backoffice does not show what was collected yet. The record is
+`collective/snapshots/sources.ttl` on the collective's pod (ADR 006 §10);
+Collectives → New is the next slice.
 
 ## Undo
 
 Nothing already collected is ever removed, by either side.
 
 - **Delete a file** from your folder: the collective marks it as removed and
-  keeps the copies it made.
+  keeps the copies it made. Putting the same file back changes nothing; a
+  changed one is copied again.
 - **Stop sharing** asks first what the folder's rules become, each choice
   in words: who can open it after, who loses or gains access.
   - *Keep everything else as it is* (the default): only the collective's

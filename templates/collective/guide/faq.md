@@ -5,9 +5,20 @@
 > (`guide/faq.md`), lisible sans compte.
 
 **Que se passe-t-il quand je dépose un fichier dans mon dossier partagé ?**
-Il est publié au collectif. Au pull suivant, l'agent commun en fait un
-instantané daté. Il le confronte ensuite aux principes, puis l'ajoute au
-graphe que tous les membres interrogent.
+Il est publié au collectif, sans rien envoyer de votre côté. L'agent commun
+passe sur votre dossier à intervalle régulier (toutes les quelques minutes).
+Au passage suivant, il en fait un instantané daté et, si le collectif a un
+salon, y poste un message qui vous nomme avec le nom du fichier, jamais son
+contenu. Un fichier redéposé à l'identique ne donne ni instantané ni
+message : l'agent compare le contenu, pas la date. À terme, l'agent le
+confronte aux principes, puis l'ajoute au graphe que tous les membres
+interrogent.
+
+**À quoi sert l'annonce dans la boîte du collectif (`inbox/`) ?**
+Elle dit une seule fois au collectif : « suivez ce dossier ». Le backoffice
+l'envoie quand vous partagez le dossier, pas à chaque fichier. La boîte du
+collectif contient donc une annonce par dossier partagé, pas une par
+fichier. Les fichiers ajoutés ensuite sont trouvés par le passage régulier.
 
 **Puis-je retirer ce que j'ai partagé ?**
 Vous pouvez couper l'accès pour la suite à tout moment. Ce qui a déjà été
@@ -15,8 +26,11 @@ tiré reste au collectif : comme le dentifrice, ce qui est sorti du tube n'y
 retourne pas. Ne déposez donc que ce que vous avez décidé de publier.
 
 **Qui lit mon dossier partagé ?**
-L'agent commun du collectif, et lui seul. Chaque lecture laisse une trace que
-vous pouvez consulter depuis votre compte.
+Côté collectif, son agent commun, et lui seul. Il ne lit un fichier que s'il
+a changé, et n'écrit rien sur votre pod. Sa trace est la provenance de
+chaque instantané, sur le pod du collectif. Un journal des accès tenu par le
+fournisseur, consultable depuis votre compte, est prévu mais pas encore
+disponible.
 
 **Mon document a reçu un 🟧 ou un 🟥. Ai-je fait une erreur ?**
 Non. Ce n'est ni un avertissement ni une sanction ; ce n'est pas un carton
@@ -28,7 +42,7 @@ de vous.
 
 **Mon document n'apparaît pas dans le graphe.**
 Plusieurs causes possibles :
-- le pull n'a pas encore eu lieu ;
+- le passage suivant n'a pas encore eu lieu ;
 - le fichier est binaire (PDF, image…) et attend un traitement ultérieur ;
 - votre dossier n'a pas encore été partagé et annoncé au collectif.
 
