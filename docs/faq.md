@@ -100,8 +100,8 @@ schedule stays as the catch-up. → [Sharing](explanation/sharing.md#after-you-s
 
 **How do I know what happened to what I shared?**
 A message in the collective's channel, when it has one, names you and each
-new file. The record is on the collective's pod; the backoffice does not show
-it yet. → [Sharing](explanation/sharing.md#after-you-share)
+new file. The backoffice shows it in Collectives → New, in the collective's
+page: what was collected lately, newest first. → [Sharing](explanation/sharing.md#after-you-share)
 
 **If I edit a file, what happens?**
 The agent copies the whole changed file again (only that file) and runs the

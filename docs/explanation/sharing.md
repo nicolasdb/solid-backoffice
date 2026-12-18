@@ -83,9 +83,11 @@ size changed.
 How a pass works, step by step: the connector's README,
 [A collective's pull](https://github.com/nicolasdb/solid-css-overlay/blob/main/mcp-connector/README.md#a-collectives-pull).
 
-The backoffice does not show what was collected yet. The record is
-`collective/snapshots/sources.ttl` on the collective's pod (ADR 006 §10);
-Collectives → New is the next slice.
+Members see what was collected in Collectives → New: one line per file or
+pad, newest first, with who shared it and when, and the unseen ones marked.
+The record is `collective/snapshots/sources.ttl` on the collective's pod
+(ADR 006 §10), and pads saved to `snapshots/pad/`. "Seen" stays in this
+browser: another browser starts again, with the last 7 days as new.
 
 ## Undo
 

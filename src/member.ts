@@ -2,7 +2,8 @@
  * A collective's tab, for someone who belongs to it or has asked to
  * (layout A, "a member's view" in docs/layout-brief.md): sharing first,
  * because it is what a member comes back for, then the membership itself with
- * a quiet Leave.
+ * a quiet Leave. Above sharing, when it collects shared folders: what it
+ * collected lately (src/news-view.ts).
  *
  * Beside them (L4): the collective's members, from its roster, which a
  * member may read once accepted; and its agent, the one WebID the folder is
@@ -33,6 +34,7 @@ import { esc, toast } from "./ui/patterns";
 import { bindButton, run, stepProgress } from "./bind";
 import { answerLabel, answerPill, bindCopy, collectiveHead, copyable, INBOX_NOTE, stateLabel, statePill } from "./steps";
 import { trimAddress } from "./ui/address";
+import { renderNewsSection, unseenIds } from "./news-view";
 import type { CollectiveView, ViewContext } from "./onboarding";
 
 export interface RosterMember {
@@ -313,6 +315,9 @@ export function renderMemberView(view: CollectiveView, i: number, roster: Roster
       <p class="step-error error" role="alert" hidden></p>
     </section>`;
 
+  // What it collected lately, first: what a member comes back for (src/news-view.ts).
+  const news = state === "member" ? renderNewsSection(view.news, collective.configUrl, unseenIds(view.news, webId, collective.group), String(i)) : "";
+
   return `
     ${collectiveHead(
       collective.name,
@@ -320,7 +325,7 @@ export function renderMemberView(view: CollectiveView, i: number, roster: Roster
       `<p class="meta">Its address: ${copyable(collective.configUrl, "Address copied.", trimAddress(collective.configUrl, webId))}</p>`
     )}
     <div class="member-grid">
-      <div class="stack">${sharing}${membership}</div>
+      <div class="stack">${news}${sharing}${membership}</div>
       <aside class="stack">${membersCard(collective, roster, webId, state === "pending")}${
         collective.agent && (collective.sharing || published) ? agentCard(collective.agent) : ""
       }</aside>
