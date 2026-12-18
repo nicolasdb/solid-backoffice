@@ -6,6 +6,13 @@ an instance pins it in `instance-template/.env`.
 
 ## Unreleased
 
+- **Collectives → New shows what a collective collected lately.** Three
+  unseen items at the top of a collective's page, "See all" at
+  `#/c/<address>/new` (newest first, "Mark all as seen"), a pill on its card
+  and a dot on the tab. It reads `snapshots/sources.ttl` and
+  `snapshots/pad/`; "seen" stays in this browser, and a new browser shows the
+  last 7 days. Read only. A pad is one line (no history or author).
+
 - **Followed tells apart folders with the same name.** The side list's
   second line, "read with your WebID" on every entry, now names the pod
   each address is on ("openfab", "mom-team", "your pod"), and so does the
