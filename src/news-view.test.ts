@@ -72,6 +72,7 @@ describe("what a collective collected lately", () => {
     expect(file.querySelector(".news-source")!.getAttribute("href")).toBe(`#/f/${encodeURIComponent(item(2).sourceUrl!)}`);
     expect(file.textContent).toContain("Original on ana's pod");
     expect(pad.querySelector(".news-source")!.getAttribute("href")).toBe("https://pad.example/p/agenda");
+    expect(pad.textContent).not.toContain("pad · pad");
     expect(el.querySelector(".crumbs a[href^='#/c/']")!.textContent).toBe("HyperScope");
   });
 
