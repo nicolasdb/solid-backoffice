@@ -4,7 +4,7 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
-## Unreleased
+## 0.7.0 — 2026-12-23
 
 - **Joining a collective by its name.** "Join a collective" also takes a name
   ("vulca") or a link to its place on the map
@@ -16,6 +16,7 @@ an instance pins it in `instance-template/.env`.
 - **Instance**: `instance.json` takes an optional `directory`, the base address
   of the map that answers (`"https://mapsofmaking.org/"`; it must serve
   `api/collectives`). Without it nothing changes: a link or an address only.
+  Bump the pinned version, and add `directory` to turn the search on.
 
 ## 0.6.3 — 2026-12-18
 
