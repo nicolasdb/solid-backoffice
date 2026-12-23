@@ -78,7 +78,7 @@ export function renderWelcome(app: HTMLElement, options: WelcomeOptions): void {
     : null;
 
   app.innerHTML = renderLanding({
-    copy: landingCopy(invitation, provider),
+    copy: landingCopy(invitation, provider, instance().directory !== null),
     invitation,
     panel: mode === "signup" && provider ? signUpForm(provider, message) : signInForm(provider, message),
     switchLabel,

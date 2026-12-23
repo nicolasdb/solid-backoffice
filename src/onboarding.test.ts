@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 /**
  * The screen's own logic: which step offers what, and the ORDER of writes —
@@ -175,6 +175,7 @@ vi.mock("./lib/news", () => ({
 const { renderMembership } = await import("./onboarding");
 const { authFetch } = await import("./lib/auth");
 const { captureInvite } = await import("./invite");
+const { loadInstance } = await import("./instance");
 const tab = (c: { configUrl: string }) => `#/c/${encodeURIComponent(c.configUrl)}`;
 
 /** Arrive through an invitation link, as a newcomer would. */
@@ -765,6 +766,151 @@ describe("layout A — tabs", () => {
     expect(own.textContent).toContain("Members");
     expect(own.querySelector(".crumbs")!.textContent!.replace(/\s+/g, " ").trim()).toBe("Collectives / HyperScope");
     expect(own.querySelector('.tab[aria-current="page"]')!.textContent).toContain("Collectives");
+  });
+});
+
+describe("joining by name — the instance's directory", () => {
+  const HS = { id: "network_hs", name: "HyperScope", description: "Research", collective: COLLECTIVE.configUrl };
+  const setDirectory = (directory: string | null) =>
+    loadInstance((async () => new Response(JSON.stringify({ directory }))) as unknown as typeof fetch);
+  const asked = vi.fn(async (_url: string, _init?: RequestInit): Promise<Response> => found(HS));
+  const found = (...collectives: unknown[]) => new Response(JSON.stringify({ collectives }));
+  const settle = async () => {
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  };
+  const field = (app: HTMLElement) => app.querySelector<HTMLInputElement>("#address")!;
+  const submit = (app: HTMLElement) => app.querySelector<HTMLButtonElement>("#find-form button")!;
+  const errorOf = (app: HTMLElement) => app.querySelector<HTMLElement>(".join-row .step-error")!;
+  const picks = (app: HTMLElement) => [...app.querySelectorAll<HTMLButtonElement>("#find-results [data-pick]")];
+  async function look(app: HTMLElement, text: string): Promise<void> {
+    field(app).value = text;
+    submit(app).click();
+    await settle();
+  }
+
+  beforeEach(async () => {
+    sessionStorage.clear();
+    asked.mockReset();
+    asked.mockImplementation(async () => found(HS));
+    vi.stubGlobal("fetch", asked);
+    await setDirectory("https://map.example/");
+  });
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    await setDirectory(null);
+  });
+
+  it("promises no name, and asks nobody, without a directory", async () => {
+    await setDirectory(null);
+    const app = await render("#/c");
+    expect(field(app).type).toBe("url");
+    expect(app.querySelector(".join-row")!.textContent).not.toMatch(/name/i);
+    field(app).value = "vulca";
+    app.querySelector("#find-form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    expect(errorOf(app).textContent).toContain("starts with https://");
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("asks on submit only, shows even a single match, and joins nothing until asked to", async () => {
+    const app = await render("#/c");
+    field(app).value = "hyper";
+    field(app).dispatchEvent(new Event("input"));
+    await settle();
+    expect(asked).not.toHaveBeenCalled();
+    submit(app).click();
+    await settle();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked.mock.calls[0][0]).toBe("https://map.example/api/collectives?q=hyper");
+    const results = app.querySelector("#find-results")!;
+    expect(results.textContent).toContain("HyperScope");
+    expect(results.textContent).toContain("Research");
+    expect(results.textContent).toContain("pod.example");
+    expect(document.activeElement).toBe(results.querySelector("h3"));
+    expect(app.querySelector("#join-0")).toBeNull();
+    picks(app)[0].click();
+    await settle();
+    expect(app.querySelector("#join-0")).not.toBeNull();
+    expect(sessionStorage.getItem("solid-backoffice.invite")).toBe(COLLECTIVE.configUrl);
+    expect(calls).toEqual([]);
+  });
+
+  it("opens an invitation link without asking the directory", async () => {
+    const app = await render("#/c");
+    await look(app, `https://backoffice.example/?collective=${COLLECTIVE.configUrl}`);
+    expect(app.querySelector("#join-0")).not.toBeNull();
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("takes only the very place a map link shows", async () => {
+    const app = await render("#/c");
+    asked.mockImplementation(async () => found({ ...HS, id: "network_other" }, HS));
+    await look(app, "https://map.example/?space=network_hs");
+    expect(asked.mock.calls[0][0]).toBe("https://map.example/api/collectives?q=network_hs");
+    expect(picks(app)).toHaveLength(1);
+    await look(app, "https://map.example/?space=hs");
+    expect(picks(app)).toHaveLength(0);
+    expect(errorOf(app).textContent).toContain("is not a collective you can ask to join");
+  });
+
+  it("says what went wrong, each its own way, and lets the person try again", async () => {
+    const app = await render("#/c");
+    const says = async (text: string, reply: () => Promise<Response>, words: string) => {
+      asked.mockImplementation(reply);
+      await look(app, text);
+      expect(errorOf(app).hidden).toBe(false);
+      expect(errorOf(app).textContent).toContain(words);
+      expect(errorOf(app).textContent).toContain("invitation link");
+      expect(submit(app).disabled).toBe(false);
+      expect(field(app).readOnly).toBe(false);
+      expect(document.activeElement).toBe(field(app));
+    };
+    await says("nope", async () => found(), "knows no collective called “nope”");
+    await says("nope", async () => { throw new TypeError("Failed to fetch"); }, "could not be reached");
+    await says("nope", async () => new Response("<html>"), "cannot be used");
+    asked.mockClear();
+    await says("n", async () => found(HS), "at least two letters");
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("escapes what the directory says", async () => {
+    const app = await render("#/c");
+    asked.mockImplementation(async () => found({ ...HS, name: "<img src=x>", description: "<script>1</script>" }));
+    await look(app, "hyper");
+    const results = app.querySelector("#find-results")!;
+    expect(results.querySelector("img, script")).toBeNull();
+    expect(results.textContent).toContain("<img src=x>");
+  });
+
+  it("takes one question at a time, and drops results once the text changes", async () => {
+    const app = await render("#/c");
+    let answerNow!: (r: Response) => void;
+    asked.mockImplementation(() => new Promise((r) => (answerNow = r)));
+    await look(app, "hyper");
+    expect(submit(app).disabled).toBe(true);
+    expect(field(app).readOnly).toBe(true);
+    submit(app).click();
+    await settle();
+    expect(asked).toHaveBeenCalledTimes(1);
+    answerNow(found(HS));
+    await settle();
+    expect(picks(app)).toHaveLength(1);
+    expect(submit(app).disabled).toBe(false);
+    field(app).dispatchEvent(new Event("input"));
+    expect(picks(app)).toHaveLength(0);
+  });
+
+  it("keeps the other matches when the one picked cannot be opened", async () => {
+    const app = await render("#/c");
+    asked.mockImplementation(async () => found({ ...HS, name: "Gone", collective: "https://pod.example/gone/collective.ttl" }, HS));
+    await look(app, "hyper");
+    picks(app)[0].click();
+    await settle();
+    expect(errorOf(app).textContent).toContain("not a collective");
+    expect(picks(app).map((b) => b.disabled)).toEqual([false, false]);
+    picks(app)[1].click();
+    await settle();
+    expect(app.querySelector("#join-0")).not.toBeNull();
   });
 });
 

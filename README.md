@@ -74,7 +74,7 @@ What an instance brings, all read at run time:
 
 | Path in the container | What | From |
 |---|---|---|
-| `/instance.json` | the login field's default, the sign-up provider (or `null`), upload limits per server ([`src/instance.ts`](src/instance.ts)) | mounted |
+| `/instance.json` | the login field's default, the sign-up provider (or `null`), upload limits per server, the map that finds a collective by name (`directory`, none by default) ([`src/instance.ts`](src/instance.ts)) | mounted |
 | `/skin.css`, `/fonts/skin/` | the vertical's look, loaded after the kit's theme | mounted |
 | `/id.jsonld` | the Client ID Document: the consent page names this deploy | written at start from `PUBLIC_URL` |
 

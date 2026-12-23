@@ -80,6 +80,19 @@
 
 .find-row .field { flex: 1 1 18rem; max-width: none; }
 .find-row input { background: var(--surface-recessed); }
+/* What the directory found: one line each, its address said under its name. */
+.find-title { margin: 0 0 var(--space-2); font-size: var(--text-body); font-weight: 600; }
+.find-matches { list-style: none; margin: 0; padding: 0; }
+.find-matches li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: var(--border-width) solid var(--border-subtle);
+}
+.find-match { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.find-matches button { flex: none; }
 
 /* "You": one card, one line per step; open a line to change it. */
 .you-card {

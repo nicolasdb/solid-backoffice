@@ -35,6 +35,12 @@ Send it however you like (mail, chat, a page on your website). What it does:
 Without an invitation, `/` alone shows the backoffice's own welcome page,
 which says that joining starts with a collective's invitation link.
 
+Where the instance names a map (`directory` in `/instance.json`), someone
+signed in can also type the collective's name, or paste the link to its
+place on that map, into the same field. The map answers with the collectives
+it shows; yours is among them when its description is public and names an
+inbox.
+
 ## The collective's own welcome words (optional)
 
 The invited welcome page has a title and a paragraph at the top. By default

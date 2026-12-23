@@ -9,6 +9,7 @@ const mom = {
   defaultIdentifier: "https://pod.mapsofmaking.org/",
   signupProvider: "https://pod.mapsofmaking.org/",
   uploadLimits: { "https://pod.mapsofmaking.org": 104857600 },
+  directory: "https://mapsofmaking.org/",
 };
 
 describe("parseInstance", () => {
@@ -28,6 +29,14 @@ describe("parseInstance", () => {
 
   it("gives the provider its trailing slash: it is compared as a WebID prefix", () => {
     expect(parseInstance({ signupProvider: "https://pod.example.org" }).signupProvider).toBe("https://pod.example.org/");
+  });
+
+  it("names no directory by default, and refuses one that is not an http(s) URL", () => {
+    expect(DEFAULT_INSTANCE.directory).toBeNull();
+    expect(parseInstance({ directory: null }).directory).toBeNull();
+    expect(parseInstance({ directory: "javascript:alert(1)" }).directory).toBeNull();
+    expect(parseInstance({ directory: 3 }).directory).toBeNull();
+    expect(parseInstance({ directory: "https://example.org/map" }).directory).toBe("https://example.org/map/");
   });
 
   it("keys upload limits by origin, which is how files.ts looks them up", () => {
