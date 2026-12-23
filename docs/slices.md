@@ -4,7 +4,13 @@ Each slice is usable on its own and is tested by a real person before the next
 one starts. The order follows who is waiting: new members first, then the admin
 who accepts them, then everyone's daily work.
 
-## Where we are (18 Dec 2026)
+## Where we are (23 Dec 2026)
+
+**23 Dec 2026.** 0.7.0: "Join a collective" takes a name or a link to a
+place on the map, where the instance names a map (`directory` in
+`/instance.json`); the map's own cards link here with "Request to join"
+(#95). Checked locally against test pods; a signed-in join between the two
+live sites is not run yet ([manual tests](manual-tests.md), "Join by name").
 
 **18 Dec 2026.** 0.6.3: Collectives → New. A collective you belong to, or run,
 shows what it collected lately: the three newest unseen items at the top of
