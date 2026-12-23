@@ -1113,3 +1113,19 @@ pills. A pad's line read "pad · pad · yesterday", fixed in #92. Every click
 was slow, which was his network: about 500 ms round trip to any host,
 while the pod servers answer in 50 to 120 ms. Not run: step 3, step 4's
 signed-out case, and the check at 1541×751 and on a phone.
+
+## Join by name · the instance's directory
+
+Not yet run. Needs `directory` in `/instance.json` and a map that serves
+`api/collectives`; a member account and the browser's network panel.
+
+1. Collectives, "Join a collective": load the page and type "vulca" without
+   submitting. Nothing goes to the map. Submit: one request, `?q=vulca`, no
+   cookie and no Authorization header.
+2. The match shows its name, description and host; "Choose" brings up "Join
+   Vulca", and nothing is sent until "Ask to join".
+3. `https://<the map>/?space=network_vulca` finds the same one. An invitation
+   link goes straight to "Join …", with no request to the map.
+4. A name nobody has, then the network cut: two different messages, each
+   offering the invitation link.
+5. Without `directory`: the field asks for an address or a link, as before.

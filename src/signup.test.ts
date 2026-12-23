@@ -27,6 +27,7 @@ vi.mock("./lib/css-account", async (importOriginal) => {
 const { renderWelcome } = await import("./signup");
 const { authFetch } = await import("./lib/auth");
 const { setInvite } = await import("./invite");
+const { loadInstance } = await import("./instance");
 const PROVIDER = "https://pod.example/";
 
 function render(provider: string | null = PROVIDER): HTMLElement {
@@ -179,6 +180,15 @@ describe("the landing", () => {
     expect(app.textContent).toContain("Open the invitation link its people send you");
     expect(app.querySelector("#how")).not.toBeNull();
     expect(app.querySelector(".ladder")!.textContent).toContain("A COLLECTIVE");
+  });
+
+  it("says a collective can be looked up by name where the instance has a directory", async () => {
+    const set = (directory: string | null) =>
+      loadInstance((async () => new Response(JSON.stringify({ directory }))) as unknown as typeof fetch);
+    expect(render().textContent).not.toContain("by name");
+    await set("https://map.example/");
+    expect(render().textContent).toContain("Look it up by name once you are signed in");
+    await set(null);
   });
 
   it("names the collective once its config.ttl is read, keeping what was typed", async () => {

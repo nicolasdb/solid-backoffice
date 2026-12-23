@@ -58,7 +58,9 @@ one changes, change the other. Never point it at the real provider.
 - `src/config.ts` — what is the app's own (`APP_NAME`, `SESSION_ID`); what
   an instance sets is `/instance.json` (`src/instance.ts`, ADR 011). **No collective is listed in the
   app**: a person sees the collectives their profile's `org:memberOf` links
-  lead to, plus an invitation (`?collective=`) or a pasted address. The
+  lead to, plus an invitation (`?collective=`), a pasted address, or a name
+  they look up in the instance's `directory` (`src/lib/directory.ts`: on
+  submit only, never at load, never with `authFetch`). The
   collective's IRI is `config.ttl#<name>`, which is also the group IRI, so
   the link from a profile dereferences to its description (`docs/examples/`).
 - `src/lib/acl.ts` — WAC, per solid-kit ADR 003: parsed with a real Turtle

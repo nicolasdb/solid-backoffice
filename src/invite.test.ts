@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { appLink, captureRoute, collectiveFromInput, linkFace, openFromInput, takeRoute } from "./invite";
+import { appLink, captureRoute, collectiveFromInput, linkFace, openFromInput, readFindInput, takeRoute } from "./invite";
 
 describe("a collective link opened before sign-in", () => {
   const hash = `#/c/${encodeURIComponent("https://pod.example/hs/config.ttl")}/new`;
@@ -58,5 +58,45 @@ describe("a link that opens something shared, signed in", () => {
 
   it("shows the app's host and the address's tail", () => {
     expect(linkFace(appLink("open", "https://pod.example/xavier/shared/notes.md"), "open")).toMatch(/\/\?open=…\/shared\/notes\.md$/);
+  });
+});
+
+describe("what someone types to join", () => {
+  const MAP = "https://map.example/";
+  const address = "https://vulca.pod.example/collective.ttl";
+  const read = (text: string) => readFindInput(text, MAP);
+
+  it("takes an invitation link or an address as the address, never as a question", () => {
+    expect(read(` https://backoffice.example/?collective=${address} `)).toEqual({ kind: "address", address });
+    expect(read(address)).toEqual({ kind: "address", address });
+    // Mistyped: still not something to send to the directory.
+    expect(read(`ttps://backoffice.example/?collective=${address}`).kind).toBe("address");
+    expect(read("https://not a url").kind).toBe("address");
+  });
+
+  it("reads a host with a path as an address missing its https://", () => {
+    expect(read("vulca.pod.example/collective.ttl")).toEqual({ kind: "address", address });
+    expect(read(`backoffice.example/?collective=${address}`)).toEqual({ kind: "address", address });
+    expect(read("map.example/?space=network_vulca")).toEqual({ kind: "id", id: "network_vulca" });
+  });
+
+  it("reads a place on the directory's own map, and no other site's", () => {
+    expect(read("https://map.example/?space=network_vulca")).toEqual({ kind: "id", id: "network_vulca" });
+    expect(read("https://evil.example/?space=network_vulca").kind).toBe("address");
+    expect(read("https://map.example/").kind).toBe("address");
+  });
+
+  it("takes anything else as a name", () => {
+    for (const name of ["vulca", "Make.it", "Fab Lab / Brussels", "Maker: lab", "St. Mary's"]) {
+      expect(read(` ${name} `)).toEqual({ kind: "name", query: name });
+    }
+  });
+
+  it("knows only addresses without a directory", () => {
+    expect(readFindInput("vulca", null)).toEqual({ kind: "address", address: "vulca" });
+    expect(readFindInput("https://map.example/?space=network_vulca", null)).toEqual({
+      kind: "address",
+      address: "https://map.example/?space=network_vulca",
+    });
   });
 });

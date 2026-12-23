@@ -33,8 +33,9 @@ of scope. → [Membership](explanation/membership.md#roles)
 ## Collectives
 
 **How does the app know which collectives to show me?**
-From your profile (`org:memberOf`), an invitation link, or an address you
-paste. Nothing is built in. → [Membership](explanation/membership.md#roles)
+From your profile (`org:memberOf`), an invitation link, an address you
+paste, or a name you look up where the instance has a directory. Nothing is
+built in. → [Membership](explanation/membership.md#roles)
 
 **How do I run a collective?**
 Sign in as the collective's own account. → [Membership](explanation/membership.md#roles)

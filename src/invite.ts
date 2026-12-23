@@ -116,6 +116,40 @@ export function collectiveFromInput(text: string): string {
   }
 }
 
+/** What the "Join a collective" field holds: an address to open, or something to ask the directory. */
+export type FindInput =
+  | { kind: "address"; address: string }
+  | { kind: "name"; query: string }
+  /** A place on the directory's map (`?space=`): only that very one will do. */
+  | { kind: "id"; id: string };
+
+/**
+ * Sorts what someone typed. Without a directory everything is an address, as
+ * `collectiveFromInput` reads it. With one, only its own `?space=` links and
+ * words that are no address go to it: an invitation link, even a mistyped one,
+ * is never sent there. A host followed by a path and no scheme
+ * ("vulca.pod.example/collective.ttl") is an address missing its https://; a
+ * dot alone is not enough ("Make.it" is a name).
+ */
+export function readFindInput(text: string, directory: string | null): FindInput {
+  const trimmed = text.trim();
+  if (!directory) return { kind: "address", address: collectiveFromInput(trimmed) };
+  const bareHost = /^[\w-]+(\.[\w-]+)*\.[a-z][a-z0-9-]+(:\d+)?[/?]\S*$/i.test(trimmed);
+  const typed = bareHost ? `https://${trimmed}` : trimmed;
+  if (!/^https?:/i.test(typed) && !typed.includes("://")) return { kind: "name", query: typed };
+  const address = collectiveFromInput(typed);
+  if (address === typed) {
+    try {
+      const url = new URL(typed);
+      const id = url.searchParams.get("space")?.trim();
+      if (id && url.origin === new URL(directory).origin) return { kind: "id", id };
+    } catch {
+      /* not an address: the form says so */
+    }
+  }
+  return { kind: "address", address };
+}
+
 export function pendingInvite(): string | null {
   try {
     return sessionStorage.getItem(INVITE_KEY);

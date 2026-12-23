@@ -21,11 +21,13 @@ import {
 } from "./lib/collective";
 import { ensureInbox } from "./lib/newcomer";
 import { announce } from "./ui/a11y";
-import { esc, renderError, toast } from "./ui/patterns";
+import { esc, mountPending, renderError, toast } from "./ui/patterns";
 import { bindButton, bindForm } from "./bind";
 import { bindFinishMove, finishMoveStep, runSummary, type RunView } from "./admin";
 import { bindSetup, renderSetupStep } from "./setup-view";
-import { collectiveFromInput, pendingInvite, setInvite } from "./invite";
+import { pendingInvite, readFindInput, setInvite, type FindInput } from "./invite";
+import { instance } from "./instance";
+import { findCollectives, type Match } from "./lib/directory";
 import { routeHref } from "./router";
 import { answerLabel, answerPill, declared, INBOX_NOTE, stateLabel, statePill, step } from "./steps";
 import { unseenIds } from "./news-view";
@@ -79,21 +81,7 @@ export function bindCollectives(app: HTMLElement, data: Loaded, ctx: ViewContext
   const { profile, collectives, broken } = data;
   if (data.halfMoved) bindFinishMove(app, data.halfMoved.before, webId, rerender);
 
-  bindForm(app, "#find-form", async (form) => {
-    const address = collectiveFromInput((form.elements.namedItem("address") as HTMLInputElement).value);
-    if (!isValidWebId(address)) throw new Error("An invitation link or a collective's address starts with https:// and has no spaces.");
-    // Load it now, so a wrong address fails here, next to the field.
-    const found = await loadCollective(address);
-    // One you already run or belong to: say so, instead of a silent re-render.
-    const already = alreadyJoined(found, data);
-    if (already) {
-      toast(already);
-      announce(already);
-      form.reset();
-      return;
-    }
-    setInvite(address);
-  }, rerender);
+  bindFind(app, data, rerender);
 
   bindSetup(app, ctx);
 
@@ -222,19 +210,143 @@ function renderBroken(entry: Loaded["broken"][number]): string {
   });
 }
 
+/** Joining starts here: an address opens at once, a name shows what the directory knows to pick from. */
+function bindFind(app: HTMLElement, data: Loaded, rerender: () => void): void {
+  const form = app.querySelector<HTMLFormElement>("#find-form");
+  if (!form) return;
+  const input = form.elements.namedItem("address") as HTMLInputElement;
+  const submit = form.querySelector<HTMLButtonElement>("button")!;
+  const results = app.querySelector<HTMLElement>("#find-results")!;
+
+  // One question at a time: while one runs, the text it is about cannot
+  // change and no other button of this step answers.
+  const alone = async (action: () => Promise<void>) => {
+    const buttons = [submit, ...results.querySelectorAll("button")];
+    const lock = (on: boolean) => {
+      input.readOnly = on;
+      buttons.forEach((b) => (b.disabled = on));
+    };
+    lock(true);
+    try {
+      await action();
+    } catch (err) {
+      lock(false);
+      throw err;
+    }
+  };
+
+  const open = async (address: string) => {
+    if (!isValidWebId(address)) throw new Error("An invitation link or a collective's address starts with https:// and has no spaces.");
+    // Load it now, so a wrong address fails here, next to the field.
+    const found = await loadCollective(address);
+    // One you already run or belong to: say so, instead of a silent re-render.
+    const already = alreadyJoined(found, data);
+    if (already) {
+      toast(already);
+      announce(already);
+      form.reset();
+      return;
+    }
+    setInvite(address);
+  };
+
+  // Results are about the text that was submitted: changed, they go.
+  input.addEventListener("input", () => results.replaceChildren());
+
+  let listed = false;
+  bindForm(app, "#find-form", (form) => alone(async () => {
+    listed = false;
+    const { directory } = instance();
+    const typed = readFindInput(input.value, directory);
+    results.replaceChildren();
+    if (typed.kind === "address") return open(typed.address);
+    const stop = mountPending(results, "Looking it up…");
+    let matches: Match[];
+    try {
+      matches = await lookUp(directory!, typed); // without a directory, everything is an address
+    } catch (err) {
+      results.replaceChildren();
+      input.focus();
+      throw err;
+    } finally {
+      stop();
+    }
+    listed = true;
+    // Gone to another tab meanwhile: nothing to show, and no focus to take.
+    if (!form.isConnected) return;
+    results.innerHTML = renderMatches(matches);
+    input.readOnly = false;
+    submit.disabled = false;
+    results.querySelectorAll<HTMLButtonElement>("[data-pick]").forEach((button) =>
+      bindButton(button, () => alone(() => open(button.dataset.pick!)), rerender)
+    );
+    results.querySelector<HTMLElement>("h3")!.focus();
+  }), () => {
+    if (!listed) rerender();
+  });
+}
+
+/** The directory's matches, or an Error saying what to do when there is none. */
+async function lookUp(directory: string, typed: Exclude<FindInput, { kind: "address" }>): Promise<Match[]> {
+  const host = new URL(directory).host;
+  if (typed.kind === "id") {
+    // The directory also searches names: another collective is not the place this link shows.
+    const matches = (await findCollectives(directory, typed.id)).filter((m) => m.id === typed.id);
+    if (!matches.length) throw new Error(`The place this link shows on ${host} is not a collective you can ask to join there. If you know its people, paste the invitation link they send you.`);
+    return matches;
+  }
+  if (typed.query.length < 2) throw new Error("Write at least two letters of its name, or paste its invitation link.");
+  const matches = await findCollectives(directory, typed.query);
+  if (!matches.length) throw new Error(`${host} knows no collective called “${typed.query}” that you can ask to join. Check the spelling, or paste the invitation link its people send you.`);
+  return matches;
+}
+
+/** The host is shown because the name is only what the directory says: the address is who it is. */
+function renderMatches(matches: Match[]): string {
+  return `
+    <h3 class="find-title" tabindex="-1">${matches.length === 1 ? "One collective found" : `${matches.length} collectives found`}</h3>
+    <ul class="find-matches">${matches
+      .map(
+        (m) => `
+      <li>
+        <div class="find-match">
+          <strong>${esc(m.name)}</strong>
+          ${m.description ? `<span>${esc(m.description)}</span>` : ""}
+          <span class="meta">${esc(new URL(m.address).host)}</span>
+        </div>
+        <button type="button" class="ghost" data-pick="${esc(m.address)}">Choose<span class="visually-hidden"> ${esc(m.name)}, ${esc(new URL(m.address).host)}</span></button>
+      </li>`
+      )
+      .join("")}</ul>`;
+}
+
+/** Names are promised only where a directory answers them. */
+function findField(directory: string | null): string {
+  if (!directory) {
+    return `
+          <label for="address">Its address, or the invitation link it sent you</label>
+          <input id="address" name="address" type="url"
+                 placeholder="https://…?collective=…" required />`;
+  }
+  return `
+          <label for="address">Its name, or the invitation link it sent you</label>
+          <input id="address" name="address" type="text" autocapitalize="none" autocomplete="off" spellcheck="false"
+                 aria-describedby="address-hint" required />`;
+}
+
 function stepFindCollective(first: boolean): string {
+  const { directory } = instance();
   return `
     <section class="step is-quiet join-row">
       <h2 class="step-title">${first ? "Join a collective" : "Join another collective"}</h2>
       <form id="find-form" class="find-row">
-        <div class="field">
-          <label for="address">Its address, or the invitation link it sent you</label>
-          <input id="address" name="address" type="url"
-                 placeholder="https://…?collective=…" required />
+        <div class="field">${findField(directory)}
         </div>
         <button type="submit" class="ghost">Look it up</button>
       </form>
+      ${directory ? `<p class="hint" id="address-hint">A name is looked up on ${esc(new URL(directory).host)}. A link to its place on that map works too, and so does its address.</p>` : ""}
       <p class="step-error error" role="alert" hidden></p>
+      <div id="find-results"></div>
     </section>`;
 }
 
