@@ -72,8 +72,64 @@ const date = (value: string | undefined) => {
  * two subjects (a list another app wrote half in each), is read once, the
  * first one kept. A term in both namespaces reads its `sc:` value.
  */
+/**
+ * An address as Turtle can hold it. N3's Writer puts an IRI between <> as it
+ * is, so an address with a space ("…/test folder/", followed before follow()
+ * encoded it) made the whole file unreadable: every later follow failed with
+ * 'Unexpected "<https://…/test" on line 20' (live, 2026-12-16).
+ */
+function asIri(address: string): string {
+  try {
+    return new URL(address).href;
+  } catch {
+    return address;
+  }
+}
+
+/**
+ * A list written before asIri existed: spaces inside an http(s) IRI become
+ * %20, so it reads again and the next write saves it fixed. Only tried once
+ * the plain parse has failed.
+ */
+function repairIris(turtle: string): string {
+  return turtle.replace(/<(https?:\/\/[^<>"\n]*)>/g, (_, iri: string) => `<${iri.replace(/ /g, "%20")}>`);
+}
+
+/**
+ * The list is on the pod but does not parse. Nothing reads it as empty and
+ * nothing writes over it: every write parses it first (changeFollowing), so
+ * following waits until the file is fixed (solid-backoffice#81).
+ */
+export interface UnreadableListError extends Error {
+  code: "unreadable-list";
+  line: number | null;
+}
+
+function unreadableList(err: unknown): UnreadableListError {
+  const detail = err instanceof Error ? err.message : String(err);
+  const line = Number(detail.match(/on line (\d+)/)?.[1]) || null;
+  const out = new Error(
+    `Your list of followed addresses cannot be read: settings/following.ttl has a mistake${line ? ` on line ${line}` : ""}. ` +
+      `Nothing in it was changed or lost, and following is paused until it reads again. (${detail})`
+  ) as UnreadableListError;
+  out.code = "unreadable-list";
+  out.line = line;
+  return out;
+}
+
 export function parseFollowing(turtle: string, docUrl: string): Followed[] {
-  const quads = new Parser({ baseIRI: docUrl }).parse(turtle);
+  let quads;
+  try {
+    quads = new Parser({ baseIRI: docUrl }).parse(turtle);
+  } catch (err) {
+    const repaired = repairIris(turtle);
+    if (repaired === turtle) throw unreadableList(err);
+    try {
+      quads = new Parser({ baseIRI: docUrl }).parse(repaired);
+    } catch {
+      throw unreadableList(err);
+    }
+  }
   const followed = scTerm("Followed");
   const subjects = new Set(
     quads.filter((q) => q.predicate.value === NS.rdf + "type" && followed.includes(q.object.value)).map((q) => q.subject.value)
@@ -109,7 +165,7 @@ export function serializeFollowing(entries: Followed[], docUrl: string): string 
   for (const f of entries) {
     const s = namedNode(docUrl + "#" + idFor(f.address));
     writer.addQuad(quad(s, namedNode(NS.rdf + "type"), namedNode(T.Followed)));
-    writer.addQuad(quad(s, namedNode(T.url), namedNode(f.address)));
+    writer.addQuad(quad(s, namedNode(T.url), namedNode(asIri(f.address))));
     writer.addQuad(quad(s, namedNode(T.title), literal(f.title)));
     if (f.excerpt) writer.addQuad(quad(s, namedNode(T.excerpt), literal(f.excerpt)));
     if (f.modified) writer.addQuad(quad(s, namedNode(T.modified), when(f.modified)));
@@ -225,14 +281,17 @@ function followError(code: FollowError["code"], message: string, status?: number
 export async function follow(podUrl: string, raw: string, now = new Date()): Promise<Followed> {
   // An address pasted without its scheme ("pod.example/shared/") is taken as https.
   const typed = raw.trim();
-  const address = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) || !typed ? typed : `https://${typed}`;
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) || !typed ? typed : `https://${typed}`;
   let parsed: URL;
   try {
-    parsed = new URL(address);
+    parsed = new URL(withScheme);
   } catch {
     throw followError("bad-address", "That is not an address: it starts with https://.");
   }
   if (!/^https?:$/.test(parsed.protocol)) throw followError("bad-address", "That is not an address: it starts with https://.");
+  // The address as an IRI: a folder named with a space ("test folder/") is
+  // kept as test%20folder/. Kept raw, it broke the whole list (below).
+  const address = parsed.href;
   if ((await readFollowing(podUrl)).some((f) => f.address === address)) {
     throw followError("already", "You already follow this address.");
   }

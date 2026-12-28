@@ -3,7 +3,8 @@
  * the tab the address bar names (src/router.ts) inside the shell
  * (src/shell.ts): Pods (src/places.ts), Collectives (src/collectives.ts; a
  * collective you belong to opens as src/member.ts, the one you run as
- * src/admin.ts), and You under the avatar (src/you.ts).
+ * src/admin.ts, and what either collected lately as src/news-view.ts), and
+ * You under the avatar (src/you.ts).
  *
  * Roles are read from the pods, never stored (docs/explanation/membership.md).
  * Every screen reads its state from the pods each time it renders, so someone
@@ -15,8 +16,7 @@ import { sharedWith } from "./lib/sharing";
 import { readChoices, type FolderChoices } from "./lib/shared-folders";
 import { setUpNewcomer } from "./lib/newcomer";
 import { forgetReads } from "./lib/read";
-import { discoverOidcIssuer, endAppSession, identities, switchTo } from "./lib/auth";
-import { orNull, readDescriptor } from "./lib/provider";
+import { endAppSession, identities, switchTo } from "./lib/auth";
 import { switchTarget } from "./lib/switch";
 import type { SwitchChoice } from "./shell";
 import {
@@ -37,16 +37,18 @@ import { focusView } from "./ui/a11y";
 import { busy } from "./ui/typing";
 import { renderError, renderPending, toast } from "./ui/patterns";
 import { bindRun, loadRun, renderRunView, type RunView } from "./admin";
-import { pendingInvite, pendingOpen, setInvite, setOpen, takeNewcomer } from "./invite";
+import { pendingInvite, pendingOpen, setInvite, setOpen, takeNewcomer, takeRoute } from "./invite";
 import { bindCollectives, renderCollectivesView } from "./collectives";
 import { bindYou, readSource, renderYouView, youTodo } from "./you";
 import { forgetAgents } from "./agents-view";
 import { bindMember, renderMemberView, loadRoster } from "./member";
 import { currentRoute, isPlaces, onRouteChange, replaceRoute, type Route } from "./router";
 import { forgetPlaces, mountPlaces, placesFrame, showPlaces, type Group } from "./places";
-import { answerFrom, integratorFolder, readInboxAt, readRoster, type Answer } from "./lib/admin";
+import { answerFrom, readInboxAt, readRoster, type Answer } from "./lib/admin";
 import { bindShell, renderShell, tabsFor } from "./shell";
 import { declared } from "./steps";
+import { loadNews, type News } from "./lib/news";
+import { bindNews, renderNewsPage, unseenIds } from "./news-view";
 
 /** What every view's buttons need: who is signed in, and how to redraw. */
 export interface ViewContext {
@@ -72,8 +74,8 @@ export interface CollectiveView {
   alsoSharedWith: Collective[];
   /** While "pending": the collective's refusal or removal, found in your own inbox. */
   answer: Answer | null;
-  /** Where the provider's ideas board is (`apps.integrator.url`), when it lists one. */
-  integrator?: string | null;
+  /** What it collected lately (src/lib/news.ts): read for a member, when it collects shared folders. */
+  news?: News;
 }
 
 export interface Loaded {
@@ -104,7 +106,12 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
   // Every read that does not need another one's answer starts at once: on a
   // real network each round of waiting costs a round trip (L5, slices.md).
   const runLoad: Promise<Pick<Loaded, "run" | "runError" | "halfMoved">> = findRunCollective(podUrl)
-    .then(async (own) => ({ run: own ? await loadRun(own, webId, podUrl) : null, runError: null, halfMoved: null }))
+    .then(async (own) => {
+      if (!own) return { run: null, runError: null, halfMoved: null };
+      // What it collected, beside the rest of the collective's reads, never in their way.
+      const [run, news] = await Promise.all([loadRun(own, webId, podUrl), own.sharing ? readNews(own) : undefined]);
+      return { run: news ? { ...run, news } : run, runError: null, halfMoved: null };
+    })
     .catch((err) => {
       const half = (err as HalfMovedError).code === "half-moved" ? (err as HalfMovedError) : null;
       return { run: null, runError: describePodError(err), halfMoved: half && { entry: half.entry, before: half.before } };
@@ -152,7 +159,6 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
 
   // Which folder you share with each: your own settings, read once. Unreadable
   // is treated as no choice made: the suggestion is shown, nothing is written.
-  const integrator = found.length ? orNull(integratorBoard(webId)) : Promise.resolve(null);
   const choices: Promise<FolderChoices> = found.length ? readChoices(podUrl).catch(() => new Map()) : Promise.resolve(new Map());
   const views = Promise.all(
     found.map(async (collective): Promise<CollectiveView> => {
@@ -163,19 +169,23 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
       const suggested = collective.sharing && collective.suggestedFolder ? new URL(collective.suggestedFolder, podUrl).href : null;
       const folderUrl = picked ?? suggested;
       const { agent } = collective;
+      const declares = declaresMembership(profile, collective);
+      // Started with the roster read, kept only for a member: one round trip, not two.
+      const news = declares && collective.sharing ? readNews(collective) : undefined;
       const [listed, published] = await Promise.all([
         isListed(collective, webId),
         folderUrl && agent ? sharedWith(folderUrl, webId, podUrl, agent) : false,
       ]);
+      const state = membershipState(declares, listed);
       return {
+        ...(state === "member" && news ? { news: await news } : {}),
         collective,
-        state: membershipState(declaresMembership(profile, collective), listed),
+        state,
         folderUrl,
         chosen: Boolean(picked),
         published,
         alsoSharedWith: [],
         answer: null,
-        integrator: await boardFor(collective, integrator),
       };
     })
   );
@@ -200,6 +210,17 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
   }
   const collectives = all.filter((c) => c.collective.group !== run?.collective.group);
   return { run, runError, halfMoved, profile, unadvertisedInbox, collectives, broken, other };
+}
+
+/**
+ * What a collective collected lately. `loadNews` never throws by contract;
+ * if it does anyway, the collective's screen says it could not be read and
+ * the rest of the page is drawn as usual.
+ */
+function readNews(collective: Collective): Promise<News> {
+  return Promise.resolve()
+    .then(() => loadNews(collective))
+    .catch((err) => ({ items: [], unreadable: "error" as const, detail: err instanceof Error ? err.message : String(err) }));
 }
 
 /** `<pod>/inbox/` when it exists although the profile does not advertise it. */
@@ -271,7 +292,6 @@ export async function renderMembership(
   };
   stopRouting ??= onRouteChange(() => renderMembership(app, webId, podUrl, onLogout, true));
   const mine = ++renderCount;
-  const accountPage = accountPageOf(webId);
 
   const newcomer = takeNewcomer(webId);
   if (newcomer) {
@@ -293,7 +313,7 @@ export async function renderMembership(
     const focused = quiet ? document.activeElement?.id : undefined;
     app.innerHTML = html;
     drawn = html;
-    bindShell(app, logout, switchWebId, accountPage);
+    bindShell(app, logout, switchWebId);
     screen.bind();
     if (!quiet) focusView(app);
     else if (focused) document.getElementById(focused)?.focus();
@@ -348,19 +368,22 @@ export async function renderMembership(
 /**
  * Where `#/` lands: what an open link named (in Pods when it is on your pod,
  * read with your WebID when it is someone else's), then Collectives while an
- * invitation waits (joining is the one thing waiting on you), Pods otherwise.
- * The address bar then says which.
+ * invitation waits (joining is the one thing waiting on you), then the
+ * collective link that was open before sign-in (`#/c/…`, `#/c/…/new`; taken
+ * once), Pods otherwise. An invitation or open link wins over it: it was
+ * chosen on purpose just now. The address bar then says which.
  */
 export function landing(podUrl: string): Route {
   const open = pendingOpen();
   setOpen(null);
+  const saved = takeRoute();
   const route: Route = open
     ? open.startsWith(podUrl)
       ? { name: "places", path: open.slice(podUrl.length) }
       : { name: "followed", address: open }
     : pendingInvite()
       ? { name: "collectives" }
-      : { name: "places", path: "" };
+      : (saved ?? { name: "places", path: "" });
   replaceRoute(route);
   return route;
 }
@@ -380,13 +403,30 @@ async function compose(
   if (route.name === "home") route = landing(podUrl);
   let body: string;
   let bind: () => void;
-  const target = route.name === "collective" ? route.address : null;
+  const target = route.name === "collective" || route.name === "news" ? route.address : null;
   const memberIndex = target ? data.collectives.findIndex((c) => declared(c.state) && sameCollective(c.collective, target)) : -1;
 
-  if (target && data.run && sameCollective(data.run.collective, target)) {
-    const run = data.run;
+  const runTarget = target && data.run && sameCollective(data.run.collective, target) ? data.run : null;
+  // What it collected: for the one you run, or one you are a member of.
+  const memberTarget = memberIndex >= 0 && data.collectives[memberIndex].state === "member" ? data.collectives[memberIndex] : null;
+  const newsOf = route.name === "news" ? (runTarget ?? memberTarget) : null;
+  if (route.name === "news" && !newsOf && memberIndex >= 0) {
+    // Asked to join, not accepted yet: the collective itself, where that is said.
+    route = { name: "collective", address: route.address };
+    replaceRoute(route);
+  }
+
+  if (newsOf) {
+    const { collective, news } = newsOf;
+    body = renderNewsPage(collective.name, collective.configUrl, news, unseenIds(news, webId, collective.group));
+    bind = () => bindNews(app, news, webId, collective.group, rerender);
+  } else if (runTarget) {
+    const run = runTarget;
     body = renderRunView(run);
-    bind = () => bindRun(app, run, rerender);
+    bind = () => {
+      bindRun(app, run, rerender);
+      bindNews(app, run.news, webId, run.collective.group, rerender);
+    };
   } else if (memberIndex >= 0) {
     const view = data.collectives[memberIndex];
     const key = view.collective.configUrl;
@@ -396,7 +436,10 @@ async function compose(
       rosters.set(key, roster);
     }
     body = renderMemberView(view, memberIndex, roster, webId, podUrl, data.profile.inbox !== null);
-    bind = () => bindMember(app, view, memberIndex, ctx);
+    bind = () => {
+      bindMember(app, view, memberIndex, ctx);
+      bindNews(app, view.news, webId, view.collective.group, rerender);
+    };
   } else if (isPlaces(route)) {
     body = placesFrame();
     const names = agentNames(data);
@@ -417,10 +460,17 @@ async function compose(
       route = { name: "collectives" };
       replaceRoute(route);
     }
-    body = renderCollectivesView(data);
+    body = renderCollectivesView(data, webId);
     bind = () => bindCollectives(app, data, ctx);
   }
-  return { tabs: tabsFor(route, data.run?.requests.length ?? 0), body, bind };
+  return { tabs: tabsFor(route, data.run?.requests.length ?? 0, anyNew(data, webId)), body, bind };
+}
+
+/** Whether any collective you run or belong to collected something you have not seen. */
+function anyNew(data: Loaded, webId: string): boolean {
+  const run = data.run;
+  if (run?.news && unseenIds(run.news, webId, run.collective.group).size) return true;
+  return data.collectives.some((v) => v.state === "member" && unseenIds(v.news, webId, v.collective.group).size > 0);
 }
 
 /** WebIDs the app can put a name on, for "who can read it". */
@@ -439,8 +489,7 @@ function agentNames(data: Loaded): Map<string, string> {
  * The collectives whose members the permissions panel offers as chips, one
  * WebID each (ADR 006 §2). Someone is "left" when the roster keeps their
  * short name but no longer lists them (a removal), or, for the collective
- * you run, when their own profile does not declare it (they left, or were
- * invited by email and have not joined yet). A roster you cannot
+ * you run, when their own profile no longer declares it. A roster you cannot
  * read gives no chips; nothing is guessed.
  */
 async function groupsOf(data: Loaded, names: Map<string, string>): Promise<Group[]> {
@@ -466,7 +515,7 @@ async function groupsOf(data: Loaded, names: Map<string, string>): Promise<Group
       left: [
         ...[...nicks.keys()].filter((w) => !listed.has(w)),
         ...leftOwnSide,
-      ].map((webId) => ({ webId, label: label(webId), ...(leftOwnSide.has(webId) ? { listed: true } : {}) })),
+      ].map((webId) => ({ webId, label: label(webId) })),
     });
   });
   return groups;
@@ -475,28 +524,4 @@ async function groupsOf(data: Loaded, names: Map<string, string>): Promise<Group
 /** A collective is named by its entry file, its group IRI, or the IRI it had before it moved. */
 function sameCollective(collective: Collective, address: string): boolean {
   return isNamedBy(collective, address);
-}
-
-/** The provider's account page (`capabilities.account`) for this WebID, or null: nothing is offered then. */
-async function accountPageOf(webId: string): Promise<string | null> {
-  try {
-    return (await readDescriptor(await discoverOidcIssuer(webId)))?.account ?? null;
-  } catch {
-    return null;
-  }
-}
-
-/** The board, when you can open this collective's ideas folder: without it the board has nothing to show. */
-async function boardFor(collective: Collective, board: Promise<string | null>): Promise<string | null> {
-  const address = await board;
-  return address && (await exists(integratorFolder(collective)).catch(() => false)) ? address : null;
-}
-
-/** Where the provider's ideas board is, or null for any reason: a button that is missing is better than a broken view. */
-async function integratorBoard(webId: string): Promise<string | null> {
-  try {
-    return (await readDescriptor(await discoverOidcIssuer(webId)))?.integrator ?? null;
-  } catch {
-    return null;
-  }
 }

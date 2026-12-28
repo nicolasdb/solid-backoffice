@@ -13,9 +13,12 @@ const OWNER = POD + "profile/card#me";
 let store: Map<string, string>;
 let log: string[];
 let failLink: "always" | "token" | null;
+/** The pod session ended: every signed-in request answers 401, as CSS does with an expired token. */
+let podEnded: boolean;
 
 async function pod(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const url = String(input);
+  if (podEnded) return new Response(null, { status: 401 });
   const method = init.method ?? "GET";
   const headers = new Headers(init.headers);
   const doc = store.get(url);
@@ -87,6 +90,7 @@ beforeEach(() => {
   store = new Map([[POD + "profile/card", "<#me> a <http://xmlns.com/foaf/0.1/Person>."]]);
   log = [];
   failLink = null;
+  podEnded = false;
   forgetAclLocations();
   forgetReads();
 });
@@ -114,6 +118,12 @@ describe("creating an agent", () => {
     await expect(agents.createAgent(session(), POD, OWNER, "Claude")).rejects.toMatchObject({ step: "link", cleanedUp: true });
     expect(log.at(-1)).toBe("DELETE profile/claude");
     expect(store.has(POD + "profile/claude")).toBe(false);
+  });
+
+  it("says the pod sign-in ended on a 401, never a bare status (live 2026-12-16)", async () => {
+    podEnded = true;
+    await expect(agents.freeAgentDoc(POD, "Claude")).rejects.toThrow(/sign-in to your pod has ended: reload the page.*Nothing was written/);
+    expect(log).toEqual([]);
   });
 
   it("never takes your own card, and never an address already used", async () => {

@@ -35,17 +35,24 @@ Send it however you like (mail, chat, a page on your website). What it does:
 Without an invitation, `/` alone shows the backoffice's own welcome page,
 which says that joining starts with a collective's invitation link.
 
+Where the instance names a map (`directory` in `/instance.json`), someone
+signed in can also type the collective's name, or paste the link to its
+place on that map, into the same field. The map answers with the collectives
+it shows; yours is among them when its description is public and names an
+inbox.
+
 ## Invite by email
 
-On a provider that offers it (its `provider.json` lists `invite.endpoint`,
-and you are signed in at the provider's own backoffice), the collective's
-tab has "Invite by email" beside the link. It sends one mail with a link to
-choose a password, and the provider makes the account and pod. The
-backoffice then lists the person and gives them Read on the roster and the
-folders members read, and, if the collective has `integrator/`, Read and
-Append there (the folder of HyperActive, the Hypers ideas board). They still press "Join" themselves after signing in. Their short name, which
-members can see, is made from the part of the address before the @. An
-address that already has an account is told so: send the link instead.
+Where the provider offers it (its `provider.json` lists `invite.endpoint`, and
+you are signed in at the provider's own backoffice), the collective's tab has
+"Invite by email" under the link. Type an address and send: the server mails
+that person the invitation link above, and nothing else happens. They create
+their own account and pod, or sign in, and ask to join; you accept them as
+usual.
+
+The backoffice does not tell you whether the address already has an account.
+The server limits how many invitations go out: by default 20 an hour from your
+account, 200 a day in all, and 3 a day to one address.
 
 ## The collective's own welcome words (optional)
 

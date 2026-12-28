@@ -59,7 +59,8 @@ function examplePod(provider: string | null): string {
   return `<code>${esc(shown)}</code>`;
 }
 
-export function landingCopy(invitation: Invitation | null, provider: string | null): LandingCopy {
+/** `byName`: the instance has a directory, so an invitation link is not the only way in. */
+export function landingCopy(invitation: Invitation | null, provider: string | null, byName = false): LandingCopy {
   const pod = examplePod(provider);
   if (!invitation) {
     return {
@@ -79,7 +80,11 @@ export function landingCopy(invitation: Invitation | null, provider: string | nu
         { title: "Your pod", text: "An address of your own, with your name and an inbox." },
         {
           title: "Join a collective",
-          text: "Open the invitation link its people send you: joining starts there. One message asks; the answer lands in your inbox.",
+          text: `${
+            byName
+              ? "Look it up by name once you are signed in, or open the invitation link its people send you."
+              : "Open the invitation link its people send you: joining starts there."
+          } One message asks; the answer lands in your inbox.`,
         },
         {
           title: "Share what you choose",

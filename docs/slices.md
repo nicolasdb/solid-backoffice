@@ -4,7 +4,29 @@ Each slice is usable on its own and is tested by a real person before the next
 one starts. The order follows who is waiting: new members first, then the admin
 who accepts them, then everyone's daily work.
 
-## Where we are (15 Dec 2026)
+## Where we are (23 Dec 2026)
+
+**23 Dec 2026.** 0.7.0: "Join a collective" takes a name or a link to a
+place on the map, where the instance names a map (`directory` in
+`/instance.json`); the map's own cards link here with "Request to join"
+(#95). Checked locally against test pods; a signed-in join between the two
+live sites is not run yet ([manual tests](manual-tests.md), "Join by name").
+
+**18 Dec 2026.** 0.6.3: Collectives → New. A collective you belong to, or run,
+shows what it collected lately: the three newest unseen items at the top of
+its page, and "See all" for the whole list at `#/c/<address>/new`, newest
+first, with a pill on its card and a dot on the Collectives tab. It reads
+`collective/snapshots/sources.ttl` (files the connector pulled) and
+`snapshots/pad/` (pads). "Seen" is kept in the browser, not on a pod. The
+route `#/c/<address>/new` is a contract, kept across a first sign-in; the
+Matrix notifier carries no link for now (Nicolas, 18 Dec). Honest limits: pads are flat copies with no history and no author, so a
+pad is one line, however often it was saved; an item opens in the followed
+view, with no link back to New; the layout at 1541x751 and on a phone is not
+checked yet. Run live on the dev copy ([manual tests](manual-tests.md)).
+
+**18 Dec 2026.** 0.6.2: Followed keeps addresses with a space encoded and
+reads back lists written raw (#80); a list that cannot be read says so and
+is never written (#87, issue #81); an ended pod sign-in says so (#78).
 
 **15 Dec 2026.** 0.6.1: asking to join sets up a missing inbox (#71), run
 live on the dev copy ([manual tests](manual-tests.md)).

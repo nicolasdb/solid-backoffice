@@ -52,7 +52,8 @@ export function renderOverview(
 
   const list =
     error !== null
-      ? `<p class="error" role="alert">${esc(error)}</p>`
+      ? `<p class="error" role="alert">${esc(error)}</p>
+         <p class="hint"><a href="${routeHref({ name: "places", path: "settings/following.ttl" })}">Open settings/following.ttl</a></p>`
       : entries === null
         ? `<p class="meta">Reading your list…</p>`
         : entries.length
@@ -60,7 +61,8 @@ export function renderOverview(
           : "";
   // Nothing followed yet: the form is the page, no step before it.
   const empty = entries?.length === 0 && error === null;
-  const shown = form ?? (empty ? { error: null, pending: false } : null);
+  // A list that cannot be read takes no follow: it would fail on the same line.
+  const shown = error !== null ? null : (form ?? (empty ? { error: null, pending: false } : null));
 
   return `
     <section class="places-main" aria-labelledby="places-title">
@@ -69,7 +71,7 @@ export function renderOverview(
           <h1 id="places-title" data-view-title>Followed</h1>
           <p class="meta">What others shared with you. Titles and excerpts are what you saw on your last visit, kept on your pod: this page reads nothing from their pods.</p>
         </div>
-        ${shown ? "" : `<button class="small" type="button" id="follow-open">Follow an address</button>`}
+        ${shown || error !== null ? "" : `<button class="small" type="button" id="follow-open">Follow an address</button>`}
       </div>
       ${
         shown

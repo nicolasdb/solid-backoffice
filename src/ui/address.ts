@@ -23,6 +23,34 @@ export function podLabel(podUrl: string): string {
   return trimAddress(podUrl, podUrl);
 }
 
+/** Hosts that name the provider, not the pod: the pod is then the first folder. */
+const PROVIDER_LABELS = new Set(["pod", "pods", "solid", "www"]);
+
+/**
+ * Whose pod a followed address is on, in one word, so two folders with the
+ * same name tell apart in the side list: "openfab" for
+ * openfab.pod.syntonie.be, "hyperscope_ndb" for pod.nicolasdb.eu/hyperscope_ndb/,
+ * "your pod" for your own (solid-backoffice#82).
+ */
+export function podSource(address: string, podUrl: string): string {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return address;
+  }
+  if (address.startsWith(podUrl)) return "your pod";
+  const labels = url.hostname.split(".");
+  const first = url.pathname.split("/").filter(Boolean)[0];
+  if (labels.length > 2 && !PROVIDER_LABELS.has(labels[0])) return labels[0];
+  if (!first) return url.hostname;
+  try {
+    return decodeURIComponent(first);
+  } catch {
+    return first;
+  }
+}
+
 /**
  * A person by name when nothing better is known: the pod's folder in
  * "…/nicolas_claude/profile/card#me", the document in

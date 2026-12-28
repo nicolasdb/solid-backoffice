@@ -8,6 +8,11 @@
  *                 writes the address it chose)
  *   #/c           Collectives: the ones you run and belong to, joining
  *   #/c/<address> one collective, opened inside Collectives
+ *   #/c/<address>/new
+ *                 what that collective collected lately, newest first (a
+ *                 CONTRACT: other apps link here, a Matrix notification for
+ *                 one). The address is percent-encoded, so the "/new" after
+ *                 it cannot be part of it
  *   #/you         You: your name, agent and inbox, and your profile's source
  *   #/p/<path>    Places: a folder (ending in /) or a file on your own pod,
  *                 as a path from the pod root ("" is the root), written as
@@ -19,13 +24,14 @@ export type Route =
   | { name: "home" }
   | { name: "collectives" }
   | { name: "collective"; address: string }
+  | { name: "news"; address: string }
   | { name: "you" }
   | { name: "places"; path: string }
   | { name: "following" }
   | { name: "followed"; address: string };
 
 export function isCollectives(route: Route): boolean {
-  return route.name === "collectives" || route.name === "collective";
+  return route.name === "collectives" || route.name === "collective" || route.name === "news";
 }
 
 export function isPlaces(route: Route): boolean {
@@ -36,6 +42,11 @@ export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, "");
   if (path === "/c" || path === "/c/") return { name: "collectives" };
   if (path === "/you") return { name: "you" };
+  const news = /^\/c\/([^/]+)\/new\/?$/.exec(path);
+  if (news) {
+    const address = safeDecode(news[1]);
+    if (address) return { name: "news", address };
+  }
   if (path.startsWith("/c/")) {
     const address = safeDecode(path.slice(3));
     if (address) return { name: "collective", address };
@@ -60,6 +71,7 @@ export function routeHref(route: Route): string {
   switch (route.name) {
     case "collectives": return "#/c";
     case "collective": return `#/c/${encodeURIComponent(route.address)}`;
+    case "news": return `#/c/${encodeURIComponent(route.address)}/new`;
     case "you": return "#/you";
     case "places": return `#/p/${route.path}`;
     case "following": return "#/f";

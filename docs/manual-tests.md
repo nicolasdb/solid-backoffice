@@ -541,6 +541,16 @@ the provider, a real browser, a phone, both themes.
    sign in as that person, and you land on the folder read with their
    WebID, "Follow it" beside it. Open the same link as yourself: it opens
    in Pods. Paste it into "Follow an address": the folder is followed.
+8. **A list that cannot be read** (#80, #87). Follow a folder whose name
+   has a space: it is kept as `%20`. In a test account's
+   `settings/following.ttl`, put a `{` inside an address: the side list
+   says "cannot be read now", Followed names the file and the line, links
+   to it, and offers no follow; the file's date does not change.
+
+   **Run record, 18 Dec 2026** (Nicolas): a list written raw by 0.6.1 (a
+   space after `…/test`) failed on backoffice.syntonie.be and read whole on
+   the dev copy; one Favourite there saved it fixed, and Syntonie read it
+   again. The `{` case not run live.
 
 ### C6 · Technical rules, advanced mode
 
@@ -1075,29 +1085,66 @@ backoffice.nicolasdb.eu (not at backoffice.syntonie.be), and a member account.
    shares it; the collective's inbox gets the announcement. A name with a
    slash, or `inbox`, is refused with a plain line.
 
-## Invite by email · the ideas board
+## New · what a collective collected lately
 
-Not yet run. Needs a provider whose `/.well-known/css/provider.json` lists
-`invite.endpoint` and `apps.integrator.url` (solid-css-overlay), a
-collective set up with the ideas folder, the collective's owner signed in
-at the provider's own backoffice, and a mailbox you can read.
+Needs a collective that collects shared folders, its connector
+having pulled at least one file (`snapshots/sources.ttl`) and solid-pad
+having saved a pad (`snapshots/pad/`), and a member account. Check at
+1541×751 and on a phone.
 
-1. On the collective's tab, "Invite by email" sits beside the invitation
-   link. On a provider that lists no `invite`, or from another site than
-   the provider's, it is absent.
-2. Type an address, send. The line says the invitation went; the person
-   appears in the members table at once, with Read on the roster and
-   `integrator/` (Read and Append, their WebID only: check
-   `integrator/.acl`; its `ideas/`, `voices/`, `comments/`, `links/` and
-   `answers/` inherit it).
-3. Send the same address again: "already has an account", nothing written.
-   Send to "not an address": refused before any call. Send more than the
-   instance's `INVITE_PER_HOUR` (default 20) in an hour: the plain "too many" line.
-4. Open the mail, choose a password, sign in at the invitation link
-   (`?collective=`). Collectives shows "Join <name>"; pressing it joins with
-   no second approval, and "Open the ideas board" appears, opening
-   HyperActive (the provider's board) on that collective; the link carries
-   `?collective=` and no `app=` of its own. On a provider with no
-   `apps.integrator`, no button.
-5. In the account menu, "Change password" opens the provider's `/.account/`
-   page.
+1. Open the collective as a member: at the top, "New" with at most three
+   items (title, kind, who, "2 h ago"), then "See all". The Collectives tab
+   has a dot; its card says "N new".
+2. "See all" (`#/c/<address>/new`): every item, newest first, the unseen ones
+   with a dot. Opening one shows the collective's copy read only (Pods,
+   followed view) and marks it seen; "Original on <nick>'s pod" opens the
+   member's file. "Mark all as seen" clears the dots, the pill and the tab's dot.
+3. A member who cannot read `snapshots/`: one line, "You cannot read what
+   this collective collected.", no error box. Nothing collected yet: "Nothing
+   collected yet."
+4. Paste `#/c/<address>/new` into a tab already signed in, then reload: it
+   lands on the page again. Opened signed out (a private window), it lands
+   on the same page after signing in, not on Pods.
+
+**Run record, 18 Dec 2026** (dev copy, build 0bfdff9, Nicolas on
+pod.nicolasdb.eu): steps 1 and 2 passed on mom-team (two files, one a
+changed copy) and OpenFab (pads); "Mark all as seen" cleared the dots and
+pills. A pad's line read "pad · pad · yesterday", fixed in #92. Every click
+was slow, which was his network: about 500 ms round trip to any host,
+while the pod servers answer in 50 to 120 ms. Not run: step 3, step 4's
+signed-out case, and the check at 1541×751 and on a phone.
+
+## Join by name · the instance's directory
+
+Not yet run. Needs `directory` in `/instance.json` and a map that serves
+`api/collectives`; a member account and the browser's network panel.
+
+1. Collectives, "Join a collective": load the page and type "vulca" without
+   submitting. Nothing goes to the map. Submit: one request, `?q=vulca`, no
+   cookie and no Authorization header.
+2. The match shows its name, description and host; "Choose" brings up "Join
+   Vulca", and nothing is sent until "Ask to join".
+3. `https://<the map>/?space=network_vulca` finds the same one. An invitation
+   link goes straight to "Join …", with no request to the map.
+4. A name nobody has, then the network cut: two different messages, each
+   offering the invitation link.
+5. Without `directory`: the field asks for an address or a link, as before.
+
+## Invite by email
+
+Not yet run on a live provider. Needs a provider whose
+`/.well-known/css/provider.json` lists `invite.endpoint` (solid-css-overlay
+with mail), the collective's owner signed in at that provider's own backoffice,
+and a mailbox you can read.
+
+1. On the collective's tab, "Invite by email" sits under the invitation link.
+   On a provider that lists no `invite`, or from another site than the
+   provider's, it is absent.
+2. Send to an address with no account: "Invitation sent to …". Nothing appears
+   in the members or the requests, and no pod was made.
+3. Open the mail, follow the link signed out: the sign-up form for that
+   collective. Choose a username and a passphrase, sign in, press "Ask to
+   join". The request appears on the collective's tab; accept it.
+4. Send to an address that has an account: the same line, the same mail.
+5. "not an address" is refused before any call. A fourth mail to one address
+   in a day is refused, with the invitation link as the way out.

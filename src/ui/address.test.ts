@@ -1,7 +1,22 @@
 import { describe, it, expect } from "vitest";
-import { podLabel, trimAddress, webIdName } from "./address";
+import { podLabel, podSource, trimAddress, webIdName } from "./address";
 
 const POD = "https://pod.example/amina/";
+
+describe("podSource", () => {
+  it("names the pod an address is on: its subdomain, or its first folder on a shared host", () => {
+    expect(podSource("https://openfab.pod.syntonie.be/collective/", POD)).toBe("openfab");
+    expect(podSource("https://mom-team.pod.mapsofmaking.org/collective/", POD)).toBe("mom-team");
+    expect(podSource("https://pod.nicolasdb.eu/hyperscope_ndb/shared/", POD)).toBe("hyperscope_ndb");
+    expect(podSource("https://pod.example/xavier%20b/shared/", POD)).toBe("xavier b");
+    expect(podSource("https://neil.example/", POD)).toBe("neil.example");
+  });
+
+  it("says when it is your own pod, and keeps anything that is not an address", () => {
+    expect(podSource(POD + "shared/", POD)).toBe("your pod");
+    expect(podSource("not an address", POD)).toBe("not an address");
+  });
+});
 
 describe("trimAddress", () => {
   it("drops your provider's host, keeping the useful end", () => {

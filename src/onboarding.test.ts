@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 /**
  * The screen's own logic: which step offers what, and the ORDER of writes —
@@ -22,7 +22,6 @@ const COLLECTIVE = {
 
 let profile = { name: null as string | null, memberOf: [] as string[], delegates: [] as string[], inbox: null as string | null };
 let listed: boolean | null = null;
-let board: string | null = null;
 let agentGrants: { webId: string; modes: string[] }[] = [];
 let failInbox = false;
 let inboxFolderExists = false;
@@ -43,6 +42,9 @@ const places: string[] = [];
 let ownInbox: import("./lib/admin").InboxMessage[] = [];
 /** Settings: the folder picked per collective IRI. */
 let choices: Record<string, string> = {};
+/** What the collective collected (lib/news.ts), and the ids this browser has seen. */
+let news: import("./lib/news").News = { items: [], unreadable: "absent" };
+const seenIds = new Set<string>();
 /** What stopPlan reads: the folder's rules and the choices they allow. */
 const OUTSIDER = "https://pod.example/ana/profile/card#me";
 const shareRules = (agents: { webId: string; modes: string[] }[], pub: string[] = []) => ({ agents, public: pub, authenticated: [] });
@@ -62,12 +64,8 @@ const OPENFAB = {
 
 vi.mock("./lib/auth", async () => {
   const { createIdentities } = await import("solid-kit-core");
-  return { authFetch: vi.fn(), discoverOidcIssuer: vi.fn(async () => { if (!board) throw new Error("no issuer in this test"); return "https://pod.example/"; }), identities: createIdentities("backoffice:identities"), switchTo: vi.fn(), endAppSession: vi.fn() };
+  return { authFetch: vi.fn(), identities: createIdentities("backoffice:identities"), switchTo: vi.fn(), endAppSession: vi.fn() };
 });
-vi.mock("./lib/provider", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./lib/provider")>()),
-  readDescriptor: async () => ({ account: "https://pod.example/.account/", integrator: board }),
-}));
 vi.mock("./lib/pod", () => ({
   ensureContainer: async (url: string) => {
     if (failFolder) throw new Error(`Could not create ${url} (403).`);
@@ -168,9 +166,16 @@ vi.mock("./places", () => ({
   forgetPlaces: () => void places.push("forget"),
 }));
 
+vi.mock("./lib/news", () => ({
+  loadNews: async () => news,
+  unseen: (items: { id: string }[]) => items.filter((i) => !seenIds.has(i.id)),
+  markSeen: (ids: string[]) => ids.forEach((id) => seenIds.add(id)),
+}));
+
 const { renderMembership } = await import("./onboarding");
 const { authFetch } = await import("./lib/auth");
 const { captureInvite } = await import("./invite");
+const { loadInstance } = await import("./instance");
 const tab = (c: { configUrl: string }) => `#/c/${encodeURIComponent(c.configUrl)}`;
 
 /** Arrive through an invitation link, as a newcomer would. */
@@ -199,7 +204,6 @@ beforeEach(() => {
   calls.length = 0;
   ownInbox = [];
   profile = { name: "Neil", memberOf: [], delegates: [], inbox: null };
-  board = null;
   listed = null;
   rosterEntries = [];
   agentGrants = [];
@@ -214,6 +218,8 @@ beforeEach(() => {
   rosterLeft = {};
   placesCtx = null;
   choices = {};
+  news = { items: [], unreadable: "absent" };
+  seenIds.clear();
   extraCollectives = [];
   plan = {
     basedOn: '"e1"',
@@ -306,26 +312,6 @@ describe("slice A — the member's side of the handshake", () => {
     expect(app.textContent).not.toContain("You run");
   });
 
-  it("shows a form that works at once, while the provider has not answered", async () => {
-    sessionStorage.clear();
-    const { discoverOidcIssuer } = await import("./lib/auth");
-    const usual = vi.mocked(discoverOidcIssuer).getMockImplementation()!;
-    const answers: ((issuer: string) => void)[] = [];
-    vi.mocked(discoverOidcIssuer).mockImplementation(() => new Promise((r) => void answers.push(r)));
-    window.history.replaceState(null, "", "/#/c");
-    const app = document.createElement("div");
-    document.body.replaceChildren(app);
-    const done = renderMembership(app, WEBID, POD, () => {});
-    await new Promise((r) => setTimeout(r, 20));
-    const press = new Event("submit", { bubbles: true, cancelable: true });
-    app.querySelector("#find-form")?.dispatchEvent(press);
-    vi.mocked(discoverOidcIssuer).mockImplementation(usual);
-    expect(answers.length).toBeGreaterThan(0);
-    answers.forEach((a) => a("https://pod.example/"));
-    await done;
-    expect(press.defaultPrevented).toBe(true);
-  });
-
   it("confirms a membership the collective already listed, without asking again", async () => {
     profile.inbox = POD + "inbox/";
     listed = true;
@@ -335,44 +321,6 @@ describe("slice A — the member's side of the handshake", () => {
     expect(app.querySelector("#join-0")!.textContent).toBe("Confirm membership");
     await click(app, "#join-0");
     expect(calls).toEqual(["profile edit"]);
-  });
-
-  it("confirms a membership the collective listed even with no inbox yet: only the profile line is written", async () => {
-    listed = true;
-    const app = await render();
-    expect(app.querySelector("#join-0")!.textContent).toBe("Confirm membership");
-    await click(app, "#join-0");
-    expect(calls).toEqual(["profile edit"]);
-  });
-
-  describe("Open the ideas board", () => {
-    const joined = async () => {
-      sessionStorage.clear();
-      profile.memberOf = [COLLECTIVE.group];
-      listed = true;
-      return render(tab(COLLECTIVE));
-    };
-    it("links to the provider's board, told which collective, once joined", async () => {
-      board = "https://ideas.pod.example/";
-      inboxFolderExists = true; // `exists`, whatever the address: the ideas folder here
-      const a = [...(await joined()).querySelectorAll<HTMLAnchorElement>("a")].find((x) => x.textContent === "Open the ideas board");
-      expect(a?.getAttribute("href")).toBe(`https://ideas.pod.example/?collective=${encodeURIComponent(COLLECTIVE.configUrl)}`);
-    });
-    it("is absent when the provider lists no apps.integrator", async () => {
-      board = null;
-      expect((await joined()).textContent).not.toContain("Open the ideas board");
-    });
-    it("is absent when the collective has no ideas folder", async () => {
-      board = "https://ideas.pod.example/";
-      inboxFolderExists = false;
-      expect((await joined()).textContent).not.toContain("Open the ideas board");
-    });
-    it("is absent before joining", async () => {
-      board = "https://ideas.pod.example/";
-      sessionStorage.clear();
-      listed = false;
-      expect((await render(tab(COLLECTIVE))).textContent).not.toContain("Open the ideas board");
-    });
   });
 
   it("files a collective you only looked up under Not joined yet", async () => {
@@ -713,6 +661,30 @@ describe("layout A — tabs", () => {
     expect(window.location.hash).toBe("#/c");
   });
 
+  it("lands on the collective link that was open before sign-in, once, and not over an invitation", async () => {
+    // A member: a link to a collective you do not belong to falls back to Collectives.
+    profile.memberOf = [COLLECTIVE.group];
+    listed = true;
+    const link = `#/c/${encodeURIComponent(COLLECTIVE.configUrl)}/new`;
+    const arrive = (hash: string) => {
+      window.history.replaceState(null, "", `/${hash}`);
+      captureInvite();
+      window.history.replaceState(null, "", "/"); // the redirect back: fragment gone
+    };
+    arrive(link);
+    await render();
+    expect(window.location.hash).toBe(link);
+    expect(sessionStorage.getItem("solid-backoffice.route")).toBeNull();
+    await render();
+    expect(window.location.hash).toBe("#/p/");
+    arrive("#/p/private/"); // not a route worth keeping
+    expect(sessionStorage.getItem("solid-backoffice.route")).toBeNull();
+    arrive(link);
+    invitedTo("https://pod.example/other/config.ttl");
+    await render();
+    expect(window.location.hash).toBe("#/c");
+  });
+
   it("lands on Pods once the invitation's collective is joined, and forgets the invitation", async () => {
     profile.memberOf = [COLLECTIVE.group];
     listed = true;
@@ -794,6 +766,151 @@ describe("layout A — tabs", () => {
     expect(own.textContent).toContain("Members");
     expect(own.querySelector(".crumbs")!.textContent!.replace(/\s+/g, " ").trim()).toBe("Collectives / HyperScope");
     expect(own.querySelector('.tab[aria-current="page"]')!.textContent).toContain("Collectives");
+  });
+});
+
+describe("joining by name — the instance's directory", () => {
+  const HS = { id: "network_hs", name: "HyperScope", description: "Research", collective: COLLECTIVE.configUrl };
+  const setDirectory = (directory: string | null) =>
+    loadInstance((async () => new Response(JSON.stringify({ directory }))) as unknown as typeof fetch);
+  const asked = vi.fn(async (_url: string, _init?: RequestInit): Promise<Response> => found(HS));
+  const found = (...collectives: unknown[]) => new Response(JSON.stringify({ collectives }));
+  const settle = async () => {
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  };
+  const field = (app: HTMLElement) => app.querySelector<HTMLInputElement>("#address")!;
+  const submit = (app: HTMLElement) => app.querySelector<HTMLButtonElement>("#find-form button")!;
+  const errorOf = (app: HTMLElement) => app.querySelector<HTMLElement>(".join-row .step-error")!;
+  const picks = (app: HTMLElement) => [...app.querySelectorAll<HTMLButtonElement>("#find-results [data-pick]")];
+  async function look(app: HTMLElement, text: string): Promise<void> {
+    field(app).value = text;
+    submit(app).click();
+    await settle();
+  }
+
+  beforeEach(async () => {
+    sessionStorage.clear();
+    asked.mockReset();
+    asked.mockImplementation(async () => found(HS));
+    vi.stubGlobal("fetch", asked);
+    await setDirectory("https://map.example/");
+  });
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    await setDirectory(null);
+  });
+
+  it("promises no name, and asks nobody, without a directory", async () => {
+    await setDirectory(null);
+    const app = await render("#/c");
+    expect(field(app).type).toBe("url");
+    expect(app.querySelector(".join-row")!.textContent).not.toMatch(/name/i);
+    field(app).value = "vulca";
+    app.querySelector("#find-form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    expect(errorOf(app).textContent).toContain("starts with https://");
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("asks on submit only, shows even a single match, and joins nothing until asked to", async () => {
+    const app = await render("#/c");
+    field(app).value = "hyper";
+    field(app).dispatchEvent(new Event("input"));
+    await settle();
+    expect(asked).not.toHaveBeenCalled();
+    submit(app).click();
+    await settle();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked.mock.calls[0][0]).toBe("https://map.example/api/collectives?q=hyper");
+    const results = app.querySelector("#find-results")!;
+    expect(results.textContent).toContain("HyperScope");
+    expect(results.textContent).toContain("Research");
+    expect(results.textContent).toContain("pod.example");
+    expect(document.activeElement).toBe(results.querySelector("h3"));
+    expect(app.querySelector("#join-0")).toBeNull();
+    picks(app)[0].click();
+    await settle();
+    expect(app.querySelector("#join-0")).not.toBeNull();
+    expect(sessionStorage.getItem("solid-backoffice.invite")).toBe(COLLECTIVE.configUrl);
+    expect(calls).toEqual([]);
+  });
+
+  it("opens an invitation link without asking the directory", async () => {
+    const app = await render("#/c");
+    await look(app, `https://backoffice.example/?collective=${COLLECTIVE.configUrl}`);
+    expect(app.querySelector("#join-0")).not.toBeNull();
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("takes only the very place a map link shows", async () => {
+    const app = await render("#/c");
+    asked.mockImplementation(async () => found({ ...HS, id: "network_other" }, HS));
+    await look(app, "https://map.example/?space=network_hs");
+    expect(asked.mock.calls[0][0]).toBe("https://map.example/api/collectives?q=network_hs");
+    expect(picks(app)).toHaveLength(1);
+    await look(app, "https://map.example/?space=hs");
+    expect(picks(app)).toHaveLength(0);
+    expect(errorOf(app).textContent).toContain("is not a collective you can ask to join");
+  });
+
+  it("says what went wrong, each its own way, and lets the person try again", async () => {
+    const app = await render("#/c");
+    const says = async (text: string, reply: () => Promise<Response>, words: string) => {
+      asked.mockImplementation(reply);
+      await look(app, text);
+      expect(errorOf(app).hidden).toBe(false);
+      expect(errorOf(app).textContent).toContain(words);
+      expect(errorOf(app).textContent).toContain("invitation link");
+      expect(submit(app).disabled).toBe(false);
+      expect(field(app).readOnly).toBe(false);
+      expect(document.activeElement).toBe(field(app));
+    };
+    await says("nope", async () => found(), "knows no collective called “nope”");
+    await says("nope", async () => { throw new TypeError("Failed to fetch"); }, "could not be reached");
+    await says("nope", async () => new Response("<html>"), "cannot be used");
+    asked.mockClear();
+    await says("n", async () => found(HS), "at least two letters");
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("escapes what the directory says", async () => {
+    const app = await render("#/c");
+    asked.mockImplementation(async () => found({ ...HS, name: "<img src=x>", description: "<script>1</script>" }));
+    await look(app, "hyper");
+    const results = app.querySelector("#find-results")!;
+    expect(results.querySelector("img, script")).toBeNull();
+    expect(results.textContent).toContain("<img src=x>");
+  });
+
+  it("takes one question at a time, and drops results once the text changes", async () => {
+    const app = await render("#/c");
+    let answerNow!: (r: Response) => void;
+    asked.mockImplementation(() => new Promise((r) => (answerNow = r)));
+    await look(app, "hyper");
+    expect(submit(app).disabled).toBe(true);
+    expect(field(app).readOnly).toBe(true);
+    submit(app).click();
+    await settle();
+    expect(asked).toHaveBeenCalledTimes(1);
+    answerNow(found(HS));
+    await settle();
+    expect(picks(app)).toHaveLength(1);
+    expect(submit(app).disabled).toBe(false);
+    field(app).dispatchEvent(new Event("input"));
+    expect(picks(app)).toHaveLength(0);
+  });
+
+  it("keeps the other matches when the one picked cannot be opened", async () => {
+    const app = await render("#/c");
+    asked.mockImplementation(async () => found({ ...HS, name: "Gone", collective: "https://pod.example/gone/collective.ttl" }, HS));
+    await look(app, "hyper");
+    picks(app)[0].click();
+    await settle();
+    expect(errorOf(app).textContent).toContain("not a collective");
+    expect(picks(app).map((b) => b.disabled)).toEqual([false, false]);
+    picks(app)[1].click();
+    await settle();
+    expect(app.querySelector("#join-0")).not.toBeNull();
   });
 });
 
@@ -928,5 +1045,71 @@ describe("C2 — the members the permissions panel offers", () => {
     await render("#/p/");
     rosterEntries = null;
     expect(await placesCtx!.loadGroups()).toEqual([]);
+  });
+});
+
+describe("the New view: what a collective collected lately", () => {
+  const item = (n: number) => ({
+    id: `https://pod.example/hs/snapshots/ana/notes/2026-12-1${n}T1000/`,
+    kind: "file" as const,
+    title: `Note ${n}`,
+    author: OUTSIDER,
+    authorLabel: "ana",
+    when: `2026-12-1${n}T10:00:00Z`,
+    status: "pulled",
+    snapshotUrl: `https://pod.example/hs/snapshots/ana/notes/2026-12-1${n}T1000/note-${n}.md`,
+    sourceUrl: `https://pod.example/ana/notes/note-${n}.md`,
+  });
+  const member = () => {
+    profile.inbox = POD + "inbox/";
+    profile.memberOf = [COLLECTIVE.group];
+    listed = true;
+    rosterEntries = [{ webId: WEBID, nick: "neil" }];
+  };
+
+  it("shows a member three unseen items at most, with a pill on its card and a dot on the tab", async () => {
+    member();
+    news = { items: [item(4), item(3), item(2), item(1)], unreadable: null };
+    const app = await render(tab(COLLECTIVE));
+    expect(app.querySelectorAll("[data-news] .news-item").length).toBe(3);
+    expect(app.querySelector(".news-all")!.getAttribute("href")).toBe(`${tab(COLLECTIVE)}/new`);
+    expect(app.querySelector(".tab-dot")).not.toBeNull();
+    const list = await render("#/c");
+    expect(list.querySelector(".ccard")!.textContent).toContain("4 new");
+  });
+
+  it("lists everything at #/c/<address>/new; opening one and Mark all as seen mark them seen", async () => {
+    member();
+    news = { items: [item(2), item(1)], unreadable: null };
+    const app = await render(`${tab(COLLECTIVE)}/new`);
+    expect(app.querySelector("h1")!.textContent).toBe("New");
+    expect(app.querySelectorAll(".news-item.is-new").length).toBe(2);
+    const first = app.querySelector<HTMLAnchorElement>(".news-title")!;
+    first.addEventListener("click", (e) => e.preventDefault()); // stay on the page: the followed view is Places'
+    first.click();
+    expect([...seenIds]).toEqual([item(2).id]);
+    await click(app, "#news-seen-all");
+    await vi.waitFor(() => expect(app.querySelectorAll(".news-item.is-new").length).toBe(0));
+    expect(seenIds.size).toBe(2);
+    expect(app.querySelector(".tab-dot")).toBeNull();
+  });
+
+  it("says in one line that a member cannot read what it collected, without an error box", async () => {
+    member();
+    news = { items: [], unreadable: "forbidden" };
+    const app = await render(tab(COLLECTIVE));
+    expect(app.textContent).toContain("You cannot read what this collective collected.");
+    expect(app.querySelector(".error-state")).toBeNull();
+  });
+
+  it("sends someone not accepted yet from /new to the collective itself", async () => {
+    profile.inbox = POD + "inbox/";
+    profile.memberOf = [COLLECTIVE.group];
+    listed = false;
+    rosterEntries = null;
+    news = { items: [item(1)], unreadable: null };
+    const app = await render(`${tab(COLLECTIVE)}/new`);
+    expect(window.location.hash).toBe(tab(COLLECTIVE));
+    expect(app.querySelector("[data-news]")).toBeNull();
   });
 });

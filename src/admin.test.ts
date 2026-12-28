@@ -24,22 +24,17 @@ vi.mock("./lib/admin", async (importOriginal) => ({
   },
   deleteMessage: async (url: string) => void calls.push(`delete ${url}`),
   memberReadTargets: async () => ["targets"],
-  planAhead: async () => ({ plan: true }),
-  acceptAhead: async (_c: unknown, _o: string, webId: string, local: string) => {
-    if (failAhead) throw new Error("The server answered 500.");
-    calls.push(`ahead ${webId} ${local}`);
-  },
-  grantIntegrator: async (folder: string, _o: string, webId: string) => void calls.push(`ideas ${folder} ${webId}`),
   grantMemberReads: async (_t: string[], _o: string, readers: string[]) => void readers.forEach((r) => calls.push(`grant ${r}`)),
 }));
 
-let failAhead = false;
 const sent: string[] = [];
-let inviteAnswer: unknown = { ok: true, webId: "https://pod.example/zed/profile/card#me", pod: "https://pod.example/zed/" };
-vi.mock("./lib/invite-mail", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./lib/invite-mail")>()),
+let refuseInvite: string | null = null;
+vi.mock("./lib/invite-mail", () => ({
   inviteEndpoint: async () => null,
-  sendInvite: async (_e: string, email: string) => (sent.push(email), inviteAnswer),
+  sendInvite: async (_endpoint: string, email: string, collective: string) => {
+    if (refuseInvite) throw new Error(refuseInvite);
+    sent.push(`${email} ${collective}`);
+  },
 }));
 
 vi.mock("./lib/relayout", () => ({
@@ -131,64 +126,38 @@ function render(): HTMLElement {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("Invite by email", () => {
+  const send = async (email: string) => {
+    view.inviteEndpoint = "https://pod.example/.account/invite/";
+    sent.length = 0;
+    const app = render();
+    app.querySelector<HTMLInputElement>("#invite-email")!.value = email;
+    app.querySelector<HTMLFormElement>("#invite-form")!.requestSubmit();
+    await tick();
+    return app;
+  };
+
   it("shows no form when the provider lists no invite endpoint", () => {
     expect(render().querySelector("#invite-form")).toBeNull();
   });
 
-  it("shows the form beside the link when the endpoint is listed", () => {
-    view.inviteEndpoint = "https://pod.example/.account/invite/";
-    const app = render();
-    expect(app.querySelector("#invite-form input[type=email]")).not.toBeNull();
-    expect(app.textContent).toContain("Send the invitation");
+  it("sends the collective's address, and writes nothing on the pod", async () => {
+    await send(" zed@example.org ");
+    expect(sent).toEqual([`zed@example.org ${view.collective.configUrl}`]);
+    expect(calls).toEqual(["rerender"]);
   });
 
-  it("sends, then accepts ahead for the WebID the server returned", async () => {
-    view.inviteEndpoint = "https://pod.example/.account/invite/";
-    sent.length = 0;
-    const app = render();
-    app.querySelector<HTMLInputElement>("#invite-email")!.value = "zed@example.org";
-    app.querySelector<HTMLFormElement>("#invite-form")!.requestSubmit();
-    await tick();
-    await tick();
-    expect(sent).toEqual(["zed@example.org"]);
-    expect(calls).toContain("ahead https://pod.example/zed/profile/card#me zed");
-  });
-
-  it("writes nothing and sends nothing when the server refuses, and says why", async () => {
-    view.inviteEndpoint = "https://pod.example/.account/invite/";
-    inviteAnswer = { ok: false, reason: "exists", words: "zed@example.org already has an account." };
-    const app = render();
-    app.querySelector<HTMLInputElement>("#invite-email")!.value = "zed@example.org";
-    app.querySelector<HTMLFormElement>("#invite-form")!.requestSubmit();
-    await tick();
-    await tick();
-    expect(calls.some((c) => c.startsWith("ahead"))).toBe(false);
-    expect(app.querySelector("#invite-step .step-error")!.textContent).toContain("already has an account");
-    inviteAnswer = { ok: true, webId: "https://pod.example/zed/profile/card#me", pod: null };
-  });
-
-  it("says how to finish when giving access stops after the mail went out", async () => {
-    view.inviteEndpoint = "https://pod.example/.account/invite/";
-    failAhead = true;
-    const app = render();
-    app.querySelector<HTMLInputElement>("#invite-email")!.value = "zed@example.org";
-    app.querySelector<HTMLFormElement>("#invite-form")!.requestSubmit();
-    await tick();
-    await tick();
-    failAhead = false;
-    const words = app.querySelector("#invite-step .step-error")!.textContent!;
-    expect(words).toContain("zed@example.org was invited");
-    expect(words).toContain('"Let them read it"');
+  it("says why when the server refuses, and keeps the address typed", async () => {
+    refuseInvite = "Too many invitations.";
+    const app = await send("zed@example.org");
+    refuseInvite = null;
+    expect(app.querySelector("#invite-step .step-error")!.textContent).toContain("Too many invitations.");
+    expect(app.querySelector<HTMLInputElement>("#invite-email")!.value).toBe("zed@example.org");
   });
 
   it("refuses something that is not an address, before any call", async () => {
-    view.inviteEndpoint = "https://pod.example/.account/invite/";
-    sent.length = 0;
-    const app = render();
-    app.querySelector<HTMLInputElement>("#invite-email")!.value = "not an address";
-    app.querySelector<HTMLFormElement>("#invite-form")!.requestSubmit();
-    await tick();
+    const app = await send("not an address");
     expect(sent).toEqual([]);
+    expect(app.querySelector("#invite-step .step-error")!.textContent).toContain("does not look like");
   });
 });
 
@@ -285,18 +254,10 @@ describe("You run", () => {
     const agent = "https://pod.example/amina/profile/claude#me";
     view.members[0] = { ...view.members[0], profile: profile("Amina", { delegates: [agent] }), missing: ["confrontations/"] };
     const app = render();
-    expect(app.textContent!.replace(/\s+/g, " ")).toContain("They or their agents cannot use confrontations/ yet.");
+    expect(app.textContent!.replace(/\s+/g, " ")).toContain("They or their agents cannot read confrontations/ yet.");
     app.querySelector<HTMLButtonElement>("[data-grant='0']")!.click();
     await tick();
     expect(calls).toEqual([`grant ${AMINA}`, `grant ${agent}`, "rerender"]);
-  });
-
-  it("gives the ideas folder to a member who lacks it, with the same button", async () => {
-    view.members[0] = { ...view.members[0], missing: ["integrator/"] };
-    const app = render();
-    app.querySelector<HTMLButtonElement>("[data-grant='0']")!.click();
-    await tick();
-    expect(calls).toEqual([`grant ${AMINA}`, `ideas ${POD}integrator/ ${AMINA}`, "rerender"]);
   });
 
   it("keeps messages it does not understand visible, and deletable", async () => {

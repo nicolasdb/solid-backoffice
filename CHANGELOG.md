@@ -7,13 +7,59 @@ an instance pins it in `instance-template/.env`.
 ## Unreleased
 
 - **Invite by email.** Where the provider offers it (solid-css-overlay's
-  `/.account/invite/`), the collective's owner types an address: the person
-  gets an account, a pod and one mail, and is listed at once. They join by
-  one press on their first sign-in; until then they show as "Not joined".
-- **An ideas folder.** Setting up a collective can make `integrator/`.
-  Members get Read and Append there when accepted or invited, and lose it
-  when removed. "Let them read it" also gives it to earlier members.
-- **"Change password"** in the account menu opens the provider's account page.
+  `/.account/invite/`), the collective's tab has a field for an address: the
+  server mails that person the collective's invitation link. Nothing is
+  created or granted; they make their own account, ask to join, and you
+  accept them as usual.
+
+## 0.7.0 — 2026-12-23
+
+- **Joining a collective by its name.** "Join a collective" also takes a name
+  ("vulca") or a link to its place on the map
+  (`https://mapsofmaking.org/?space=network_vulca`): the map answers with the
+  matches, name, description and host, and choosing one goes on as a pasted
+  address does; asking to join stays a click of its own. The map is asked on
+  submit only, and gets the typed text without credentials. An invitation
+  link or an address is never sent to it.
+- **Instance**: `instance.json` takes an optional `directory`, the base address
+  of the map that answers (`"https://mapsofmaking.org/"`; it must serve
+  `api/collectives`). Without it nothing changes: a link or an address only.
+  Bump the pinned version, and add `directory` to turn the search on.
+
+## 0.6.3 — 2026-12-18
+
+- **Collectives → New shows what a collective collected lately.** Three
+  unseen items at the top of a collective's page, "See all" at
+  `#/c/<address>/new` (newest first, "Mark all as seen"), a pill on its card
+  and a dot on the tab. It reads `snapshots/sources.ttl` and
+  `snapshots/pad/`; "seen" stays in this browser, and a new browser shows the
+  last 7 days. Read only. A pad is one line (no history or author).
+- **A link to a collective survives signing in.** A `#/c/<address>` or
+  `#/c/<address>/new` link opened signed out used to land on Pods after
+  sign-in (the provider's redirect drops the fragment). It is now kept for
+  that tab and taken once; an invitation or an open link still comes first.
+
+- **Followed tells apart folders with the same name.** The side list's
+  second line, "read with your WebID" on every entry, now names the pod
+  each address is on ("openfab", "mom-team", "your pod"), and so does the
+  phone's place picker (#82).
+- **Instance**: bump the pinned version. Nothing to migrate.
+
+## 0.6.2 — 2026-12-18
+
+- **Following an address with a space in it no longer breaks the list.**
+  The address was written raw into `settings/following.ttl`, which made the
+  file unreadable: every later follow failed with 'Unexpected "<https://…"
+  on line 20'. Addresses are now kept encoded (`test%20folder/`), and a
+  list written before is read again and saved fixed at the next change.
+- **A list of followed addresses that cannot be read says so**
+  (solid-backoffice#81). It showed as an empty sidebar, as if every address
+  had been removed. The sidebar now says "cannot be read now", Followed
+  names `settings/following.ttl` and the line with the mistake, links to
+  the file, and offers no follow until it reads again. Nothing ever wrote
+  over such a list: every change parses it first, and stops there.
+- **A pod sign-in that has ended says so** when an agent is created or
+  changed ("reload the page to sign in again"), instead of a bare 401.
 
 ## 0.6.1 — 2026-12-15
 

@@ -9,8 +9,6 @@
 import { appLink, linkFace } from "./invite";
 import {
   accept,
-  acceptAhead,
-  planAhead,
   grantMemberReads,
   inviteBase,
   readInboxNames,
@@ -23,9 +21,6 @@ import {
   readersOf,
   removeMember,
   deleteMessage,
-  grantIntegrator,
-  IDEAS,
-  integratorFolder,
   requestFlags,
   suggestNick,
   type InboxMessage,
@@ -50,6 +45,8 @@ import { announce } from "./ui/a11y";
 import { esc, toast } from "./ui/patterns";
 import { bindButton, bindForm, run, stepProgress } from "./bind";
 import { bindCopy, collectiveHead, copyable } from "./steps";
+import { renderNewsSection, unseenIds } from "./news-view";
+import type { News } from "./lib/news";
 
 interface Request {
   message: InboxMessage;
@@ -91,6 +88,8 @@ export interface RunView {
   inviteEndpoint?: string | null;
   /** Names read for the other messages' actors and collectives (by WebID or IRI). */
   names?: Map<string, string>;
+  /** What it collected lately (src/lib/news.ts), read only when it collects shared folders. */
+  news?: News;
 }
 
 export { dropNoteCheck };
@@ -246,7 +245,7 @@ function renderRequest(request: Request, i: number, collective: Collective): str
 function stateText(member: MemberView, collective: Collective): string {
   switch (member.state) {
     case "member": return "Member: both sides agree.";
-    case "left": return `Not joined: listed, but their profile does not say they belong to ${collective.name}. Someone invited by email shows this until they join.`;
+    case "left": return `Left: their profile no longer says they belong to ${collective.name}.`;
     default: return "Their profile could not be read, so only the roster's side is known.";
   }
 }
@@ -254,7 +253,7 @@ function stateText(member: MemberView, collective: Collective): string {
 function statePill(member: MemberView): string {
   switch (member.state) {
     case "member": return `<span class="pill is-ok">Member</span>`;
-    case "left": return `<span class="pill is-wait">Not joined</span>`;
+    case "left": return `<span class="pill is-wait">Left</span>`;
     default: return `<span class="pill">Unknown</span>`;
   }
 }
@@ -318,7 +317,7 @@ function renderMember(member: MemberView, i: number, collective: Collective, own
             ? `<span class="meta">Cannot read the roster yet: accepting was not finished.</span>
                <button class="ghost small" data-grant="${i}">Let them read it</button>`
             : member.missing.length
-              ? `<span class="meta">They or their agents cannot use ${member.missing.map((m) => `<code>${esc(m)}</code>`).join(", ")} yet.</span>
+              ? `<span class="meta">They or their agents cannot read ${member.missing.map((m) => `<code>${esc(m)}</code>`).join(", ")} yet.</span>
                  <button class="ghost small" data-grant="${i}">Let them read it</button>`
               : ""
         }
@@ -429,6 +428,7 @@ export function renderRunView(view: RunView): string {
     )}
     ${view.unfinished ? finishStep() : ""}
     ${view.inviteEndpoint ? inviteStep(collective) : ""}
+    ${view.news ? `<div class="run-news">${renderNewsSection(view.news, collective.configUrl, unseenIds(view.news, owner, collective.group), "run")}</div>` : ""}
 
     <nav class="jump" aria-label="Sections">
       <button type="button" class="chip" data-jump="run-requests">Requests <span>${requestCount}</span></button>
@@ -464,7 +464,7 @@ export function renderRunView(view: RunView): string {
 
 /* ── Invite by email (the provider lists it) ───────────────────────────── */
 
-/** The quiet step beside the invitation link: an address, one button. */
+/** The quiet step under the invitation link: an address, one button. */
 function inviteStep(collective: Collective): string {
   return `
     <section class="step is-quiet" id="invite-step">
@@ -477,35 +477,10 @@ function inviteStep(collective: Collective): string {
           </div>
           <button type="submit">Send the invitation</button>
         </div>
-        <p class="hint">They get one mail with a link to choose a password, and an account and a pod made for them. ${esc(collective.name)} lists them as a member at once, under a short name made from the part before the @, which members can see. Joining stays their own press.</p>
+        <p class="hint">They get one mail with the invitation link to ${esc(collective.name)}. They create their own account and pod, or sign in, then ask to join. Their request appears here.</p>
       </form>
       <p class="step-error error" role="alert" hidden></p>
     </section>`;
-}
-
-/**
- * Everything foreseeable is checked before the mail goes (rules on the
- * folders, the roster), because an account cannot be made twice. Then the
- * server, then the owner's half of accepting. A failure after the server
- * said yes names who was invited, and how to finish it from the members list.
- */
-async function inviteByEmail(view: RunView, email: string): Promise<string> {
-  const { collective, owner } = view;
-  const endpoint = view.inviteEndpoint;
-  if (!endpoint) throw new Error("This provider does not offer invitations by email.");
-  const address = email.trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error("That does not look like an email address.");
-  const plan = await planAhead(collective, owner);
-  const result = await sendInvite(endpoint, address, collective.configUrl);
-  if (!result.ok) throw new Error(result.words);
-  try {
-    await acceptAhead(collective, owner, result.webId, address.split("@")[0], plan);
-  } catch (err) {
-    throw new Error(
-      `${address} was invited (${result.webId}), but giving them access stopped: ${describePodError(err)} Reload this page: if they are in the members list, "Let them read it" on their row finishes it. If not, send them the invitation link.`
-    );
-  }
-  return `Invitation sent to ${address}.`;
 }
 
 /* ── Turning sharing on (decided 5 Dec 2026) ───────────────────────────── */
@@ -784,7 +759,10 @@ export function bindRun(app: HTMLElement, view: RunView, rerender: () => void): 
   if (offersSharing(view)) bindSharing(app, collective, owner, rerender);
 
   bindForm(app, "#invite-form", async (form) => {
-    const line = await inviteByEmail(view, (form.elements.namedItem("email") as HTMLInputElement).value);
+    const email = (form.elements.namedItem("email") as HTMLInputElement).value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("That does not look like an email address.");
+    await sendInvite(view.inviteEndpoint!, email, collective.configUrl);
+    const line = `Invitation sent to ${email}.`;
     toast(line);
     announce(line);
   }, rerender);
@@ -825,14 +803,9 @@ export function bindRun(app: HTMLElement, view: RunView, rerender: () => void): 
     const name = request.person.profile?.name ?? request.person.webId;
     bindForm(app, `#accept-${i}`, async (form) => {
       const nick = (form.elements.namedItem("nick") as HTMLInputElement).value.trim();
-      const { answered, ideasSkipped } = await accept(collective, owner, request.message, request.person, nick);
+      const { answered } = await accept(collective, owner, request.message, request.person, nick);
       announce(`${name} is now a member.`);
-      // One toast: a second would replace the first.
-      const notes = [
-        ...(ideasSkipped ? [`${name} cannot use the ideas folder: integrator/ has no access rules of its own.`] : []),
-        ...(answered ? [] : [`${name} has no inbox: tell them another way.`]),
-      ];
-      if (notes.length) toast(notes.join(" "));
+      if (!answered) toast(`${name} has no inbox: tell them another way.`);
     }, rerender);
 
     const refuseButton = app.querySelector<HTMLButtonElement>(`#refuse-${i}`);
@@ -856,8 +829,6 @@ export function bindRun(app: HTMLElement, view: RunView, rerender: () => void): 
       button.textContent = `Granting… 0 of ${total}`;
       announce(`Granting read access: ${total} steps.`);
       await grantMemberReads(targets, owner, readers, (done) => step(done, total));
-      // Only when they lack it: granting again would take back more than Read and Append given by hand.
-      if (member.missing.includes(IDEAS)) await grantIntegrator(integratorFolder(collective), owner, member.webId);
       announce("Access granted.");
     }, rerender);
   });

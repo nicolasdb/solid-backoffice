@@ -1,7 +1,7 @@
 # The backoffice as one image (solid-kit ADR 011): the static build behind
 # nginx, in the Solid Kit look. An instance runs it from instance-template/ and
 # brings its own values beside it, at run time:
-#   /instance.json   mounted: the login default, sign-up provider, upload limits
+#   /instance.json   mounted: the login default, sign-up provider, upload limits, directory
 #   /skin.css        mounted, with its fonts at /fonts/skin/: the vertical's look
 #   /id.jsonld       written at start from PUBLIC_URL (docker-entrypoint.d/)
 # Nothing an instance sets is compiled in, so every instance runs the same tag.

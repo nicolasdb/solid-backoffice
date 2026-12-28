@@ -6,12 +6,12 @@
  * cookie is sent). The endpoint is called on the issuer's own origin only
  * (`parseDescriptor` drops any other). Any other Solid server shows nothing.
  *
- * The server makes the account and the pod and mails one set-password link;
- * what this app then writes on the collective's pod is `acceptAhead`
- * (`admin.ts`), never here.
+ * The server mails the collective's invitation link, the one shown beside the
+ * form, and creates nothing: the person makes their own account, asks to
+ * join, and is accepted like anyone else.
  */
 import { discoverOidcIssuer } from "./auth";
-import { orNull, readDescriptor, sameSite, type Descriptor } from "./provider";
+import { readDescriptor, sameSite, type Descriptor } from "./provider";
 
 /** The endpoint to offer, or null: no `invite` in the descriptor, or a cookie that would not be sent. */
 export function inviteOffer(issuer: string, descriptor: Descriptor | null, appOrigin: string): string | null {
@@ -20,48 +20,43 @@ export function inviteOffer(issuer: string, descriptor: Descriptor | null, appOr
 
 /** The invite endpoint for a collective's owner, or null for any reason. */
 export async function inviteEndpoint(owner: string): Promise<string | null> {
-  return orNull(
-    (async () => {
-      const issuer = await discoverOidcIssuer(owner);
-      return inviteOffer(issuer, await readDescriptor(issuer), window.location.origin);
-    })()
-  );
-}
-
-export type InviteResult =
-  | { ok: true; webId: string; pod: string | null }
-  | { ok: false; reason: "bad" | "sign-in" | "not-yours" | "exists" | "later" | "other"; words: string };
-
-/** A plain-words line for each answer of the contract; `detail` is the server's own `error`, when it gave one. */
-export function inviteWords(status: number, email: string, detail?: string): string {
-  switch (status) {
-    case 400:
-      return detail === "collective"
-        ? "The server does not recognise this collective's address, so nothing was sent."
-        : "That address cannot be invited. Check it and try again.";
-    case 401:
-      return "Sign in to the collective's own account to invite by email: the server does not see it signed in.";
-    case 403:
-      return "This account does not own the pod that holds this collective, so it cannot invite for it.";
-    case 409:
-      return `${email} already has an account. Send them the invitation link instead.`;
-    case 429:
-      return "Too many invitations from this account this hour, counting the ones that were refused. Try again later.";
-    default:
-      // The account may exist already: the server picks up there when the same address is sent again.
-      return detail === "mail"
-        ? `The mail to ${email} could not be sent. Try again later: the server picks up where it stopped.`
-        : `The server answered ${status}, so the invitation may be half made. Send it again: the server picks up where it stopped.`;
+  try {
+    const issuer = await discoverOidcIssuer(owner);
+    return inviteOffer(issuer, await readDescriptor(issuer), window.location.origin);
+  } catch {
+    return null;
   }
 }
 
-/** `POST <endpoint>` per the contract: the owner's account cookie travels with it. Never throws. */
+/** Why nothing was sent, in plain words; `detail` is the server's own `error`, when it gave one. */
+function refusal(status: number, email: string, detail: unknown): string {
+  switch (status) {
+    case 400:
+      return detail === "email"
+        ? "That address cannot be invited. Check it and try again."
+        : "The server does not recognise this collective's address, so nothing was sent.";
+    case 401:
+      return "Sign in to the collective's own account on its provider to invite by email: the server does not see it signed in.";
+    case 403:
+      return "The server does not see this account as the owner of this collective, so nothing was sent.";
+    case 429:
+      return detail === "address"
+        ? `${email} has already been sent several invitations today. Try again tomorrow, or send them the invitation link yourself.`
+        : detail === "server"
+          ? "The server has sent all the invitations it may send today. Try again tomorrow, or send the invitation link yourself."
+          : "Too many invitations from this account this hour. Try again later, or send the invitation link yourself.";
+    default:
+      return `The mail to ${email} could not be sent (${status}). Try again later, or send them the invitation link yourself.`;
+  }
+}
+
+/** `POST <endpoint>` per the contract: the owner's account cookie travels with it. Throws, in plain words, when no mail went out. */
 export async function sendInvite(
   endpoint: string,
   email: string,
   collective: string,
   fetchImpl: typeof fetch = (...a) => fetch(...a)
-): Promise<InviteResult> {
+): Promise<void> {
   let res: Response;
   try {
     res = await fetchImpl(endpoint, {
@@ -71,19 +66,9 @@ export async function sendInvite(
       body: JSON.stringify({ email, collective }),
     });
   } catch {
-    return { ok: false, reason: "other", words: "No answer from the server, so the invitation may or may not have been sent. Try again: if it says they already have an account, send them the invitation link. If this happens every time, the server may not allow invitations from this address." };
+    throw new Error("No answer from the server, so the invitation may or may not have been sent. If this happens every time, send the invitation link yourself.");
   }
-  const body = (await res.json().catch(() => null)) as { webId?: unknown; pod?: unknown; error?: unknown } | null;
-  if (res.status === 201 && typeof body?.webId === "string") {
-    return { ok: true, webId: body.webId, pod: typeof body.pod === "string" ? body.pod : null };
-  }
-  if (res.status === 201) {
-    return {
-      ok: false,
-      reason: "other",
-      words: "The invitation was sent, but the server did not say who it is for, so nothing was granted. Accept their request when it arrives: that finishes it.",
-    };
-  }
-  const reason = ({ 400: "bad", 401: "sign-in", 403: "not-yours", 409: "exists", 429: "later" } as const)[res.status as 400] ?? "other";
-  return { ok: false, reason, words: inviteWords(res.status, email, typeof body?.error === "string" ? body.error : undefined) };
+  if (res.ok) return;
+  const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+  throw new Error(refusal(res.status, email, body?.error));
 }

@@ -13,7 +13,8 @@
  *   {
  *     "defaultIdentifier": "https://pod.mapsofmaking.org/",
  *     "signupProvider": "https://pod.mapsofmaking.org/",
- *     "uploadLimits": { "https://pod.mapsofmaking.org": 104857600 }
+ *     "uploadLimits": { "https://pod.mapsofmaking.org": 104857600 },
+ *     "directory": "https://mapsofmaking.org/"
  *   }
  */
 
@@ -38,12 +39,20 @@ export interface Instance {
    * before sending; its 413 still says why.
    */
   uploadLimits: Record<string, number>;
+  /**
+   * The base address of a map that finds a collective by name
+   * (`<directory>api/collectives?q=`, src/lib/directory.ts), or null: joining
+   * then takes an invitation link or an address only. Asked when someone
+   * submits a name, never before.
+   */
+  directory: string | null;
 }
 
 export const DEFAULT_INSTANCE: Instance = {
   defaultIdentifier: "https://pod.nicolasdb.eu/",
   signupProvider: "https://pod.nicolasdb.eu/",
   uploadLimits: { "https://pod.nicolasdb.eu": 100 * 1024 * 1024 },
+  directory: null,
 };
 
 let current: Instance = DEFAULT_INSTANCE;
@@ -95,6 +104,11 @@ export function parseInstance(raw: unknown): Instance {
     else if (typeof r.signupProvider === "string" && isHttpUrl(r.signupProvider)) out.signupProvider = withSlash(r.signupProvider);
     else console.warn("instance.json: signupProvider is neither null nor an http(s) URL, ignored.");
   }
+  if ("directory" in r) {
+    if (r.directory === null) out.directory = null;
+    else if (typeof r.directory === "string" && isHttpUrl(r.directory)) out.directory = withSlash(r.directory);
+    else console.warn("instance.json: directory is neither null nor an http(s) URL, ignored.");
+  }
   if ("uploadLimits" in r) {
     const limits = r.uploadLimits;
     if (limits && typeof limits === "object" && !Array.isArray(limits)) {
@@ -122,7 +136,10 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
-/** A provider is compared as a prefix of WebIDs: without the slash, pod.example.org.evil would match. */
+/**
+ * A provider is compared as a prefix of WebIDs: without the slash, pod.example.org.evil would match.
+ * A directory's API is resolved against it: without the slash, its last path segment would be lost.
+ */
 function withSlash(value: string): string {
   return value.endsWith("/") ? value : value + "/";
 }

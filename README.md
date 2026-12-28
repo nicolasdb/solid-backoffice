@@ -24,11 +24,8 @@ commit `9ed8327`. Every divergence from the kit is a diff against that commit.
   stop), your membership and how to leave, its members and its agent.
 - **The collective you run**: requests with what each requester's profile
   says, accept or refuse, the members table, messages it does not
-  understand, the invitation link to copy, and, on a provider that offers
-  it, "Invite by email": the person gets an account, a pod and one mail,
-  and is listed and granted at once (joining stays their own press). A
-  collective can keep an `integrator/` ideas folder; members get an "Open
-  the ideas board" button where the provider has one.
+  understand, the invitation link to copy, and a field to have it sent by
+  email where the provider offers that.
 - Roles and membership are read from the pods at every visit, never stored
   ([membership](docs/explanation/membership.md#roles)). Light theme by
   default, dark one click away.
@@ -78,7 +75,7 @@ What an instance brings, all read at run time:
 
 | Path in the container | What | From |
 |---|---|---|
-| `/instance.json` | the login field's default, the sign-up provider (or `null`), upload limits per server ([`src/instance.ts`](src/instance.ts)) | mounted |
+| `/instance.json` | the login field's default, the sign-up provider (or `null`), upload limits per server, the map that finds a collective by name (`directory`, none by default) ([`src/instance.ts`](src/instance.ts)) | mounted |
 | `/skin.css`, `/fonts/skin/` | the vertical's look, loaded after the kit's theme | mounted |
 | `/id.jsonld` | the Client ID Document: the consent page names this deploy | written at start from `PUBLIC_URL` |
 

@@ -24,6 +24,8 @@ export const SESSION_ID = "solid-backoffice";
 // /instance.json, see src/instance.ts (solid-kit ADR 011).
 
 // No list of collectives lives here. Which collectives someone sees comes from
-// their own profile (`org:memberOf`), an invitation link (`?collective=`), or
-// an address they paste — see src/onboarding.ts. An app that assumes a
-// collective is one that shows it to people who never asked for it.
+// their own profile (`org:memberOf`), an invitation link (`?collective=`), an
+// address they paste — see src/onboarding.ts — or a name they look up in the
+// instance's directory, if it has one (src/lib/directory.ts), on submit only.
+// An app that assumes a collective is one that shows it to people who never
+// asked for it.
