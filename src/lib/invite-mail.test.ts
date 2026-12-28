@@ -24,10 +24,10 @@ describe("sendInvite", () => {
     [400, { error: "collective" }, /collective's address/],
     [401, { error: "sign in" }, /Sign in to the collective's own account/],
     [403, { error: "not your collective" }, /as the owner of this collective/],
-    [429, { error: "account" }, /from this account this hour/],
+    [429, { error: "account" }, /from this account for now/],
     [429, { error: "address" }, /a@b\.co has already been sent several/],
     [429, { error: "server" }, /server has sent all/],
-    [429, undefined, /this hour/],
+    [429, undefined, /for now/],
     [500, { error: "failed" }, /could not be sent \(500\)/],
     [502, { error: "mail" }, /mail to a@b\.co could not be sent/],
   ] as const)("%i %o: throws in plain words", async (status, body, words) => {

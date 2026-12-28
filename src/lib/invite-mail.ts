@@ -44,7 +44,7 @@ function refusal(status: number, email: string, detail: unknown): string {
         ? `${email} has already been sent several invitations today. Try again tomorrow, or send them the invitation link yourself.`
         : detail === "server"
           ? "The server has sent all the invitations it may send today. Try again tomorrow, or send the invitation link yourself."
-          : "Too many invitations from this account this hour. Try again later, or send the invitation link yourself.";
+          : "Too many invitations from this account for now. Try again later, or send the invitation link yourself.";
     default:
       return `The mail to ${email} could not be sent (${status}). Try again later, or send them the invitation link yourself.`;
   }

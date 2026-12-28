@@ -30,7 +30,7 @@ vi.mock("./lib/admin", async (importOriginal) => ({
 const sent: string[] = [];
 let refuseInvite: string | null = null;
 vi.mock("./lib/invite-mail", () => ({
-  inviteEndpoint: async () => null,
+  inviteEndpoint: async (owner: string) => `https://pod.example/.account/invite/?${owner}`,
   sendInvite: async (_endpoint: string, email: string, collective: string) => {
     if (refuseInvite) throw new Error(refuseInvite);
     sent.push(`${email} ${collective}`);
@@ -73,7 +73,7 @@ vi.mock("./lib/sharing-setup", async (importOriginal) => ({
   },
 }));
 
-const { renderRunView, bindRun, invitationFace, invitationLink, runSummary, dropNoteCheck } = await import("./admin");
+const { loadRun, renderRunView, bindRun, invitationFace, invitationLink, runSummary, dropNoteCheck } = await import("./admin");
 type RunView = import("./admin").RunView;
 
 const POD = "https://pod.example/hs/";
@@ -138,6 +138,13 @@ describe("Invite by email", () => {
 
   it("shows no form when the provider lists no invite endpoint", () => {
     expect(render().querySelector("#invite-form")).toBeNull();
+  });
+
+  it("reads the endpoint with the rest of the collective's page", async () => {
+    const loaded = await loadRun({ ...COLLECTIVE, movedFrom: null } as typeof COLLECTIVE, view.owner, POD);
+    expect(loaded.inviteEndpoint).toBe(`https://pod.example/.account/invite/?${view.owner}`);
+    view = loaded;
+    expect(render().querySelector("#invite-form")).not.toBeNull();
   });
 
   it("sends the collective's address, and writes nothing on the pod", async () => {

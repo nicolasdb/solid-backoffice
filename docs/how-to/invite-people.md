@@ -52,7 +52,8 @@ usual.
 
 The backoffice does not tell you whether the address already has an account.
 The server limits how many invitations go out: by default 20 an hour from your
-account, 200 a day in all, and 3 a day to one address.
+account, 200 a day in all (a quarter of it from one account), and 3 a day to
+one address.
 
 ## The collective's own welcome words (optional)
 
