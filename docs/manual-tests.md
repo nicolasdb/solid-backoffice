@@ -1129,3 +1129,17 @@ Not yet run. Needs `directory` in `/instance.json` and a map that serves
 4. A name nobody has, then the network cut: two different messages, each
    offering the invitation link.
 5. Without `directory`: the field asks for an address or a link, as before.
+
+## The ideas board
+
+Not yet run. Needs a provider whose `/.well-known/css/provider.json` lists
+`apps.integrator.url` (solid-css-overlay), a collective set up with the ideas
+folder, and a second account that asks to join.
+
+1. Accept the request. `integrator/.acl` names that WebID with Read and
+   Append, no one else new; `ideas/`, `voices/`, `comments/`, `links/` and
+   `answers/` inherit it.
+2. As the new member, the collective's page has "Open the ideas board",
+   opening the provider's board; the link carries `?collective=` and no
+   `app=` of its own. On a provider with no `apps.integrator`, no button.
+3. Remove the member: `integrator/.acl` no longer names them.

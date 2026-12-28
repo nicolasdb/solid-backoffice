@@ -928,6 +928,8 @@ a.button-ghost {
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-lg);
   color: var(--text-primary);
+  /* A button's line height is the browser's own, not the body's: without this the link stands taller. */
+  line-height: normal;
   text-decoration: none;
 }
 a.button-ghost:hover { background: var(--surface-recessed); }

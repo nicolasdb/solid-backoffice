@@ -46,6 +46,7 @@ export function renderSetupStep(): string {
               <p class="hint" id="setup-agent-hint">The one agent that reads what members share. Create it first, on You (New agent), or paste one from another pod.</p>
             </div>
           </div>
+          <label class="opt opt-top"><input type="checkbox" name="integrator" id="setup-integrator" value="on" /><span>An ideas folder for members<br /><span class="meta">Makes integrator/ (the folder of HyperActive, the Hypers ideas board) with ideas/, voices/, comments/, links/ and answers/. Each member gets Read and Append there, by name, when you accept them.</span></span></label>
           <p><button type="submit">Set up the collective</button></p>
           <ol class="hint setup-progress" aria-live="polite" hidden></ol>
         </form>
@@ -58,10 +59,11 @@ export function renderSetupStep(): string {
 export function formChoices(form: HTMLFormElement): SetupChoices {
   const value = (name: string) => ((form.elements.namedItem(name) as HTMLInputElement | null)?.value ?? "").trim();
   const sharing = (form.elements.namedItem("sharing") as HTMLInputElement).checked;
+  const integrator = (form.elements.namedItem("integrator") as HTMLInputElement | null)?.checked ?? false;
   const slug = value("slug");
   const problem = slugProblem(slug);
   if (problem) throw new Error(problem);
-  const choices: SetupChoices = { slug, name: value("title"), sharing };
+  const choices: SetupChoices = { slug, name: value("title"), sharing, ...(integrator ? { integrator } : {}) };
   if (value("slogan")) choices.slogan = value("slogan");
   if (value("description")) choices.description = value("description");
   if (sharing) {

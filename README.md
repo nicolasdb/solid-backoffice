@@ -24,7 +24,9 @@ commit `9ed8327`. Every divergence from the kit is a diff against that commit.
   stop), your membership and how to leave, its members and its agent.
 - **The collective you run**: requests with what each requester's profile
   says, accept or refuse, the members table, messages it does not
-  understand, and the invitation link to copy.
+  understand, and the invitation link to copy. A collective can keep an
+  `integrator/` ideas folder: whoever you accept can add to it, and members
+  get an "Open the ideas board" button where the provider has one.
 - Roles and membership are read from the pods at every visit, never stored
   ([membership](docs/explanation/membership.md#roles)). Light theme by
   default, dark one click away.

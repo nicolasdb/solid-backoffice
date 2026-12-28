@@ -16,7 +16,8 @@ import { sharedWith } from "./lib/sharing";
 import { readChoices, type FolderChoices } from "./lib/shared-folders";
 import { setUpNewcomer } from "./lib/newcomer";
 import { forgetReads } from "./lib/read";
-import { endAppSession, identities, switchTo } from "./lib/auth";
+import { discoverOidcIssuer, endAppSession, identities, switchTo } from "./lib/auth";
+import { orNull, readDescriptor } from "./lib/provider";
 import { switchTarget } from "./lib/switch";
 import type { SwitchChoice } from "./shell";
 import {
@@ -44,7 +45,7 @@ import { forgetAgents } from "./agents-view";
 import { bindMember, renderMemberView, loadRoster } from "./member";
 import { currentRoute, isPlaces, onRouteChange, replaceRoute, type Route } from "./router";
 import { forgetPlaces, mountPlaces, placesFrame, showPlaces, type Group } from "./places";
-import { answerFrom, readInboxAt, readRoster, type Answer } from "./lib/admin";
+import { answerFrom, integratorFolder, readInboxAt, readRoster, type Answer } from "./lib/admin";
 import { bindShell, renderShell, tabsFor } from "./shell";
 import { declared } from "./steps";
 import { loadNews, type News } from "./lib/news";
@@ -76,6 +77,8 @@ export interface CollectiveView {
   answer: Answer | null;
   /** What it collected lately (src/lib/news.ts): read for a member, when it collects shared folders. */
   news?: News;
+  /** Where the provider's ideas board is (`apps.integrator.url`), when it lists one. */
+  integrator?: string | null;
 }
 
 export interface Loaded {
@@ -159,6 +162,7 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
 
   // Which folder you share with each: your own settings, read once. Unreadable
   // is treated as no choice made: the suggestion is shown, nothing is written.
+  const integrator = found.length ? integratorBoard(webId) : Promise.resolve(null);
   const choices: Promise<FolderChoices> = found.length ? readChoices(podUrl).catch(() => new Map()) : Promise.resolve(new Map());
   const views = Promise.all(
     found.map(async (collective): Promise<CollectiveView> => {
@@ -186,6 +190,7 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
         published,
         alsoSharedWith: [],
         answer: null,
+        integrator: state === "member" ? await orNull(boardFor(collective, integrator)) : null,
       };
     })
   );
@@ -524,4 +529,19 @@ async function groupsOf(data: Loaded, names: Map<string, string>): Promise<Group
 /** A collective is named by its entry file, its group IRI, or the IRI it had before it moved. */
 function sameCollective(collective: Collective, address: string): boolean {
   return isNamedBy(collective, address);
+}
+
+/** The board, when you can open this collective's ideas folder: without it the board has nothing to show. */
+async function boardFor(collective: Collective, board: Promise<string | null>): Promise<string | null> {
+  const address = await board;
+  return address && (await exists(integratorFolder(collective)).catch(() => false)) ? address : null;
+}
+
+/** Where the provider's ideas board is, or null for any reason: a button that is missing is better than a broken view. */
+async function integratorBoard(webId: string): Promise<string | null> {
+  try {
+    return (await readDescriptor(await discoverOidcIssuer(webId)))?.integrator ?? null;
+  } catch {
+    return null;
+  }
 }

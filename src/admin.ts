@@ -21,6 +21,9 @@ import {
   readersOf,
   removeMember,
   deleteMessage,
+  grantIntegrator,
+  IDEAS,
+  integratorFolder,
   requestFlags,
   suggestNick,
   type InboxMessage,
@@ -313,7 +316,7 @@ function renderMember(member: MemberView, i: number, collective: Collective, own
             ? `<span class="meta">Cannot read the roster yet: accepting was not finished.</span>
                <button class="ghost small" data-grant="${i}">Let them read it</button>`
             : member.missing.length
-              ? `<span class="meta">They or their agents cannot read ${member.missing.map((m) => `<code>${esc(m)}</code>`).join(", ")} yet.</span>
+              ? `<span class="meta">They or their agents cannot use ${member.missing.map((m) => `<code>${esc(m)}</code>`).join(", ")} yet.</span>
                  <button class="ghost small" data-grant="${i}">Let them read it</button>`
               : ""
         }
@@ -768,9 +771,14 @@ export function bindRun(app: HTMLElement, view: RunView, rerender: () => void): 
     const name = request.person.profile?.name ?? request.person.webId;
     bindForm(app, `#accept-${i}`, async (form) => {
       const nick = (form.elements.namedItem("nick") as HTMLInputElement).value.trim();
-      const { answered } = await accept(collective, owner, request.message, request.person, nick);
+      const { answered, ideasSkipped } = await accept(collective, owner, request.message, request.person, nick);
       announce(`${name} is now a member.`);
-      if (!answered) toast(`${name} has no inbox: tell them another way.`);
+      // One toast: a second would replace the first.
+      const notes = [
+        ...(ideasSkipped ? [`${name} cannot use the ideas folder: integrator/ has no access rules of its own.`] : []),
+        ...(answered ? [] : [`${name} has no inbox: tell them another way.`]),
+      ];
+      if (notes.length) toast(notes.join(" "));
     }, rerender);
 
     const refuseButton = app.querySelector<HTMLButtonElement>(`#refuse-${i}`);
@@ -788,12 +796,16 @@ export function bindRun(app: HTMLElement, view: RunView, rerender: () => void): 
     const member = view.members[Number(button.dataset.grant)];
     const step = stepProgress(button, "Granting");
     bindButton(button, async () => {
-      const targets = await memberReadTargets(collective, owner);
-      const readers = readersOf(member);
+      // Only the ideas folder missing: the read rules stand, and writing them again would take back a wider right given by hand.
+      const onlyIdeas = member.missing.length === 1 && member.missing[0] === IDEAS;
+      const targets = onlyIdeas ? [] : await memberReadTargets(collective, owner);
+      const readers = onlyIdeas ? [] : readersOf(member);
       const total = targets.length * readers.length;
-      button.textContent = `Granting… 0 of ${total}`;
-      announce(`Granting read access: ${total} steps.`);
-      await grantMemberReads(targets, owner, readers, (done) => step(done, total));
+      button.textContent = total ? `Granting… 0 of ${total}` : "Granting…";
+      announce(total ? `Granting read access: ${total} steps.` : "Granting access to the ideas folder.");
+      if (total) await grantMemberReads(targets, owner, readers, (done) => step(done, total));
+      // Only when they lack it: granting again would take back more than Read and Append given by hand.
+      if (member.missing.includes(IDEAS)) await grantIntegrator(integratorFolder(collective), owner, member.webId);
       announce("Access granted.");
     }, rerender);
   });
