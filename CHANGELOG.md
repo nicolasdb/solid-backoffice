@@ -4,6 +4,13 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## Unreleased
+
+- **An ideas folder and board.** Setting up a collective can make
+  `integrator/`. A person the owner accepts gets Read and Append there and
+  loses it when removed; "Let them read it" also gives it to earlier members.
+  Members get "Open the ideas board" where the provider lists one.
+
 ## 0.7.0 — 2026-12-23
 
 - **Joining a collective by its name.** "Join a collective" also takes a name

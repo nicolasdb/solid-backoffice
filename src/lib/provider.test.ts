@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from "vitest";
-import { agentsOffer, forgetDescriptors, parseDescriptor, podAddress, readDescriptor, sameSite } from "./provider";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { agentsOffer, forgetDescriptors, orNull, parseDescriptor, podAddress, readDescriptor, sameSite } from "./provider";
 
 const MOM = "https://pod.mapsofmaking.org/";
 const overlay = {
@@ -25,6 +25,12 @@ describe("parseDescriptor", () => {
     expect(parseDescriptor(MOM, overlay)!.backoffice).toBeNull();
     expect(parseDescriptor(MOM, { apps: { backoffice: { url: "javascript:alert(1)" } } })!.backoffice).toBeNull();
     expect(parseDescriptor(MOM, { apps: { backoffice: "https://x.example/" } })!.backoffice).toBeNull();
+  });
+
+  it("reads the ideas board from apps.integrator.url, http(s) only", () => {
+    expect(parseDescriptor(MOM, { apps: { integrator: { url: "https://ideas.syntonie.be/" } } })!.integrator).toBe("https://ideas.syntonie.be/");
+    expect(parseDescriptor(MOM, overlay)!.integrator).toBeNull();
+    expect(parseDescriptor(MOM, { apps: { integrator: { url: "javascript:alert(1)" } } })!.integrator).toBeNull();
   });
 
   it("refuses a path that leaves the issuer's origin: it would be called with the cookie", () => {
@@ -85,5 +91,20 @@ describe("podAddress", () => {
     expect(podAddress(MOM, "amina", "subdomain")).toBe("https://amina.pod.mapsofmaking.org/");
     expect(podAddress("https://pod.nicolasdb.eu/", "amina", "suffix")).toBe("https://pod.nicolasdb.eu/amina/");
     expect(podAddress("https://pod.nicolasdb.eu/", "amina", null)).toBe("https://pod.nicolasdb.eu/amina/");
+  });
+});
+
+describe("orNull", () => {
+  it("gives the answer, or null when it fails or never comes", async () => {
+    vi.useFakeTimers();
+    try {
+      expect(await orNull(Promise.resolve("yes"))).toBe("yes");
+      expect(await orNull(Promise.reject(new Error("down")))).toBeNull();
+      const never = orNull(new Promise<string>(() => {}));
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(await never).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

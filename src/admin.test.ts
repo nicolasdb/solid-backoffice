@@ -24,6 +24,7 @@ vi.mock("./lib/admin", async (importOriginal) => ({
   },
   deleteMessage: async (url: string) => void calls.push(`delete ${url}`),
   memberReadTargets: async () => ["targets"],
+  grantIntegrator: async (folder: string, _o: string, webId: string) => void calls.push(`ideas ${folder} ${webId}`),
   grantMemberReads: async (_t: string[], _o: string, readers: string[]) => void readers.forEach((r) => calls.push(`grant ${r}`)),
 }));
 
@@ -208,10 +209,18 @@ describe("You run", () => {
     const agent = "https://pod.example/amina/profile/claude#me";
     view.members[0] = { ...view.members[0], profile: profile("Amina", { delegates: [agent] }), missing: ["confrontations/"] };
     const app = render();
-    expect(app.textContent!.replace(/\s+/g, " ")).toContain("They or their agents cannot read confrontations/ yet.");
+    expect(app.textContent!.replace(/\s+/g, " ")).toContain("They or their agents cannot use confrontations/ yet.");
     app.querySelector<HTMLButtonElement>("[data-grant='0']")!.click();
     await tick();
     expect(calls).toEqual([`grant ${AMINA}`, `grant ${agent}`, "rerender"]);
+  });
+
+  it("gives the ideas folder to a member who lacks it, with the same button", async () => {
+    view.members[0] = { ...view.members[0], missing: ["integrator/"] };
+    const app = render();
+    app.querySelector<HTMLButtonElement>("[data-grant='0']")!.click();
+    await tick();
+    expect(calls).toEqual([`grant ${AMINA}`, `ideas ${POD}integrator/ ${AMINA}`, "rerender"]);
   });
 
   it("keeps messages it does not understand visible, and deletable", async () => {

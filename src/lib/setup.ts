@@ -43,6 +43,8 @@ export interface SetupChoices {
   agent?: string;
   /** `sc:confronter`: zero or more WebIDs, with sharing only. */
   confronters?: string[];
+  /** `integrator/` (HyperActive, the Hypers ideas board) with `ideas/`, `voices/`, `comments/`, `links/`, `answers/`: the owner's rules on integrator/ only, inherited below; members are added per WebID at invite or accept time. */
+  integrator?: boolean;
 }
 
 /** The rules a step writes, besides the owner (always Read, Write, Control). */
@@ -271,6 +273,13 @@ export function setupPlan(podUrl: string, choices: SetupChoices): PlanStep[] {
       ...folder("collective/actions/", "actions/", { agents: grants([puller, read], [confronters, edit]) }),
       ...folder("collective/briefs/", "briefs/", { agents: grants([puller, read], [confronters, edit]) }),
       ...folder("collective/principles/", "principles/", { agents: grants([puller, read], [confronters, read]) })
+    );
+  }
+  if (choices.integrator) {
+    steps.push(
+      ...folder("integrator/", "integrator/", {}),
+      // No rules of their own: a member's rule sits once on integrator/ (acl:default) and reaches all five; a rule here would hide it.
+      ...["ideas/", "voices/", "comments/", "links/", "answers/"].map((name): PlanStep => ({ kind: "container", url: at("integrator/" + name), label: `Create integrator/${name}` }))
     );
   }
   steps.push(

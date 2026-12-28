@@ -12,6 +12,9 @@
  *   network     a second collective, for J6; shares shared/ with amina (C5)
  *   openfab     a membership-only collective in the new namespace (sc:, no
  *               sc:feature sc:Sharing, no agent), as the template starts one
+ *   ideas       a membership-only collective with integrator/ (ideas/, voices/,
+ *               comments/, links/, answers/): integrator/ owner-only, the five below inherit, as the setup's
+ *               "ideas folder" choice leaves it; members are added per WebID
  *
  * HyperScope and the network stay in the old namespace (hs:), as the real
  * pods are until their owners edit them: that is the path read "as before"
@@ -27,7 +30,7 @@ import { buildJoin } from "../../src/lib/activity";
 
 const HS = "https://pod.nicolasdb.eu/hyperscope/vocab#";
 const SC = "https://w3id.org/solid-collective/vocab#";
-export const ROLES = ["hyperscope", "hsagent", "amina", "neil", "ines", "outsider", "network", "openfab"] as const;
+export const ROLES = ["hyperscope", "hsagent", "amina", "neil", "ines", "outsider", "network", "openfab", "ideas"] as const;
 export type Role = (typeof ROLES)[number];
 export type Cast = Record<Role, Person>;
 
@@ -135,6 +138,14 @@ export async function createCast(base: string): Promise<Cast> {
   await put(of, cast.openfab.pod + "principles/charter.md", "# Charter\n", "text/markdown");
   await put(of, cast.openfab.pod + "principles/.acl", acl("./", cast.openfab.webId, true, []));
   await of.logout();
+
+  // integrator/ as setup writes it: owner-only rules on each container.
+  const id = await as("ideas");
+  await setUpCollective(id, cast.ideas, "Ideas club", "ideas", null, {});
+  await put(id, cast.ideas.pod + "integrator/", "");
+  await put(id, cast.ideas.pod + "integrator/.acl", acl("./", cast.ideas.webId, true, []));
+  for (const f of ["ideas/", "voices/", "comments/", "links/", "answers/"]) await put(id, cast.ideas.pod + "integrator/" + f, "");
+  await id.logout();
 
   const amina = await as("amina");
   await patchProfile(amina, cast.amina.webId,

@@ -29,6 +29,8 @@ export interface Descriptor {
   connector: string | null;
   /** The provider's own backoffice (`apps.backoffice.url`): where its members are sent, shown and linked, never called. */
   backoffice: string | null;
+  /** The ideas board's address (`apps.integrator.url`): linked, never called. */
+  integrator: string | null;
 }
 
 const cache = new Map<string, Promise<Descriptor | null>>();
@@ -91,6 +93,7 @@ export function parseDescriptor(issuer: string, raw: unknown): Descriptor | null
   };
   const apps = (r.apps && typeof r.apps === "object" ? r.apps : {}) as Record<string, unknown>;
   const backoffice = (apps.backoffice as { url?: unknown } | undefined)?.url;
+  const integrator = (apps.integrator as { url?: unknown } | undefined)?.url;
   const connector = (caps.connector as { url?: unknown } | undefined)?.url;
   return {
     software: typeof r.software === "string" ? r.software : null,
@@ -100,6 +103,7 @@ export function parseDescriptor(issuer: string, raw: unknown): Descriptor | null
     onboard: path("onboard"),
     connector: typeof connector === "string" && /^https?:\/\//.test(connector) ? connector : null,
     backoffice: typeof backoffice === "string" && /^https?:\/\//.test(backoffice) ? backoffice : null,
+    integrator: typeof integrator === "string" && /^https?:\/\//.test(integrator) ? integrator : null,
   };
 }
 
@@ -142,4 +146,17 @@ export function podAddress(issuer: string, username: string, layout: Layout | nu
     return `${url.protocol}//${username}.${url.host}/`;
   }
   return new URL(`${username}/`, issuer).href;
+}
+
+/** An answer the screen can do without: null when it fails or takes over 3 seconds. */
+export async function orNull<T>(answer: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), 3000)));
+  try {
+    return await Promise.race([answer, late]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
