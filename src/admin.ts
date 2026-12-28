@@ -796,12 +796,14 @@ export function bindRun(app: HTMLElement, view: RunView, rerender: () => void): 
     const member = view.members[Number(button.dataset.grant)];
     const step = stepProgress(button, "Granting");
     bindButton(button, async () => {
-      const targets = await memberReadTargets(collective, owner);
-      const readers = readersOf(member);
+      // Only the ideas folder missing: the read rules stand, and writing them again would take back a wider right given by hand.
+      const onlyIdeas = member.missing.length === 1 && member.missing[0] === IDEAS;
+      const targets = onlyIdeas ? [] : await memberReadTargets(collective, owner);
+      const readers = onlyIdeas ? [] : readersOf(member);
       const total = targets.length * readers.length;
-      button.textContent = `Granting… 0 of ${total}`;
-      announce(`Granting read access: ${total} steps.`);
-      await grantMemberReads(targets, owner, readers, (done) => step(done, total));
+      button.textContent = total ? `Granting… 0 of ${total}` : "Granting…";
+      announce(total ? `Granting read access: ${total} steps.` : "Granting access to the ideas folder.");
+      if (total) await grantMemberReads(targets, owner, readers, (done) => step(done, total));
       // Only when they lack it: granting again would take back more than Read and Append given by hand.
       if (member.missing.includes(IDEAS)) await grantIntegrator(integratorFolder(collective), owner, member.webId);
       announce("Access granted.");

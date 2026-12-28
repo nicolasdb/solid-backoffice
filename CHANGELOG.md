@@ -8,7 +8,9 @@ an instance pins it in `instance-template/.env`.
 
 - **An ideas folder and board.** Setting up a collective can make
   `integrator/`. A person the owner accepts gets Read and Append there and
-  loses it when removed; "Let them read it" also gives it to earlier members.
+  loses it when removed; "Let them read it" gives it to a member who lacks it.
+  The folder is offered at set-up only: a collective that already exists makes
+  it by hand ([how](docs/how-to/set-up-a-collective.md)).
   Members get "Open the ideas board" where the provider lists one.
 
 ## 0.7.0 — 2026-12-23

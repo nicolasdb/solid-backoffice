@@ -103,7 +103,7 @@ export function parseDescriptor(issuer: string, raw: unknown): Descriptor | null
     onboard: path("onboard"),
     connector: typeof connector === "string" && /^https?:\/\//.test(connector) ? connector : null,
     backoffice: typeof backoffice === "string" && /^https?:\/\//.test(backoffice) ? backoffice : null,
-    integrator: typeof integrator === "string" && /^https?:\/\//.test(integrator) ? integrator : null,
+    integrator: typeof integrator === "string" && /^https?:\/\//.test(integrator) && URL.canParse(integrator) ? integrator : null,
   };
 }
 

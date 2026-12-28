@@ -215,8 +215,16 @@ describe("You run", () => {
     expect(calls).toEqual([`grant ${AMINA}`, `grant ${agent}`, "rerender"]);
   });
 
-  it("gives the ideas folder to a member who lacks it, with the same button", async () => {
+  it("gives only the ideas folder to a member who lacks only that: their read rules are not rewritten", async () => {
     view.members[0] = { ...view.members[0], missing: ["integrator/"] };
+    const app = render();
+    app.querySelector<HTMLButtonElement>("[data-grant='0']")!.click();
+    await tick();
+    expect(calls).toEqual([`ideas ${POD}integrator/ ${AMINA}`, "rerender"]);
+  });
+
+  it("gives both when a member lacks a read and the ideas folder", async () => {
+    view.members[0] = { ...view.members[0], missing: ["confrontations/", "integrator/"] };
     const app = render();
     app.querySelector<HTMLButtonElement>("[data-grant='0']")!.click();
     await tick();

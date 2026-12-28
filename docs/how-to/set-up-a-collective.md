@@ -26,6 +26,11 @@ owner-only; the five below inherit them, so a member's rule written once on
 `integrator/.acl` reaches all five. Members are never granted by default:
 accepting someone adds that one WebID with Read
 and Append (they add rows, read them, and cannot replace or delete one).
+The box is there at set-up only. A collective that already exists gets the
+same thing by making the folder `integrator/` and the five inside it under
+Pods, and giving `integrator/` rules of its own there (you: everything,
+nobody else). Without rules of its own it is left alone, and accepting
+someone says so.
 The pod-side check is `test/pods/integrator.test.ts`, on the `ideas` role
 of `test/pods/cast.ts`.
 

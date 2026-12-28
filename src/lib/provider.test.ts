@@ -31,6 +31,7 @@ describe("parseDescriptor", () => {
     expect(parseDescriptor(MOM, { apps: { integrator: { url: "https://ideas.syntonie.be/" } } })!.integrator).toBe("https://ideas.syntonie.be/");
     expect(parseDescriptor(MOM, overlay)!.integrator).toBeNull();
     expect(parseDescriptor(MOM, { apps: { integrator: { url: "javascript:alert(1)" } } })!.integrator).toBeNull();
+    expect(parseDescriptor(MOM, { apps: { integrator: { url: "https://" } } })!.integrator).toBeNull();
   });
 
   it("refuses a path that leaves the issuer's origin: it would be called with the cookie", () => {

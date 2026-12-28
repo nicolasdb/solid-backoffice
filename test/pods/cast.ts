@@ -139,7 +139,7 @@ export async function createCast(base: string): Promise<Cast> {
   await put(of, cast.openfab.pod + "principles/.acl", acl("./", cast.openfab.webId, true, []));
   await of.logout();
 
-  // integrator/ as setup writes it: owner-only rules on each container.
+  // integrator/ as setup writes it: owner-only rules on it, inherited by the folders inside.
   const id = await as("ideas");
   await setUpCollective(id, cast.ideas, "Ideas club", "ideas", null, {});
   await put(id, cast.ideas.pod + "integrator/", "");

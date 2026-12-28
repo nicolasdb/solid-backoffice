@@ -43,7 +43,7 @@ export interface SetupChoices {
   agent?: string;
   /** `sc:confronter`: zero or more WebIDs, with sharing only. */
   confronters?: string[];
-  /** `integrator/` (HyperActive, the Hypers ideas board) with `ideas/`, `voices/`, `comments/`, `links/`, `answers/`: the owner's rules on integrator/ only, inherited below; members are added per WebID at invite or accept time. */
+  /** `integrator/` (HyperActive, the Hypers ideas board) with `ideas/`, `voices/`, `comments/`, `links/`, `answers/`: the owner's rules on integrator/ only, inherited below; members are added per WebID when accepted. */
   integrator?: boolean;
 }
 

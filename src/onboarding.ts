@@ -162,7 +162,7 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
 
   // Which folder you share with each: your own settings, read once. Unreadable
   // is treated as no choice made: the suggestion is shown, nothing is written.
-  const integrator = found.length ? orNull(integratorBoard(webId)) : Promise.resolve(null);
+  const integrator = found.length ? integratorBoard(webId) : Promise.resolve(null);
   const choices: Promise<FolderChoices> = found.length ? readChoices(podUrl).catch(() => new Map()) : Promise.resolve(new Map());
   const views = Promise.all(
     found.map(async (collective): Promise<CollectiveView> => {
@@ -190,7 +190,7 @@ export async function load(webId: string, podUrl: string): Promise<Loaded> {
         published,
         alsoSharedWith: [],
         answer: null,
-        integrator: await boardFor(collective, integrator),
+        integrator: state === "member" ? await orNull(boardFor(collective, integrator)) : null,
       };
     })
   );
