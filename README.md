@@ -24,7 +24,8 @@ commit `9ed8327`. Every divergence from the kit is a diff against that commit.
   stop), your membership and how to leave, its members and its agent.
 - **The collective you run**: requests with what each requester's profile
   says, accept or refuse, the members table, messages it does not
-  understand, and the invitation link to copy.
+  understand, the invitation link to copy, and a field to have it sent by
+  email where the provider offers that.
 - Roles and membership are read from the pods at every visit, never stored
   ([membership](docs/explanation/membership.md#roles)). Light theme by
   default, dark one click away.

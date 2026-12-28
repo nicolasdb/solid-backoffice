@@ -41,6 +41,20 @@ place on that map, into the same field. The map answers with the collectives
 it shows; yours is among them when its description is public and names an
 inbox.
 
+## Invite by email
+
+Where the provider offers it (its `provider.json` lists `invite.endpoint`, and
+you are signed in at the provider's own backoffice), the collective's tab has
+"Invite by email" under the link. Type an address and send: the server mails
+that person the invitation link above, and nothing else happens. They create
+their own account and pod, or sign in, and ask to join; you accept them as
+usual.
+
+The backoffice does not tell you whether the address already has an account.
+The server limits how many invitations go out: by default 20 an hour from your
+account, 200 a day in all (a quarter of it from one account), and 3 a day to
+one address.
+
 ## The collective's own welcome words (optional)
 
 The invited welcome page has a title and a paragraph at the top. By default

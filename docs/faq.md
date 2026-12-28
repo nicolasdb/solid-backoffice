@@ -65,6 +65,10 @@ It holds nothing secret. A provider-wide limit does not exist in WAC.
 Send the invitation link, copied from the collective's tab.
 → [Invite people](how-to/invite-people.md)
 
+**Can the backoffice send the invitation by email?**
+Yes, where the provider offers it: "Invite by email" on the collective's tab.
+→ [Invite people](how-to/invite-people.md#invite-by-email)
+
 **Where do the words on the invited landing come from?**
 The backoffice's own, unless the collective's `config.ttl` has a
 `schema:slogan` or `schema:description`. → [Invite people](how-to/invite-people.md#the-collectives-own-welcome-words-optional)

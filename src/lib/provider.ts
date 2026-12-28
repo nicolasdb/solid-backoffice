@@ -29,6 +29,8 @@ export interface Descriptor {
   connector: string | null;
   /** The provider's own backoffice (`apps.backoffice.url`): where its members are sent, shown and linked, never called. */
   backoffice: string | null;
+  /** The invite-by-email endpoint (`invite.endpoint`), on the issuer's origin: called with the owner's account cookie. */
+  invite: string | null;
 }
 
 const cache = new Map<string, Promise<Descriptor | null>>();
@@ -75,6 +77,17 @@ export function readDescriptor(issuer: string, fetchImpl: typeof fetch = (...a) 
   return hit;
 }
 
+/** An absolute address on the issuer's own origin, else null: the cookie never leaves it. */
+function sameOrigin(issuer: string, value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.origin === new URL(issuer).origin ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export function parseDescriptor(issuer: string, raw: unknown): Descriptor | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
@@ -100,6 +113,7 @@ export function parseDescriptor(issuer: string, raw: unknown): Descriptor | null
     onboard: path("onboard"),
     connector: typeof connector === "string" && /^https?:\/\//.test(connector) ? connector : null,
     backoffice: typeof backoffice === "string" && /^https?:\/\//.test(backoffice) ? backoffice : null,
+    invite: sameOrigin(issuer, (r.invite as { endpoint?: unknown } | undefined)?.endpoint),
   };
 }
 

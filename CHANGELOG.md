@@ -4,6 +4,14 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## Unreleased
+
+- **Invite by email.** Where the provider offers it (solid-css-overlay's
+  `/.account/invite/`), the collective's tab has a field for an address: the
+  server mails that person the collective's invitation link. Nothing is
+  created or granted; they make their own account, ask to join, and you
+  accept them as usual.
+
 ## 0.7.0 — 2026-12-23
 
 - **Joining a collective by its name.** "Join a collective" also takes a name

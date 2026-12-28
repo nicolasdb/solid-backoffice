@@ -544,6 +544,10 @@ pre.source code { background: none; padding: 0; }
   align-items: start;
 }
 
+/* The steps above and below the grid share the screen's flow, which has no gap of its own. */
+.run-head ~ .step { margin-block-end: var(--space-6); }
+.run-grid ~ .step { margin-block-start: var(--space-6); }
+
 .run-grid > section { min-width: 0; scroll-margin-top: var(--space-6); }
 .run-grid > section:focus { outline: none; }
 

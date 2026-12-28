@@ -1129,3 +1129,22 @@ Not yet run. Needs `directory` in `/instance.json` and a map that serves
 4. A name nobody has, then the network cut: two different messages, each
    offering the invitation link.
 5. Without `directory`: the field asks for an address or a link, as before.
+
+## Invite by email
+
+Not yet run on a live provider. Needs a provider whose
+`/.well-known/css/provider.json` lists `invite.endpoint` (solid-css-overlay
+with mail), the collective's owner signed in at that provider's own backoffice,
+and a mailbox you can read.
+
+1. On the collective's tab, "Invite by email" sits under the invitation link.
+   On a provider that lists no `invite`, or from another site than the
+   provider's, it is absent.
+2. Send to an address with no account: "Invitation sent to …". Nothing appears
+   in the members or the requests, and no pod was made.
+3. Open the mail, follow the link signed out: the sign-up form for that
+   collective. Choose a username and a passphrase, sign in, press "Ask to
+   join". The request appears on the collective's tab; accept it.
+4. Send to an address that has an account: the same line, the same mail.
+5. "not an address" is refused before any call. A fourth mail to one address
+   in a day is refused, with the invitation link as the way out.
