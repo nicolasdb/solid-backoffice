@@ -69,23 +69,26 @@ describe("writeIfMatch", () => {
     expect((init.headers as Record<string, string>)["If-Match"]).toBe('"abc"');
   });
 
-  it("omits If-Match when there is no ETag — an unconditional create", async () => {
-    mockFetch.mockResolvedValue(writeResponse(201));
+  // `*` means "any version": sent as If-Match, it would overwrite too.
+  it.each([null, "", "*"])("refuses to save without a usable ETag (%j), and sends nothing", async (etag) => {
+    mockFetch.mockResolvedValue(writeResponse());
 
-    await writeIfMatch("https://pod.example/new.ttl", "body", null);
+    const err = await rejection(writeIfMatch("https://pod.example/doc.ttl", "body", etag));
 
-    expect((initOf(0).headers as Record<string, string>)["If-Match"]).toBeUndefined();
+    expect(err.code).toBe("no-etag");
+    expect(err.status).toBeUndefined();
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it("defaults to Turtle but honours an explicit content type", async () => {
     mockFetch.mockResolvedValue(writeResponse());
 
-    await writeIfMatch("https://pod.example/a.ttl", "b", null);
+    await writeIfMatch("https://pod.example/a.ttl", "b", '"v1"');
     expect((initOf(0).headers as Record<string, string>)["Content-Type"]).toBe(
       "text/turtle"
     );
 
-    await writeIfMatch("https://pod.example/b.toml", "b", null, "text/plain");
+    await writeIfMatch("https://pod.example/b.toml", "b", '"v1"', "text/plain");
     expect((initOf(1).headers as Record<string, string>)["Content-Type"]).toBe(
       "text/plain"
     );
@@ -165,6 +168,20 @@ describe("updateDocument", () => {
     const err = await rejection(updateDocument("https://pod.example/doc.ttl", () => null));
 
     expect(err.code).toBe("not-found");
+    // One call — the read. Nothing was written.
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves nothing when the read brought no ETag", async () => {
+    mockFetch
+      .mockResolvedValueOnce(readResponse("a", null))
+      .mockResolvedValueOnce(writeResponse());
+
+    const err = await rejection(
+      updateDocument("https://pod.example/doc.ttl", (t) => t + "!")
+    );
+
+    expect(err.code).toBe("no-etag");
     // One call — the read. Nothing was written.
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });

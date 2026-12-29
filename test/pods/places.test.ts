@@ -45,19 +45,27 @@ describe("browsing your pod (C1)", () => {
     expect(drafted?.access.agents).toEqual([{ webId: cast.hsagent.webId, modes: ["read"] }]);
   });
 
-  it("revalidates a folder it has read: CSS answers 304 and the list is the same", async () => {
+  it("reads a folder in full each time: a file edited elsewhere shows its new size", async () => {
     const statuses: number[] = [];
     const signedIn = current.fetch;
+    const edited = projects + "edited.txt";
+    const put = (body: string) => signedIn(edited, { method: "PUT", headers: { "Content-Type": "text/plain" }, body });
+    const sizeIn = (items: Awaited<ReturnType<typeof listFolder>>) => items.find((i) => i.url === edited)?.size;
+    await put("one");
     current.fetch = async (input, init) => {
       const res = await signedIn(input, init);
       if (String(input) === projects) statuses.push(res.status);
       return res;
     };
-    const first = await listFolder(projects);
-    const second = await listFolder(projects);
-    current.fetch = signedIn;
-    expect(statuses).toEqual([200, 304]);
-    expect(second).toEqual(first);
+    try {
+      expect(sizeIn(await listFolder(projects))).toBe(3);
+      await put("one, two");
+      expect(sizeIn(await listFolder(projects))).toBe(8);
+      expect(statuses).toEqual([200, 200]);
+    } finally {
+      current.fetch = signedIn;
+      await signedIn(edited, { method: "DELETE" });
+    }
   });
 
   it("reads each kind of file for Preview", async () => {

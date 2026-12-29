@@ -71,6 +71,42 @@ describe("readTurtle — revalidated, never served without asking", () => {
     expect(sent(2)["If-None-Match"]).toBeUndefined();
   });
 
+  it("hands back the server's current headers on 304, the text's own kept", async () => {
+    const first = new Response("x", {
+      status: 200,
+      headers: { ETag: '"v1"', "Content-Type": "text/turtle", "WAC-Allow": 'user="read write"' },
+    });
+    mockFetch
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(new Response(null, { status: 304, headers: { "WAC-Allow": 'user="read"' } }));
+    await readTurtle(URL_A);
+    const again = await readTurtle(URL_A);
+    // "Can this profile be written" is read from it: it must say what holds now.
+    expect(again.headers.get("wac-allow")).toBe('user="read"');
+    expect(again.headers.get("content-type")).toBe("text/turtle");
+  });
+
+  it("never keeps a folder: it is asked for in full each time", async () => {
+    const folder = "https://pod.example/hs/inbox/";
+    mockFetch.mockResolvedValueOnce(ok("old list")).mockResolvedValueOnce(ok("new list"));
+    await readTurtle(folder);
+    expect(await (await readTurtle(folder)).text()).toBe("new list");
+    expect(sent(1)["If-None-Match"]).toBeUndefined();
+  });
+
+  it("keeps nothing from a read still under way at sign-out", async () => {
+    let answer!: (res: Response) => void;
+    mockFetch
+      .mockReturnValueOnce(new Promise<Response>((done) => (answer = done)))
+      .mockResolvedValueOnce(ok("next person's"));
+    const underWay = readTurtle(URL_A);
+    forgetReads();
+    answer(ok("x"));
+    expect(await (await underWay).text()).toBe("x");
+    await readTurtle(URL_A);
+    expect(sent(1)["If-None-Match"]).toBeUndefined();
+  });
+
   it("never lets the browser answer from its own cache", async () => {
     mockFetch.mockResolvedValueOnce(ok("x"));
     await readTurtle(URL_A);

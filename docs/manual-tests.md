@@ -436,7 +436,8 @@ the provider, a real browser, a phone, both themes.
    never waits for it.
 3. Open a folder, then go back with the browser's Back button: the folder
    seen before appears at once. On the Network tab, its listing answers
-   **304**, and drawing the list sends no `.acl` request.
+   **200** (a folder's list is always read in full), and drawing the list
+   sends no `.acl` request.
 4. Open a Markdown file: it shows full width as a page (Preview), with no
    side list. Open a JSON file (indented), an image, and a file with no
    preview: Download saves it with its name.
@@ -1129,3 +1130,87 @@ Not yet run. Needs `directory` in `/instance.json` and a map that serves
 4. A name nobody has, then the network cut: two different messages, each
    offering the invitation link.
 5. Without `directory`: the field asks for an address or a link, as before.
+
+## Saving and reading from solid-kit-core 0.5
+
+Not yet run. About ten minutes, on a computer, with your own pod on
+https://pod.nicolasdb.eu/. It checks the two parts that now come from the
+shared package: saving a file only if nobody changed it, and not downloading
+again what has not changed. Everything happens in a folder made for the test.
+
+**1. The right build.** Stop any `npm run dev` still running, start it again,
+and open the address it prints. Right-click the page, "View page source", and
+search for `app-version`.
+Expect: the line ends with `solid-kit-core 0.5.0`.
+
+Result:
+
+**2. A save that goes through.** Sign in with `https://pod.nicolasdb.eu/`. In
+**Pods**, press **New folder**, type `core-test`, **Create**. Open
+`core-test/`, press **New file**, type `note.md`, **Create**. The editor
+opens: add a line, "first line", and press **Save**.
+Expect: "Saved note.md.", and "Unsaved changes" goes away.
+
+Result:
+
+**3. A save that is refused.** Leave this tab (tab 1) in the editor. Open the
+app in a second tab (tab 2; sign in again if it asks), go to `core-test/`,
+`note.md`, and press **Edit**.
+
+- In tab 1, add "from tab 1". Do not save.
+- In tab 2, add "from tab 2" and press **Save**: "Saved note.md."
+- In tab 1, press **Save**.
+
+Expect in tab 1: "Someone changed note.md since you opened it. Nothing was
+saved; your text is still here.", with "from tab 1" still in the editor.
+Press **Replace my text with theirs**: "from tab 2" is there, so the other
+text was not lost. (The message then says "Saved note.md."; this button only
+reads the file again.) Press **Close**.
+
+Result:
+
+**4. A change to a list the app keeps.** In tab 1, open **My pod**, press
+`···` on the `core-test/` row, then **Raw** (it copies the address), and close
+the menu. On the left, press **+ Add an address**, paste, **Follow**.
+Expect: "Following core-test."
+Open `core-test` in that list and press **Favourite**.
+Expect: "Added to your favourites.", and the button now says "Remove from
+favourites". Reload the page: it still does.
+
+Result:
+
+**5. What has not changed is not downloaded again.** In tab 1, open the
+browser's developer tools (F12), **Network** tab, with "Disable cache" not
+ticked. Type `following.ttl` in the filter box, and reload the page. Then
+click **My pod**, open `core-test/`, and click **My pod** again. Look only at
+the lines whose method is GET (ignore OPTIONS).
+Expect: after the reload, status **200**; after the clicks, status **304**.
+If a line is red and a 200 follows it, write that down: the app still works,
+but the provider refuses the question "has it changed?".
+
+Result:
+
+**6. A folder is always read in full, so its list is current.** Still in
+tab 1, type `core-test/` in the filter box, open `core-test/`, and note the
+**Size** and **Last modified** of `note.md`. In tab 2, add a long line to
+`note.md` and press **Save**. In tab 1, without reloading, click **My pod**,
+then open `core-test/` again.
+Expect: the new size and time (the old ones may show for a moment first).
+In the Network tab, every GET line for the folder `core-test/` says **200**,
+never 304.
+
+Result:
+
+**7. Clean up.** On the left, open `core-test` under **Followed** and press
+**Unfollow**: "Unfollowed core-test." Then **My pod**, `···` on `core-test/`,
+**Delete…**, and **Delete**: "Deleted core-test/." Close tab 2 and stop
+`npm run dev`. If you had never followed anything before, an empty list stays
+in `settings/following.ttl`, with a README beside it: leave them.
+
+Result:
+
+```
+date    :
+browser :
+result  :
+```

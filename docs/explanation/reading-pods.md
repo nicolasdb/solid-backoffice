@@ -27,10 +27,14 @@ reads first and draws after, so what a button just did is always what the
 screen shows. This is what makes tabs instant.
 
 **3. Revalidate, never trust a copy.** Each displayed document keeps its ETag
-and body in memory (`src/lib/read.ts`). The next read sends `If-None-Match`;
-the server answers 304 when nothing changed, and the kept body is shown. The
-server is asked every time, so this saves the download, not the round trip,
-and a read on someone else's pod still reaches their access log.
+and body in memory (`src/lib/read.ts`, from solid-kit-core). The next read
+sends `If-None-Match`; the server answers 304 when nothing changed, and the
+kept body is shown, with the headers of that latest answer. The server is
+asked every time, so this saves the download, not the round trip, and a read
+on someone else's pod still reaches their access log. A folder is the
+exception: it is never kept and comes in full each time, because a server can
+answer 304 for a folder after a file in it was edited, and the list would show
+the old date and size.
 
 ## What never changes
 
@@ -48,7 +52,7 @@ and a read on someone else's pod still reaches their access log.
 Places (slice C) lists folders across several pods, so it multiplies the
 reads. The same three rules apply: a folder's listing and the rules of what
 is in it start together; opening a folder draws from what was last seen and
-reads behind it; each listing is revalidated. Followed addresses go further,
+reads behind it; each listing is read in full. Followed addresses go further,
 because each read on someone else's pod lands in their access log: the
 overview shows the title and excerpt kept on your own pod from your last
 visit, and reads the address only when you open it.
