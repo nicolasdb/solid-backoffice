@@ -20,5 +20,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "test", "vite.config.ts", "vitest.pods.config.ts"]
+  "include": ["src", "test", "vite.config.ts", "vitest.pods.config.ts", "playwright.config.ts"]
 }
