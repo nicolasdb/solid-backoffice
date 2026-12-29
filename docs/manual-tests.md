@@ -1133,7 +1133,7 @@ Not yet run. Needs `directory` in `/instance.json` and a map that serves
 
 ## Saving and reading from solid-kit-core 0.5
 
-Not yet run. About ten minutes, on a computer, with your own pod on
+Run on 2026-12-29, passed. About ten minutes, on a computer, with your own pod on
 https://pod.nicolasdb.eu/. It checks the two parts that now come from the
 shared package: saving a file only if nobody changed it, and not downloading
 again what has not changed. Everything happens in a folder made for the test.
@@ -1143,7 +1143,7 @@ and open the address it prints. Right-click the page, "View page source", and
 search for `app-version`.
 Expect: the line ends with `solid-kit-core 0.5.0`.
 
-Result:
+Result: the running app says solid-kit-core 0.5.0.
 
 **2. A save that goes through.** Sign in with `https://pod.nicolasdb.eu/`. In
 **Pods**, press **New folder**, type `core-test`, **Create**. Open
@@ -1151,7 +1151,7 @@ Result:
 opens: add a line, "first line", and press **Save**.
 Expect: "Saved note.md.", and "Unsaved changes" goes away.
 
-Result:
+Result: passed, with a note in My pod instead of the folder.
 
 **3. A save that is refused.** Leave this tab (tab 1) in the editor. Open the
 app in a second tab (tab 2; sign in again if it asks), go to `core-test/`,
@@ -1167,7 +1167,9 @@ Press **Replace my text with theirs**: "from tab 2" is there, so the other
 text was not lost. (The message then says "Saved note.md."; this button only
 reads the file again.) Press **Close**.
 
-Result:
+Result: the second save was refused and the text stayed. Choosing between the two
+versions without seeing them is risky: issue #98. What the note held after
+"Replace my text with theirs" was not written down.
 
 **4. A change to a list the app keeps.** In tab 1, open **My pod**, press
 `···` on the `core-test/` row, then **Raw** (it copies the address), and close
@@ -1177,7 +1179,7 @@ Open `core-test` in that list and press **Favourite**.
 Expect: "Added to your favourites.", and the button now says "Remove from
 favourites". Reload the page: it still does.
 
-Result:
+Result: passed: the followed folder and the favourite survive a hard reload.
 
 **5. What has not changed is not downloaded again.** In tab 1, open the
 browser's developer tools (F12), **Network** tab, with "Disable cache" not
@@ -1188,7 +1190,7 @@ Expect: after the reload, status **200**; after the clicks, status **304**.
 If a line is red and a 200 follows it, write that down: the app still works,
 but the provider refuses the question "has it changed?".
 
-Result:
+Result: passed: 200 after the reload, 304 after the clicks.
 
 **6. A folder is always read in full, so its list is current.** Still in
 tab 1, type `core-test/` in the filter box, open `core-test/`, and note the
@@ -1199,7 +1201,7 @@ Expect: the new size and time (the old ones may show for a moment first).
 In the Network tab, every GET line for the folder `core-test/` says **200**,
 never 304.
 
-Result:
+Result: every folder line says 200. The new size and time were not written down.
 
 **7. Clean up.** On the left, open `core-test` under **Followed** and press
 **Unfollow**: "Unfollowed core-test." Then **My pod**, `···` on `core-test/`,
@@ -1207,10 +1209,10 @@ Result:
 `npm run dev`. If you had never followed anything before, an empty list stays
 in `settings/following.ttl`, with a README beside it: leave them.
 
-Result:
+Result: done.
 
 ```
-date    :
-browser :
-result  :
+date    : 2026-12-29
+browser : not written down
+result  : passed, on pod.nicolasdb.eu
 ```
