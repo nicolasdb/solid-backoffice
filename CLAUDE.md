@@ -10,7 +10,7 @@ ADRs live beside it. This file owns only facts about the backoffice.
 
 The backoffice: accounts, permissions and membership. Built by copying
 `solid-kit` at `b945ab8` (commit `9ed8327` here is the untouched copy), so
-the kit's shell, `src/lib/{pod,conditional,draft,read}.ts`, `src/ui/` and
+the kit's shell, `src/lib/{pod,draft}.ts`, `src/ui/` and
 `src/styles/{core,theme,patterns}.css` follow the kit's own `CLAUDE.md`.
 Change them here only for a backoffice reason, and carry fixes back to the kit.
 
@@ -166,8 +166,11 @@ one changes, change the other. Never point it at the real provider.
   members lists (`copyable` in `src/steps.ts`, like the invitation link);
   the people screen is D's.
 - `src/lib/read.ts` — display reads with an in-memory ETag cache
-  (`If-None-Match`, 304 hands back the kept body); writes never use it.
-  Forgotten at sign-out, with the last load.
+  (`If-None-Match`, 304 hands back the kept body with the current headers;
+  folders are never kept); writes never use it. Forgotten at sign-out, with
+  the last load. It and `src/lib/conditional.ts` (saves with `If-Match`,
+  refused without an ETag) are thin files over solid-kit-core, like `auth.ts`:
+  fixes land in core.
 - `src/ui/theme.ts` — the kit's theme button, in the top bar and the
   landing's nav: Light (the default) → Dark → Same as this device, kept in
   localStorage under the kit's key, never on a pod. `index.html`'s first-paint
