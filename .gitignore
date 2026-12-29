@@ -7,3 +7,7 @@ dist-ssr
 
 # An instance's own values, beside the checkout (instance-template/compose.yml).
 instance-template/.env
+
+# The robot browser's last run, and the screen reviews (test/browser/).
+test/browser/output/
+test/browser/reviews/

@@ -222,6 +222,11 @@ And two from the laws the kit follows without a machine check
 
 See [`ux-principles.md`](ux-principles.md) for where these come from.
 
+For a first opinion from someone who has never seen the app: `npm run
+test:browser`, then `npm run review:ux`. A Claude Code session gets that run's
+screenshots and what the person wanted, nothing else, and writes one page in
+`test/browser/reviews/`. It is an opinion to weigh, not a pass.
+
 ---
 
 ## Slices A and B — the handshake, on the live pod
@@ -1216,3 +1221,57 @@ date    : 2026-12-29
 browser : not written down
 result  : passed, on pod.nicolasdb.eu
 ```
+
+### What the robot does now
+
+Since 2026-12-29, `npm run test:browser` does steps 1 to 7 in Chromium, on the
+built app and a throwaway Community Solid Server on this machine, and CI does
+the same on every push. Its folder is `garden` and its note `plans.md`. Beyond
+the steps above, it checks what the results did not write down:
+
+- after each save, the pod holds exactly the text typed, earlier lines and
+  accented letters included;
+- step 3: after the refusal, Save is refused again, pressed at once and pressed
+  after typing more; and after "Replace my text with theirs", the editor and the pod hold exactly the
+  text saved in tab 2, and tab 1 has written nothing;
+- step 5: later reads of `following.ttl`, until the end of step 6 and for at
+  least 10 s after the last click, are 304 too;
+- step 6: the new size and the new time are the pod's, and differ from the old;
+- step 7: with a second address in the list, following, favouriting and
+  unfollowing the folder leave the other entry as it was, whether that one is a
+  favourite or not; every write of the
+  list names the version it changes; Delete leaves the rest of the pod as it was;
+- after each save, follow, favourite, unfollow and delete, the pod itself, read
+  apart from the browser;
+- after each step, that no error in the page went uncaught.
+
+A failure writes `test/browser/output/failure.md`, with the screenshot. The
+first time, install the browser: `npx playwright install chromium --no-shell`.
+
+**What is left for a person**, after a change to sign-in, saving or reading,
+a few minutes on the dev copy with a pod on https://pod.nicolasdb.eu/:
+
+1. Sign in, make a folder and a note in it, and save a line.
+2. Open the note in two tabs, save in one, then in the other: the second save
+   is refused.
+3. Follow the folder (its `···` menu, **Raw**, then **+ Add an address**). With
+   the Network tab open, reload, then click **My pod**, the folder, and
+   **My pod** again: `following.ttl` answers 200, then 304, with no red line.
+4. Unfollow the folder and delete it.
+
+**Why a person still, and what the robot does not cover:**
+
+- The real provider: its version, its own sign-in and consent pages, its
+  gateway, its headers and its CORS rules can differ from the throwaway
+  server's. Step 3 above is about exactly that.
+- Sign-in with a Client ID Document (`/id.jsonld`), which deployed copies have:
+  the robot, like `npm run dev`, has none.
+- Any browser but Chromium, a phone, any window but 1541×751, the dark and High
+  contrast themes, the keyboard alone, a screen reader.
+- "Save mine over theirs", and two different people: both tabs are one person's.
+- A session that expires, a slow or cut network, a pod with many files.
+- Screens that last a moment, such as "Reading this folder…": the messages are
+  photographed, those are not.
+- Whether a screen reads well, or a choice is safe (issue #98): the robot
+  checks what it was told to. That is for a person, and the UX review above.
+- Every other section of this page.

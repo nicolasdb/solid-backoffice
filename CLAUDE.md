@@ -25,10 +25,12 @@ npm run dev      # the app at /
 npm run verify   # typecheck + tests + audit
 npm test
 npm run test:pods  # throwaway CSS 7 in memory + a cast of accounts (test/pods/)
+npm run test:browser  # a robot in Chromium does the manual test of saving and reading (test/browser/)
+npm run review:ux  # a Claude session judges that run's screenshots; `-- --dry-run` starts nothing
 make             # deploy targets (TARGET=test for the dev copy, backoffice.nicolasdb.eu)
 ```
 
-CI (`.github/workflows/ci.yml`) runs `verify`, the build and `test:pods` on
+CI (`.github/workflows/ci.yml`) runs `verify`, the build, `test:pods` and `test:browser` on
 every push, and deploys the `dev` branch to the dev copy, backoffice.nicolasdb.eu
 (`docs/how-to/deploy-the-dev-copy.md`; test.nicolasdb.eu only redirects there).
 `claude/*` branches are tried locally first. Production is the image instances
@@ -43,6 +45,11 @@ cast in `test/pods/cast.ts` through the CSS account API, and runs `src/lib`
 unchanged against it (only `authFetch` is swapped for a cast member's
 signed-in fetch). The cast follows `docs/how-to/set-up-a-collective.md`; when
 one changes, change the other. Never point it at the real provider.
+
+`npm run test:browser` (once: `npx playwright install chromium --no-shell`) builds
+the app, signs in on a throwaway server as a person does, and writes
+screenshots, or `failure.md`, to `test/browser/output/`. Never use Playwright's
+`route` there: it turns off the browser cache the 200/304 checks rely on.
 
 ## Architecture
 

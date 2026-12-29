@@ -52,6 +52,31 @@ jobs:
       - run: npm ci
       - run: npm run test:pods
 
+  browser:
+    # The robot browser (test/browser/): the built app in Chromium, signed in
+    # to a throwaway CSS 7 on the runner; never the real provider.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --no-shell chromium
+      - run: npm run test:browser
+      - name: keep the failure report and the screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robot-browser
+          path: |
+            test/browser/output/failure.md
+            test/browser/output/failure.png
+            test/browser/output/screens/
+          if-no-files-found: ignore
+
   image:
     # The image an instance runs, built and started as one: what it serves
     # with nothing mounted, with an instance's files, and its /id.jsonld.

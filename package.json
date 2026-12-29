@@ -12,10 +12,13 @@
     "audit": "node scripts/audit.mjs",
     "verify": "npm run check && npm test && npm run audit",
     "preview": "vite preview",
-    "test:pods": "vitest run -c vitest.pods.config.ts"
+    "test:pods": "vitest run -c vitest.pods.config.ts",
+    "test:browser": "playwright test",
+    "review:ux": "node test/browser/review/run.ts"
   },
   "devDependencies": {
     "@inrupt/solid-client-authn-node": "^3.1.1",
+    "@playwright/test": "^1.66.1",
     "@solid/community-server": "^7.2.0",
     "@types/jsdom": "^30.0.0",
     "@types/n3": "^1.26.4",
