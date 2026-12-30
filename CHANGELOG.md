@@ -19,6 +19,10 @@ an instance pins it in `instance-template/.env`.
   you had removed in the meantime.
 - **Stop sharing** no longer offers "Follow the folder above again" when that
   would let in someone new, and says why.
+- **Sharing, accepting a member and an agent's folders** give exactly what they
+  say on what is inside the folder. An agent that could add to the folder itself
+  could, once shared with, add to everything in it; and someone who could read
+  only the folder itself still could not open its files.
 - **Stop sharing** said it had worked, and changed nothing, when the server sent
   the folder's rules without a version tag (ETag). It now refuses and says why:
   without the tag, saving could erase someone else's change. "Inherit from

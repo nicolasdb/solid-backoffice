@@ -290,21 +290,29 @@ function modesOf(agents: AgentGrant[], webId: string): Mode[] {
   return agents.find((a) => a.webId === webId)?.modes ?? [];
 }
 
+/** Whether `rules` name `webId` with all of `modes` on `url` and, for a folder, on what is inside. */
+export function reaches(rules: RulesToWrite, url: string, webId: string, modes: Mode[]): boolean {
+  const both = url.endsWith("/") && rules.inherits ? [rules, rules.inherits] : [rules];
+  return both.every((r) => modes.every((m) => modesOf(r.agents, webId).includes(m)));
+}
+
+/** What an action asks for by name: it reaches inside even for someone who had it on the folder only. */
+export type Asked = Partial<Pick<AccessRules, "agents" | "public">>;
+
 /**
  * What reaches a folder's contents once `next` replaces `current`: a mode
- * someone had on the folder only stays on the folder only. A mode they did not
- * have reaches inside too, and a named person given more gets all of it there.
+ * someone had on the folder only stays there unless `asked` for; one they did
+ * not have reaches inside too.
  */
-function insideAfter(current: AccessRules, next: RulesToWrite): AccessRules["inherits"] {
-  const stays = (now: Mode[], here: Mode[], inside: Mode[]) => now.filter((m) => !here.includes(m) || inside.includes(m));
+export function insideAfter(current: AccessRules, next: RulesToWrite, asked: Asked = {}): AccessRules["inherits"] {
+  const kept = (now: Mode[], here: Mode[], inside: Mode[], want: Mode[] = []) => now.filter((m) => !here.includes(m) || inside.includes(m) || want.includes(m));
   return {
-    agents: next.agents.map(({ webId, modes }) => {
-      const here = modesOf(current.agents, webId);
-      const more = modes.some((m) => !here.includes(m));
-      return { webId, modes: more ? modes : stays(modes, here, modesOf(current.inherits.agents, webId)) };
-    }),
-    public: stays(next.public, current.public, current.inherits.public),
-    authenticated: stays(next.authenticated, current.authenticated, current.inherits.authenticated),
+    agents: next.agents.map(({ webId, modes }) => ({
+      webId,
+      modes: kept(modes, modesOf(current.agents, webId), modesOf(current.inherits.agents, webId), modesOf(asked.agents ?? [], webId)),
+    })),
+    public: kept(next.public, current.public, current.inherits.public, asked.public),
+    authenticated: kept(next.authenticated, current.authenticated, current.inherits.authenticated),
   };
 }
 
@@ -380,12 +388,14 @@ export async function readAccess(resourceUrl: string, ownerWebId: string): Promi
  * When the resource has no own `.acl`, the new one REPLACES inheritance: after
  * this, only the owner and what is written here apply to it. That is why the
  * caller passes the whole intended state, and why the owner block is always in it.
+ * All of `modes` reach inside a folder, unless only some are `asked` for.
  */
 export async function setAgentAccess(
   resourceUrl: string,
   ownerWebId: string,
   agentWebId: string,
-  modes: Mode[]
+  modes: Mode[],
+  asked: Mode[] = modes
 ): Promise<void> {
   if (!isValidWebId(agentWebId)) throw new Error(`Not a valid WebID: ${agentWebId}`);
   await updateAccess(resourceUrl, ownerWebId, (rules) => ({
@@ -394,7 +404,7 @@ export async function setAgentAccess(
       ...rules.agents.filter((a) => a.webId !== agentWebId),
       ...(modes.length ? [{ webId: agentWebId, modes: sortModes(modes) }] : []),
     ],
-  }));
+  }), { agents: [{ webId: agentWebId, modes: asked }] });
 }
 
 /** Sets the modes for everyone signed in (`acl:AuthenticatedAgent`). */
@@ -452,7 +462,8 @@ export async function setAccess(
   resourceUrl: string,
   ownerWebId: string,
   next: Pick<AccessRules, "agents" | "public" | "authenticated">,
-  basedOn: string | null
+  basedOn: string | null,
+  asked?: Asked
 ): Promise<string> {
   for (const a of next.agents) if (!isValidWebId(a.webId)) throw new Error(`Not a valid WebID: ${a.webId}`);
   const current = await getAccess(resourceUrl, ownerWebId);
@@ -467,7 +478,7 @@ export async function setAccess(
     agents: next.agents.map((a) => ({ webId: a.webId, modes: sortModes(a.modes) })),
     public: sortModes(next.public),
     authenticated: sortModes(next.authenticated),
-    inherits: insideAfter(current, next),
+    inherits: insideAfter(current, next, asked),
   });
   await putRules(resourceUrl, body, current);
   return body;
@@ -607,7 +618,8 @@ export async function saveRawAcl(resourceUrl: string, ownerWebId: string, turtle
 async function updateAccess(
   resourceUrl: string,
   ownerWebId: string,
-  change: (rules: AccessRules) => AccessRules
+  change: (rules: AccessRules) => AccessRules,
+  asked?: Asked
 ): Promise<void> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const current = await getAccess(resourceUrl, ownerWebId);
@@ -620,7 +632,7 @@ async function updateAccess(
       );
     }
     const next = change(current);
-    const body = serializeAcl(resourceUrl, current.aclUrl, ownerWebId, { ...next, inherits: insideAfter(current, next) });
+    const body = serializeAcl(resourceUrl, current.aclUrl, ownerWebId, { ...next, inherits: insideAfter(current, next, asked) });
     try {
       if (current.inherited) {
         await createOnly(current.aclUrl, body);

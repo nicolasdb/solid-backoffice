@@ -21,7 +21,7 @@
  * One conditional write each, based on rules read fresh: nothing written
  * over a change made meanwhile.
  */
-import { changedMeanwhile, getAccess, noVersionTag, PRESETS, putRules, removeOwnRules, sameAcl, setAccess, type AccessRules, type AgentGrant, type Mode } from "./acl";
+import { changedMeanwhile, getAccess, noVersionTag, PRESETS, putRules, reaches, removeOwnRules, sameAcl, setAccess, type AccessRules, type AgentGrant, type Mode } from "./acl";
 import { effectiveAccess, followedBy, listFolder, parentOf } from "./files";
 import { ensureContainer, exists } from "./pod";
 import { PROTECTED } from "./move";
@@ -71,14 +71,6 @@ export function withoutAgent(rules: Rules, webId: string): Rules {
   return { agents: rules.agents.filter((a) => a.webId !== webId), public: [...rules.public], authenticated: [...rules.authenticated] };
 }
 
-/** Whether `rules` already give each grant all its modes. */
-function covers(rules: Rules, grants: AgentGrant[]): boolean {
-  return grants.every((g) => {
-    const has = rules.agents.find((a) => a.webId === g.webId)?.modes ?? [];
-    return g.modes.every((m) => has.includes(m));
-  });
-}
-
 const notUnderstood = () =>
   new Error(
     "The rules this would start from include something this app does not understand yet. " +
@@ -102,9 +94,9 @@ export async function addGrants(url: string, owner: string, podUrl: string, gran
     } else if (own.inherited) {
       base = NOTHING;
     }
-    if (covers(base, grants)) return; // already allowed: no rules written
+    if (grants.every((g) => reaches(base, url, g.webId, g.modes))) return; // already allowed: no rules written
     try {
-      await setAccess(url, owner, withGrants(base, grants), own.inherited ? null : own.etag);
+      await setAccess(url, owner, withGrants(base, grants), own.inherited ? null : own.etag, { agents: grants });
       return;
     } catch (err) {
       if ((err as { status?: number }).status !== 412 || attempt > 0) throw err;
@@ -222,8 +214,7 @@ export async function stopPlan(folderUrl: string, owner: string, podUrl: string,
   const yours = keep.agents.filter((a) => delegates.includes(a.webId));
   const others = keep.agents.length > yours.length || keep.public.length > 0 || keep.authenticated.length > 0;
   if (others) options.push({ choice: "only", rules: { agents: yours, public: [], authenticated: [] } });
-  const now = { agents: own.agents, public: own.public, authenticated: own.authenticated };
-  return { folderUrl, own: true, basedOn: own.etag, through: null, now, turtle: own.turtle, wouldOpen, podUrl, options };
+  return { folderUrl, own: true, basedOn: own.etag, through: null, now: { agents: own.agents, public: own.public, authenticated: own.authenticated }, turtle: own.turtle, wouldOpen, podUrl, options };
 }
 
 /** Whether `next` lets anyone do what `before` does not, a person counted among anyone and anyone signed in. */
@@ -304,13 +295,14 @@ function changedSinceStop(url: string): Error {
  * Whether the folder is shared with `agent`: the agent is named with Read in
  * the rules that apply, its own or inherited. A public folder is readable by
  * anyone, the agent too, but that is not sharing: it says nothing about
- * this collective, and stopping must still be possible. A missing folder: no.
+ * this collective, and stopping must still be possible. Nor is Read on the
+ * folder without what is inside. A missing folder: no.
  */
 export async function sharedWith(folderUrl: string, owner: string, podUrl: string, agent: string): Promise<boolean> {
   try {
     const rules = await effectiveAccess(folderUrl, owner, podUrl);
     if (!rules) return false;
-    return rules.access.agents.some((a) => a.webId === agent && a.modes.includes("read"));
+    return reaches(rules.access, folderUrl, agent, ["read"]);
   } catch (err) {
     if ((err as { status?: number }).status === 404) return false;
     throw err;

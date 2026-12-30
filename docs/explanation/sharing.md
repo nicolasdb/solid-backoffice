@@ -109,7 +109,9 @@ Nothing already collected is ever removed, by either side.
 
   No choice, nor its Undo, opens anything to someone who could not open it
   before. A rule that covers the folder but not what is inside (`acl:accessTo`
-  without `acl:default`, common from other apps) stays that way.
+  without `acl:default`, common from other apps) stays that way. An
+  agent with Read on the folder only is not counted as shared with: sharing
+  gives it Read on what is inside too, and none of its other modes there.
 
   The screen says when another collective would lose the folder too, and
   when the collective could still read it through the folder above. A

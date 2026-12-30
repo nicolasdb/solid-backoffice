@@ -11,13 +11,16 @@ vi.mock("../../src/lib/auth", () => ({
   authFetch: (input: RequestInfo | URL, init?: RequestInit) => current.fetch(input, init),
 }));
 
-const { forgetAclLocations, getAccess, setAccess, setAgentAccess, setAuthenticatedAccess, setPublicAccess } = await import("../../src/lib/acl");
+const { forgetAclLocations, getAccess, setAgentAccess, setAuthenticatedAccess, setPublicAccess } = await import("../../src/lib/acl");
 const { forgetReads } = await import("../../src/lib/read");
 const { move } = await import("../../src/lib/move");
 const { restoreRules, shareFolder, stopPlan, stopSharing, stopSharingAs } = await import("../../src/lib/sharing");
 const { setFolderAccess } = await import("../../src/lib/agents");
 const { runPlan } = await import("../../src/lib/setup");
-const { loadDraft, rulesOf } = await import("../../src/access-panel");
+const { grantMemberRead } = await import("../../src/lib/admin");
+const { addRead } = await import("../../src/lib/relayout");
+const { sharedWith } = await import("../../src/lib/sharing");
+const { addPerson, loadDraft, saveDraft } = await import("../../src/access-panel");
 
 const cast = inject("cast");
 const { webId: owner, pod } = cast.amina;
@@ -283,8 +286,8 @@ describe("a change for one reader opens nothing to the others", () => {
   const writes: Record<string, (folder: string) => Promise<unknown>> = {
     "the access panel": async (folder) => {
       const draft = await loadDraft(folder, owner, pod);
-      draft.agents.push({ webId: mine, modes: ["read"] });
-      await setAccess(folder, owner, rulesOf(draft), draft.basedOn);
+      addPerson(draft, mine);
+      await saveDraft(draft, owner);
     },
     "one agent (accepting a member, moving a collective)": (folder) => setAgentAccess(folder, owner, mine, ["read"]),
     "an agent's folders (You)": (folder) => setFolderAccess(folder, owner, pod, mine, ["read"]),
@@ -313,11 +316,61 @@ describe("a change for one reader opens nothing to the others", () => {
     expect(await open(folder)).toEqual([]);
     try {
       const draft = await loadDraft(pod, owner, pod);
-      draft.agents.push({ webId: ana, modes: ["read"] });
-      await setAccess(pod, owner, rulesOf(draft), draft.basedOn);
+      addPerson(draft, ana);
+      await saveDraft(draft, owner);
       expect(await open(folder)).toEqual(["a person: read the folder", "a person: read a.md", "a person: read sub/b.md"]);
     } finally {
       await put(original.aclUrl, text);
     }
+  });
+});
+
+/** What an action promises is what it gives: the modes asked for, inside too, and no other. */
+describe("a reader who had something on the folder only", () => {
+  const all = (who: string, what: string[]) => what.map((w) => `${who}: ${w}`);
+  const READ = ["read the folder", "read a.md", "read sub/b.md"];
+
+  it.each([
+    ["Append", ["add to the folder"]],
+    ["Write", ["add to the folder"]],
+    ["Control", []],
+  ])("sharing gives the agent Read inside, not its %s", async (mode, kept) => {
+    const folder = await make([[named(agent), mode, "here"]]);
+    await shareFolder(folder, owner, pod, agent, []);
+    expect(await open(folder)).toEqual(all("the agent", [...READ, ...kept]));
+    expect((await readers["the agent"](folder + "a.md.acl")).status).toBe(403);
+  });
+
+  it("sharing gives your own agent Can edit inside, not its Control", async () => {
+    const folder = await make([[named(mine), "Control", "here"]]);
+    await shareFolder(folder, owner, pod, agent, [mine]);
+    expect(await open(folder)).toEqual(expect.arrayContaining(all("her own agent", [...READ, "write a.md"])));
+    expect((await readers["her own agent"](folder + "a.md.acl")).status).toBe(403);
+  });
+
+  it.each<[string, string, Grant, (folder: string) => Promise<unknown>]>([
+    ["accepting a member", "a person", [named(ana), "Read", "here"], (f) => grantMemberRead([f], owner, ana)],
+    ["moving a collective", "a person", [named(ana), "Read", "here"], (f) => addRead(f, owner, ana)],
+    ["an agent's folders", "her own agent", [named(mine), "Read", "here"], (f) => setFolderAccess(f, owner, pod, mine, ["read"])],
+    ["sharing", "the agent", [named(agent), "Read", "here"], (f) => shareFolder(f, owner, pod, agent, [])],
+    ["setting up a collective", "the agent", [named(agent), "Read", "here"], (f) =>
+      runPlan([{ kind: "rules", url: f, label: "", rules: { agents: [{ webId: agent, modes: ["read"] }], public: [], authenticated: [] } }], pod, owner)],
+    ["taken out and put back in the panel", "a person", [named(ana), "Read", "here"], async (f) => {
+      const draft = await loadDraft(f, owner, pod);
+      draft.agents = [];
+      addPerson(draft, ana);
+      await saveDraft(draft, owner);
+    }],
+  ])("%s: can read what is inside", async (_name, who, grant, write) => {
+    const folder = await make([grant]);
+    expect(await sharedWith(folder, owner, pod, agent)).toBe(false);
+    await write(folder);
+    expect(await open(folder)).toEqual(all(who, READ));
+  });
+
+  it("moving a collective adds Read inside, and leaves Write on the folder", async () => {
+    const folder = await make([[named(ana), "Write", "here"]]);
+    await addRead(folder, owner, ana);
+    expect(await open(folder)).toEqual(all("a person", [...READ, "add to the folder"]));
   });
 });

@@ -27,6 +27,7 @@ import {
   removeOwnRules,
   setAccess,
   type AgentGrant,
+  type Asked,
   type Mode,
 } from "./lib/acl";
 import { followedBy, nameOf, parentOf, type Effective } from "./lib/files";
@@ -64,6 +65,8 @@ export interface Draft {
   locked: string | null;
   /** Grants on a folder written without acl:default (they reach nothing inside). */
   folderOnly: boolean;
+  /** The people whose access was set on screen: it reaches inside a folder. */
+  asked: Set<string>;
   /** The `.acl` that applies, as written, for "Show the technical rules". */
   turtle: string | null;
   aclUrl: string;
@@ -114,6 +117,7 @@ export async function loadDraft(url: string, webId: string, podUrl: string): Pro
     authenticated: [...access.authenticated],
     locked,
     folderOnly: access.folderOnly.length > 0,
+    asked: new Set(),
     turtle,
     aclUrl: own.aclUrl,
     dirty: false,
@@ -128,6 +132,25 @@ export function rulesOf(draft: Draft): { agents: AgentGrant[]; public: Mode[]; a
     public: draft.visibility === "link" ? ["read"] : [],
     authenticated: draft.authenticated,
   };
+}
+
+/** The people the person set on screen: what they chose reaches inside too. */
+function askedOf(draft: Draft): Asked {
+  return { agents: draft.agents.filter((a) => draft.asked.has(a.webId)) };
+}
+
+/** Names a person on the draft, who can read. */
+export function addPerson(draft: Draft, webId: string): void {
+  draft.agents.push({ webId, modes: [...PRESETS.read] });
+  draft.asked.add(webId);
+  if (draft.visibility === "me") draft.visibility = "people";
+}
+
+/** Writes the draft: its rules, or none of its own when it follows the folder above. */
+export async function saveDraft(draft: Draft, webId: string): Promise<void> {
+  if (draft.visibility !== "inherit") return void (await setAccess(draft.url, webId, rulesOf(draft), draft.basedOn, askedOf(draft)));
+  if (!draft.own) return;
+  await removeOwnRules(draft.url, draft.basedOn);
 }
 
 export function labelOf(webId: string, env: AccessEnv): string {
@@ -302,7 +325,7 @@ export function renderAccess(draft: Draft | null, env: AccessEnv, loadError: str
              <p class="meta">This fills in one WebID; it does not share with the collective. Someone who leaves keeps access until you remove them, and new members get none.</p>`
           : ""
       }
-      ${!inherit && draft.folderOnly ? `<p class="meta is-warn">Some grants here cover the folder but nothing inside it. They stay that way when you save, except for a person you give more.</p>` : ""}
+      ${!inherit && draft.folderOnly ? `<p class="meta is-warn">Some grants here cover the folder but nothing inside it. They stay that way when you save, except for a person you add or change.</p>` : ""}
       ${!inherit && !draft.own ? `<p class="meta">Saving gives this ${kind} rules of its own, starting from ${esc(parentName)}'s. It stops following ${esc(parentName)}: later changes there will not reach it.</p>` : ""}
       ${draft.error ? `<p class="error" role="alert">${esc(draft.error)}</p>` : ""}
       ${locked ? "" : `<div class="actions"><button type="submit" class="small" id="access-save"${draft.dirty ? "" : " disabled"}>Save</button><button type="button" class="ghost small" id="access-cancel"${draft.dirty ? "" : " disabled"}>Cancel</button></div>`}
@@ -349,7 +372,10 @@ export function bindAccess(root: HTMLElement, draft: Draft, env: AccessEnv, hook
   root.querySelectorAll<HTMLSelectElement>("select[data-person]").forEach((select) =>
     select.addEventListener("change", () => {
       const grant = draft.agents.find((a) => a.webId === select.dataset.person);
-      if (grant && select.value !== "custom") grant.modes = [...PRESETS[select.value as "read" | "edit"]];
+      if (grant && select.value !== "custom") {
+        grant.modes = [...PRESETS[select.value as "read" | "edit"]];
+        draft.asked.add(grant.webId);
+      }
       touch();
     })
   );
@@ -367,8 +393,7 @@ export function bindAccess(root: HTMLElement, draft: Draft, env: AccessEnv, hook
     } else if (value === env.webId) {
       draft.error = "That is you: you always keep full access to your pod.";
     } else if (!draft.agents.some((a) => a.webId === value)) {
-      draft.agents.push({ webId: value, modes: [...PRESETS.read] });
-      if (draft.visibility === "me") draft.visibility = "people";
+      addPerson(draft, value);
       draft.dirty = true;
       draft.error = null;
     }
@@ -389,14 +414,8 @@ export function bindAccess(root: HTMLElement, draft: Draft, env: AccessEnv, hook
     const save = root.querySelector<HTMLButtonElement>("#access-save")!;
     save.disabled = true;
     try {
-      if (draft.visibility === "inherit") {
-        if (draft.own) {
-          await removeOwnRules(draft.url, draft.basedOn);
-          hooks.saved(`${nameOf(draft.url)} follows ${placeName(draft.parent!.from, env.podUrl)} again.`);
-        } else hooks.saved("");
-        return;
-      }
-      await setAccess(draft.url, env.webId, rulesOf(draft), draft.basedOn);
+      await saveDraft(draft, env.webId);
+      if (draft.visibility === "inherit") return hooks.saved(draft.own ? `${nameOf(draft.url)} follows ${placeName(draft.parent!.from, env.podUrl)} again.` : "");
       hooks.saved(`Saved. ${nameOf(draft.url)}: who can access it is updated.`);
     } catch (err) {
       draft.error = describePodError(err);

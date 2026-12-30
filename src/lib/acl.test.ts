@@ -292,6 +292,14 @@ describe("getAccess / setAgentAccess against a stubbed server", () => {
     expect(added.inherits).toEqual(expected);
   });
 
+  it("what is asked for by name reaches inside, and nothing else of that person", async () => {
+    const saved = await written(() => setAgentAccess(FOLDER, OWNER, ANA, ["read", "write", "append"], ["append"]));
+    expect(saved.inherits.agents).toEqual([{ webId: ANA, modes: ["read", "append"] }]);
+    mockFetch.mockReset();
+    const all = await written(() => setAgentAccess(FOLDER, OWNER, ANA, ["read", "write"]));
+    expect(all.inherits.agents).toEqual([{ webId: ANA, modes: ["read", "write"] }]);
+  });
+
   it("a mode given now reaches inside; the one that was on the folder only is not taken along", async () => {
     const saved = await written(() => setAccess(FOLDER, OWNER, { agents: [], public: ["read", "append"], authenticated: [] }, '"v1"'));
     expect(saved.public).toEqual(["read", "append"]);
