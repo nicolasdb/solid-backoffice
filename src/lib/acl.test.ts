@@ -391,6 +391,27 @@ describe("the technical rules, edited by hand (C6)", () => {
     }
   });
 
+  it("needs your Read as well as your Control: without it the app cannot open the rules again", async () => {
+    const both = mine({ mode: "acl:Read, acl:Control" });
+    const add = (rule: string) => mine() + `\n<#more> a acl:Authorization; ${rule}.`;
+    const yes = [both, add(`acl:agent <${OWNER}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read`)]; // the server adds your rules up
+    const no = [
+      mine(),
+      mine({ mode: "acl:Write, acl:Control" }),
+      mine({ mode: `"http://www.w3.org/ns/auth/acl#Read", acl:Control` }),
+      add(`acl:agent <${OWNER}>; acl:accessTo <./>; acl:mode acl:Read`), // not what is inside
+      add(`acl:agent <${AGENT}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read`),
+    ];
+    for (const text of yes) expect(checkRawAcl(text, FOLDER, FOLDER_ACL, OWNER), text).toMatchObject({ ownerKeepsControl: true, ownerKeepsRead: true });
+    mockFetch.mockReset();
+    mockFetch.mockImplementation(async () => response(200, "", { link: '<.acl>; rel="acl"' }));
+    for (const text of no) {
+      expect(checkRawAcl(text, FOLDER, FOLDER_ACL, OWNER), text).toMatchObject({ ownerKeepsControl: true, ownerKeepsRead: false });
+      await expect(saveRawAcl(FOLDER, OWNER, text, '"v1"')).rejects.toThrow(/take Read away from you.*Nothing was saved/);
+    }
+    expect(mockFetch.mock.calls.every(([, init]) => init.method === "HEAD")).toBe(true);
+  });
+
   it("refuses what is not plain Turtle: two quoted triples could pass for one rule", () => {
     const split = `@prefix acl: <http://www.w3.org/ns/auth/acl#>.
       << <#a> <#b> <#c> >> a acl:Authorization; acl:accessTo <./>; acl:default <./>.

@@ -486,6 +486,8 @@ export interface RawCheck {
   parseError: string | null;
   /** The owner is named with Control over the resource (and `acl:default` on a folder). */
   ownerKeepsControl: boolean;
+  /** The same for Read, in that rule or another of yours: without it, this app cannot open the rules again. */
+  ownerKeepsRead: boolean;
   /** The rules as the simple panel reads them; null when the text does not parse. */
   rules: AccessRules | null;
 }
@@ -494,7 +496,7 @@ export interface RawCheck {
 export function howToKeepControl(resourceUrl: string): string {
   const targets = resourceUrl.endsWith("/") ? "acl:accessTo and acl:default" : "acl:accessTo";
   return (
-    `One rule (a acl:Authorization) must name your WebID with acl:agent, give it acl:Control, and name this item with ${targets}. ` +
+    `One rule (a acl:Authorization) must name your WebID with acl:agent, give it acl:Read and acl:Control, and name this item with ${targets}. ` +
     "Write each address between < and >: in quotes, it counts for nothing."
   );
 }
@@ -505,7 +507,7 @@ export function checkRawAcl(turtle: string, resourceUrl: string, aclUrl: string,
     // Turtle only: by default the parser also takes quoted triples and graphs.
     quads = new Parser({ baseIRI: aclUrl, format: "text/turtle" }).parse(turtle);
   } catch (err) {
-    return { parseError: (err as Error).message, ownerKeepsControl: false, rules: null };
+    return { parseError: (err as Error).message, ownerKeepsControl: false, ownerKeepsRead: false, rules: null };
   }
   const isContainer = resourceUrl.endsWith("/");
   // A text that spells an address is not that address: the server matches neither your WebID nor the item.
@@ -514,19 +516,16 @@ export function checkRawAcl(turtle: string, resourceUrl: string, aclUrl: string,
   const subjects = new Set(
     named.filter((q) => q.predicate.value === RDF_TYPE && q.object.value === ACL + "Authorization").map((q) => q.subject.value)
   );
-  const ownerKeepsControl = [...subjects].some(
-    (s) =>
-      has(s, "agent", ownerWebId) &&
-      has(s, "mode", ACL + "Control") &&
-      has(s, "accessTo", resourceUrl) &&
-      (!isContainer || has(s, "default", resourceUrl))
+  const mine = [...subjects].filter(
+    (s) => has(s, "agent", ownerWebId) && has(s, "accessTo", resourceUrl) && (!isContainer || has(s, "default", resourceUrl))
   );
-  return { parseError: null, ownerKeepsControl, rules: parseAcl(turtle, aclUrl, resourceUrl, ownerWebId) };
+  const keeps = (mode: string) => mine.some((s) => has(s, "mode", ACL + mode));
+  return { parseError: null, ownerKeepsControl: keeps("Control"), ownerKeepsRead: keeps("Read"), rules: parseAcl(turtle, aclUrl, resourceUrl, ownerWebId) };
 }
 
 /**
  * Saves a hand-edited `.acl`. Refused unless it parses, the owner keeps
- * Control, and nobody changed the rules since they were read (`basedOn`: the
+ * Read and Control, and nobody changed the rules since they were read (`basedOn`: the
  * ETag read). Only rules of the item's own are edited by hand, so null means
  * the server gave no ETag.
  */
@@ -536,6 +535,9 @@ export async function saveRawAcl(resourceUrl: string, ownerWebId: string, turtle
   if (check.parseError) throw new Error(`These rules are not valid Turtle: ${check.parseError} Nothing was saved.`);
   if (!check.ownerKeepsControl) {
     throw new Error("These rules would take Control away from you: you could lock yourself out. " + howToKeepControl(resourceUrl) + " Nothing was saved.");
+  }
+  if (!check.ownerKeepsRead) {
+    throw new Error("These rules would take Read away from you: this app could not open them again. " + howToKeepControl(resourceUrl) + " Nothing was saved.");
   }
   if (!basedOn) throw noVersionTag(resourceUrl);
   const res = await authFetch(aclUrl, {
