@@ -50,6 +50,8 @@ const seenIds = new Set<string>();
 const OUTSIDER = "https://pod.example/ana/profile/card#me";
 const shareRules = (agents: { webId: string; modes: string[] }[], pub: string[] = []) => ({ agents, public: pub, authenticated: [] });
 let plan: Record<string, unknown> = {};
+/** Why a write of rules is refused; empty when it goes through. */
+let rulesRefused = "";
 /** Collectives besides COLLECTIVE that loadCollective knows. */
 let extraCollectives: import("./lib/collective").Collective[] = [];
 /** A membership-only collective (no sc:feature sc:Sharing, solid-kit ADR 006 §7). */
@@ -95,8 +97,14 @@ vi.mock("./lib/sharing", () => ({
   shareable: () => true,
   shareableFolders: async () => [POD + "notes/", POD + "output2/hyperscope/"],
   stopPlan: async (url: string) => ({ ...plan, folderUrl: url }),
-  stopSharingAs: async (p: { folderUrl: string }, _o: string, choice: string) => void calls.push(`stop ${p.folderUrl} ${choice}`),
-  restoreRules: async (p: { folderUrl: string }) => void calls.push(`restore ${p.folderUrl}`),
+  stopSharingAs: async (p: { folderUrl: string }, _o: string, choice: string) => {
+    if (rulesRefused) throw new Error(rulesRefused);
+    calls.push(`stop ${p.folderUrl} ${choice}`);
+  },
+  restoreRules: async (p: { folderUrl: string }) => {
+    if (rulesRefused) throw new Error(rulesRefused);
+    calls.push(`restore ${p.folderUrl}`);
+  },
   addGrants: async (url: string, _o: string, _p: string, grants: { webId: string }[]) =>
     void calls.push(`acl ${url} ${grants.map((g) => g.webId).join(",")} read`),
 }));
@@ -222,7 +230,9 @@ beforeEach(() => {
   news = { items: [], unreadable: "absent" };
   seenIds.clear();
   extraCollectives = [];
+  rulesRefused = "";
   plan = {
+    own: true,
     basedOn: '"e1"',
     through: null,
     now: shareRules([{ webId: COLLECTIVE.agent, modes: ["read"] }, { webId: OUTSIDER, modes: ["read"] }], ["read"]),
@@ -580,6 +590,30 @@ describe("slice A — the member's side of the handshake", () => {
     expect(options[2]).toContain("Only you and your agents");
     await click(app, "#stop-go-0");
     expect(calls).toEqual([`stop ${POD}notes/ keep`, "choose null", "inbox Undo"]); // rules, forget the folder, then tell
+  });
+
+  it("says why when the rules cannot be written, and never that it stopped; a refused Undo says so too", async () => {
+    profile.memberOf = [COLLECTIVE.group];
+    listed = true;
+    choices = { [COLLECTIVE.group]: POD + "notes/" };
+    agentGrants = [{ webId: COLLECTIVE.agent, modes: ["read"] }];
+    document.querySelector(".toast")?.remove();
+    const app = await render(tab(COLLECTIVE));
+    rulesRefused = "There is no version tag.";
+    await click(app, "#unpublish-0");
+    await click(app, "#stop-go-0");
+    expect(calls).toEqual([]);
+    expect(document.querySelector(".toast")).toBeNull();
+    const errors = [...app.querySelectorAll<HTMLElement>(".step-error")].filter((e) => !e.hidden);
+    expect(errors.map((e) => e.textContent)).toEqual(["There is no version tag."]);
+
+    rulesRefused = "";
+    await click(app, "#stop-go-0");
+    rulesRefused = "There is no version tag.";
+    calls.length = 0;
+    document.querySelector<HTMLButtonElement>(".toast-undo")!.click();
+    await vi.waitFor(() => expect(document.querySelector(".toast")!.textContent).toContain("Undo did not finish. There is no version tag."));
+    expect(calls).toEqual([]);
   });
 
   it("stops the way the person chose; Cancel changes nothing", async () => {

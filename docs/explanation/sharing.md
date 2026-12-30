@@ -113,7 +113,9 @@ Nothing already collected is ever removed, by either side.
   not that anyone may read it. Stopping also forgets the folder in
   `settings/collectives.ttl`, so your agents stop writing there for that
   collective, and the picker is offered again. One
-  conditional write, based on the rules read when the question was asked;
+  conditional write, based on the rules read when the question was asked
+  (when the server sends them without a version tag, nothing is changed and
+  the screen says why);
   then the collective is told (an `as:Undo` of your announcement, ADR 006
   §1 step 5), so its members table stops listing the folder. Nothing new is
   collected; earlier copies stay. The message's Undo puts the rules back

@@ -6,6 +6,11 @@ an instance pins it in `instance-template/.env`.
 
 ## Unreleased
 
+- **Stop sharing** said it had worked, and changed nothing, when the server sent
+  the folder's rules without a version tag (ETag). It now refuses and says why:
+  without the tag, saving could erase someone else's change. "Inherit from
+  parent" and the technical rules already refused in that case, but gave another
+  reason. An Undo that fails now says so.
 - **Technical rules**: Save is refused when your own WebID, the item's address,
   or another part of your rule is written in quotes. The check said "You keep
   Control", but the server then refused you. The check now says how to write

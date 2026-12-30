@@ -20,7 +20,7 @@
  * One conditional write each, based on rules read fresh: nothing written
  * over a change made meanwhile.
  */
-import { getAccess, PRESETS, removeOwnRules, setAccess, type AccessRules, type AgentGrant, type Mode } from "./acl";
+import { getAccess, noVersionTag, PRESETS, removeOwnRules, setAccess, type AccessRules, type AgentGrant, type Mode } from "./acl";
 import { effectiveAccess, followedBy, listFolder, parentOf } from "./files";
 import { ensureContainer, exists } from "./pod";
 import { PROTECTED } from "./move";
@@ -179,7 +179,9 @@ export type StopChoice = "keep" | "follow" | "only";
 /** What the folder's rules can become when sharing stops; the screen asks which. */
 export interface StopPlan {
   folderUrl: string;
-  /** The folder's own rules as read; null when it has none. */
+  /** Whether the folder has rules of its own. */
+  own: boolean;
+  /** Their version tag as read; null when it has none, or the server gave no tag. */
   basedOn: string | null;
   /** Without rules of its own: the folder the agent reads it through. Stopping cannot change that here. */
   through: string | null;
@@ -201,7 +203,7 @@ export async function stopPlan(folderUrl: string, owner: string, podUrl: string,
   const followed = await followedBy(folderUrl, owner, podUrl);
   if (own.inherited) {
     const now = followed?.access ?? NOTHING;
-    return { folderUrl, basedOn: null, through: followed?.from ?? null, now, options: [{ choice: "keep", rules: now }] };
+    return { folderUrl, own: false, basedOn: null, through: followed?.from ?? null, now, options: [{ choice: "keep", rules: now }] };
   }
   const keep = withoutAgent(own, agent);
   const options: StopPlan["options"] = [{ choice: "keep", rules: keep }];
@@ -212,15 +214,17 @@ export async function stopPlan(folderUrl: string, owner: string, podUrl: string,
   const yours = keep.agents.filter((a) => delegates.includes(a.webId));
   const others = keep.agents.length > yours.length || keep.public.length > 0 || keep.authenticated.length > 0;
   if (others) options.push({ choice: "only", rules: { agents: yours, public: [], authenticated: [] } });
-  return { folderUrl, basedOn: own.etag, through: null, now: { agents: own.agents, public: own.public, authenticated: own.authenticated }, options };
+  return { folderUrl, own: true, basedOn: own.etag, through: null, now: { agents: own.agents, public: own.public, authenticated: own.authenticated }, options };
 }
 
 /**
  * Stops sharing the way the person chose, in one conditional write based on
- * the rules the plan read: changed meanwhile, nothing is written.
+ * the rules the plan read: changed meanwhile, or read without a version tag,
+ * nothing is written.
  */
 export async function stopSharingAs(plan: StopPlan, owner: string, choice: StopChoice): Promise<void> {
-  if (plan.basedOn === null) return; // nothing of its own to change
+  if (!plan.own) return; // nothing of its own to change
+  if (!plan.basedOn) throw noVersionTag(plan.folderUrl);
   const option = plan.options.find((o) => o.choice === choice);
   if (!option) throw new Error("That choice is not offered for this folder.");
   if (choice === "follow") return removeOwnRules(plan.folderUrl, plan.basedOn);
@@ -229,7 +233,7 @@ export async function stopSharingAs(plan: StopPlan, owner: string, choice: StopC
 
 /** Puts the folder's own rules back as the plan read them (the toast's Undo). */
 export async function restoreRules(plan: StopPlan, owner: string): Promise<void> {
-  if (plan.basedOn === null) return;
+  if (!plan.own) return;
   const own = await getAccess(plan.folderUrl, owner);
   await setAccess(plan.folderUrl, owner, plan.now, own.inherited ? null : own.etag);
 }

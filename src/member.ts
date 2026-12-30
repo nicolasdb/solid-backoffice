@@ -26,6 +26,7 @@ import { presetOf, type AccessRules } from "./lib/acl";
 import { chooseFolder } from "./lib/shared-folders";
 import { followMove } from "./lib/follow-move";
 import { ensureInbox } from "./lib/newcomer";
+import { describePodError } from "./lib/pod";
 import { accessSentence } from "./access-panel";
 import { buildAnnounce, buildJoin, buildUndoAnnounce, profileEdits, sendToInbox, updateOwnProfile, type Collective } from "./lib/collective";
 import { deleteMessage, readPerson, readRoster } from "./lib/admin";
@@ -469,7 +470,8 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
               void restoreRules(plan, webId)
                 .then(() => chooseFolder(ctx.podUrl, webId, collective.group, folderUrl, profile.delegates))
                 .then(() => sendToInbox(collective.inbox, buildAnnounce(webId, folderUrl, collective.group)))
-                .then(rerender),
+                .then(rerender)
+                .catch((err) => toast(`Undo did not finish. ${describePodError(err)}`)),
           });
         }, rerender);
       });

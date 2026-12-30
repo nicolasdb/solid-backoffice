@@ -400,6 +400,16 @@ function changedMeanwhile(url: string): ConditionalError {
   return err;
 }
 
+/** Rules of its own, read without a version tag: a change by someone else would go unseen, so nothing is written. */
+export function noVersionTag(url: string): ConditionalError {
+  const err = new Error(
+    `The access rules of ${url} were not saved: there is no version tag (ETag) from the server for them, ` +
+      "so there is no way to tell whether someone else changed them in the meantime, and saving could erase their changes."
+  ) as ConditionalError;
+  err.code = "no-etag";
+  return err;
+}
+
 /**
  * Writes the whole intended state of a resource's rules (the permissions
  * panel's Save), only if they are still what the screen showed: `basedOn` is
@@ -458,7 +468,7 @@ export async function removeOwnRules(resourceUrl: string, basedOn: string | null
   }
   const aclUrl = aclUrlFromLink(head.headers.get("link"), resourceUrl);
   if (!aclUrl) throw new Error(`${resourceUrl} advertises no access-control document.`);
-  if (!basedOn) throw changedMeanwhile(resourceUrl);
+  if (!basedOn) throw noVersionTag(resourceUrl);
   const res = await authFetch(aclUrl, { method: "DELETE", headers: { "If-Match": basedOn } });
   if (res.status === 412 || res.status === 404) throw changedMeanwhile(resourceUrl);
   if (!res.ok) {
@@ -516,8 +526,9 @@ export function checkRawAcl(turtle: string, resourceUrl: string, aclUrl: string,
 
 /**
  * Saves a hand-edited `.acl`. Refused unless it parses, the owner keeps
- * Control, and nobody changed the rules since they were read (`basedOn`:
- * the ETag read, null when the resource had no rules of its own).
+ * Control, and nobody changed the rules since they were read (`basedOn`: the
+ * ETag read). Only rules of the item's own are edited by hand, so null means
+ * the server gave no ETag.
  */
 export async function saveRawAcl(resourceUrl: string, ownerWebId: string, turtle: string, basedOn: string | null): Promise<void> {
   const aclUrl = await aclLocation(resourceUrl, true);
@@ -526,9 +537,10 @@ export async function saveRawAcl(resourceUrl: string, ownerWebId: string, turtle
   if (!check.ownerKeepsControl) {
     throw new Error("These rules would take Control away from you: you could lock yourself out. " + howToKeepControl(resourceUrl) + " Nothing was saved.");
   }
+  if (!basedOn) throw noVersionTag(resourceUrl);
   const res = await authFetch(aclUrl, {
     method: "PUT",
-    headers: { "Content-Type": "text/turtle", ...(basedOn ? { "If-Match": basedOn } : { "If-None-Match": "*" }) },
+    headers: { "Content-Type": "text/turtle", "If-Match": basedOn },
     body: turtle,
   });
   if (res.status === 412) throw changedMeanwhile(resourceUrl);
