@@ -4,7 +4,14 @@ Each slice is usable on its own and is tested by a real person before the next
 one starts. The order follows who is waiting: new members first, then the admin
 who accepts them, then everyone's daily work.
 
-## Where we are (23 Dec 2026)
+## Where we are (30 Dec 2026)
+
+**30 Dec 2026.** 0.8.0, not released yet: sharing says what it does. "Copy
+link" says who can open the item, a shared link opened signed out leads to a
+sign-in form, and an account that may not open it is told so. Addresses in
+quotes in hand-made rules are no longer taken for real ones. Checked against
+local test pods, with a robot browser; a sign-in through a production provider
+and a real phone are not tried yet ([manual tests](manual-tests.md)).
 
 **23 Dec 2026.** 0.7.0: "Join a collective" takes a name or a link to a
 place on the map, where the instance names a map (`directory` in
