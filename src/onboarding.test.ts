@@ -159,7 +159,7 @@ vi.mock("./lib/admin", async (importOriginal) => ({
 
 vi.mock("./places", () => ({
   placesFrame: () => `<div id="places"></div>`,
-  mountPlaces: async (_el: HTMLElement, route: { path: string }, ctx: { names: Map<string, string>; loadGroups: () => Promise<unknown> }) => {
+  mountPlaces: async (_el: HTMLElement, route: { path: string }, ctx: { names: Map<string, string>; me?: string | null; loadGroups: () => Promise<unknown> }) => {
     placesCtx = ctx;
     places.push(`mount ${route.path} ${[...ctx.names.values()].join(",")}`);
   },

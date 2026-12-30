@@ -28,6 +28,14 @@ an instance pins it in `instance-template/.env`.
 - **On a phone, a long folder name no longer widens the page** of a collective
   you can share with, or Pods. Messages, such as the one above, were off the
   screen there.
+- **"Copy link" says who can open it**: only you, you and the people or agents
+  in the rules, a number when there are more than three, anyone signed in, or
+  anyone with the link. A web address in the rules is taken as written, so a
+  mistyped WebID is still named. The rules are read when you press; when the app does not
+  understand them, or may not read them, it says it cannot tell. Beside it,
+  "Add a person" and "Make it public" open the access panel (nothing changes
+  before Save, and the panel now says what public means), and "Copy a message
+  to send" gives the item's name, your name, the link and how to open it.
 
 ## 0.7.0 — 2026-12-23
 

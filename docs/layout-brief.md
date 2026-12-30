@@ -214,7 +214,9 @@ toasts and screen-reader announcements after each write.
   The link to send (27 Sep 2026, on the canvas): in the `···`
   summary, one line between the actions and "Who can access it",
   two small copy links, `Link ⧉ · Raw ⧉` (the app link, and the pod address itself for a program or a public file), whole on hover.
-  Since December 2026, one "Copy link ⧉": the pod address.
+  Since December 2026, one "Copy link ⧉": the pod address. Once pressed, who
+  can open it is said under it, with "Add a person", "Make it public" and
+  "Copy a message to send".
   Sharing is not a fourth action button, and not the access panel's job.
   The drawer closes with ✕, like the summary.
   The side list (27 Sep 2026, on the canvas): the "Followed"

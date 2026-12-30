@@ -62,9 +62,10 @@ import { podLabel, podSource, webIdName } from "./ui/address";
 import { bindRules, rawDirty, renderRules, startRaw, type RawEdit } from "./raw-rules";
 
 export type { Group };
-import { focusView } from "./ui/a11y";
-import { bindCopy, copyable } from "./steps";
+import { announce, focusView } from "./ui/a11y";
+import { bindCopy, copyable, copyText } from "./steps";
 import { openFromInput } from "./invite";
+import { messageToSend, whoCanOpen, whyNot, within, type Answer } from "./who-opens";
 import { readName, readProfile } from "./lib/collective";
 
 export interface PlacesContext {
@@ -72,6 +73,8 @@ export interface PlacesContext {
   podUrl: string;
   /** Labels for WebIDs the app already knows: "HyperScope's agent", a member's name. */
   names: Map<string, string>;
+  /** Your own name, when your profile has one. */
+  me?: string | null;
   /** Your collectives' members, for the permissions panel's chips; read when first needed. */
   loadGroups: () => Promise<Group[]>;
 }
@@ -97,6 +100,18 @@ const uncounted = new Set<string>();
 let menu: { url: string; top: number; left: number } | null = null;
 /** The item whose access is open in the drawer. */
 let drawer: string | null = null;
+/** The last "Copy link" of the open menu, and who can open the item once known. */
+interface Asked {
+  url: string;
+  copied: boolean;
+  answer: Answer | null;
+}
+let asked: Asked | null = null;
+/** How long who can open it, then the readers' names, may take. */
+const CHECK_MS = 8000;
+const NAMES_MS = 3000;
+/** What the drawer is opened for, chosen in it once its rules are read. */
+let wish: "people" | "link" | null = null;
 /** The Columns menu above the list. */
 let columnsOpen = false;
 /** The access draft, for the item in the menu or the drawer (C2). */
@@ -154,6 +169,7 @@ export function forgetPlaces(): void {
   files.clear();
   uncounted.clear();
   menu = null;
+  asked = null;
   drawer = null;
   columnsOpen = false;
   draft = null;
@@ -559,6 +575,24 @@ function renderMenu(): string {
   const url = menu.url;
   const name = url === ctx!.podUrl ? "My pod" : nameOf(url);
   const d = draft?.url === url ? draft : null;
+  return `
+    <div class="menu-scrim" id="menu-scrim"></div>
+    <div class="item-menu" role="dialog" aria-labelledby="menu-title" id="item-menu" style="--menu-top: ${menu.top}px; --menu-left: ${menu.left}px">
+      <div class="menu-sec">
+        <div class="menu-head"><h2 id="menu-title" tabindex="-1">${esc(name)}</h2><button class="ghost small" type="button" id="menu-close" aria-label="Close">✕</button></div>
+        ${renderActions(url, changes.change, changeEnv())}
+      </div>
+      <div class="menu-sec menu-copy">${copyLink(url)}</div>
+      <div id="asked">${renderAsked()}</div>
+      <div class="menu-sec">
+        <div id="menu-who">${renderWho(url, d)}</div>
+        <button class="ghost small" type="button" id="change-access"${d ? "" : " disabled"}>Change who can access it</button>
+      </div>
+    </div>`;
+}
+
+/** Who can access it, as the menu shows it. */
+function renderWho(url: string, d: Draft | null): string {
   const label = (webId: string) => labelOf(webId, accessEnv());
   // The chips' row keeps its height while the rules are read, and the actions sit above it: nothing moves under the pointer.
   const who = d
@@ -568,27 +602,92 @@ function renderMenu(): string {
       : `<ul class="access-chips"><li class="access-chip is-loading">Reading…</li></ul>`;
   const origin = d ? originLine(d) : "";
   return `
-    <div class="menu-scrim" id="menu-scrim"></div>
-    <div class="item-menu" role="dialog" aria-labelledby="menu-title" id="item-menu" style="--menu-top: ${menu.top}px; --menu-left: ${menu.left}px">
-      <div class="menu-sec">
-        <div class="menu-head"><h2 id="menu-title" tabindex="-1">${esc(name)}</h2><button class="ghost small" type="button" id="menu-close" aria-label="Close">✕</button></div>
-        ${renderActions(url, changes.change, changeEnv())}
-      </div>
-      <div class="menu-sec menu-copy">${copyLink(url)}</div>
-      <div class="menu-sec">
-        <span class="label-mono"${origin ? ` title="${esc(origin)}"` : ""}>Who can access it${origin ? `<span class="visually-hidden">: ${esc(origin)}</span>` : ""}</span>
-        ${who}
-        <button class="ghost small" type="button" id="change-access"${d ? "" : " disabled"}>Change who can access it</button>
-      </div>
-    </div>`;
+    <span class="label-mono"${origin ? ` title="${esc(origin)}"` : ""}>Who can access it${origin ? `<span class="visually-hidden">: ${esc(origin)}</span>` : ""}</span>
+    ${who}`;
+}
+
+/** Under "Copy link", once pressed: who can open it, what to do about it, and a message to send. */
+function renderAsked(): string {
+  if (!asked || asked.url !== menu?.url) return "";
+  const { url, answer } = asked;
+  const sender = ctx!.me || labelOf(ctx!.webId, accessEnv());
+  return `<div class="menu-sec">
+    <p>${esc(askedWords(asked))}</p>
+    ${
+      answer
+        ? `<div class="asked-choices">
+             ${answer.isPublic ? "" : `<button class="ghost small" type="button" id="asked-person">Add a person</button><button class="ghost small" type="button" id="asked-public">Make it public</button>`}
+             ${copyable(messageToSend(url, ctx!.podUrl, sender, answer.isPublic), "Message copied. Paste it where you write to them.", "Copy a message to send", true)}
+           </div>`
+        : ""
+    }
+  </div>`;
+}
+
+function askedWords({ copied, answer }: Asked): string {
+  return `${copied ? "Link copied. " : ""}${answer ? answer.words : "Checking who can open it…"}`;
+}
+
+/** Draws that part alone: nobody loses what they are typing above it. */
+function drawAsked(): void {
+  const box = frame?.querySelector<HTMLElement>("#asked");
+  if (!box || !asked || asked.url !== menu?.url) return;
+  box.innerHTML = renderAsked();
+  bindAsked(box);
+  box.scrollIntoView?.({ block: "nearest" });
+  announce(askedWords(asked));
+}
+
+function bindAsked(box: HTMLElement): void {
+  bindCopy(box);
+  box.querySelector("#asked-person")?.addEventListener("click", () => menu && openDrawer(menu.url, "people"));
+  box.querySelector("#asked-public")?.addEventListener("click", () => menu && openDrawer(menu.url, "link"));
+}
+
+/** "Copy link": the copy first, never waiting for who can open it. */
+async function copyItemLink(url: string): Promise<void> {
+  const mine: Asked = { url, copied: false, answer: null };
+  asked = mine;
+  const copying = copyText(url);
+  drawAsked();
+  void checkWhoOpens(mine);
+  mine.copied = await copying;
+  if (asked === mine) drawAsked();
+}
+
+/** Reads the rules as they are now, not as the menu read them. An answer nobody waits for any more is dropped. */
+async function checkWhoOpens(mine: Asked): Promise<void> {
+  let now: Draft | null = null;
+  let answer: Answer;
+  try {
+    now = await within(loadDraft(mine.url, ctx!.webId, ctx!.podUrl), CHECK_MS);
+    if (asked !== mine) return;
+    const readers = now.access.agents.map((a) => a.webId);
+    await within(Promise.all([learnNames(readers), learnDelegates(readers)]), NAMES_MS).catch(() => {});
+    if (asked !== mine) return;
+    answer = whoCanOpen(now, ctx!.webId, (webId) => labelOf(webId, accessEnv()));
+  } catch (err) {
+    answer = whyNot(err);
+  }
+  if (asked !== mine) return;
+  mine.answer = answer;
+  if (now && menu?.url === mine.url) {
+    // The menu and the panel go on from this reading, the newest.
+    draft = now;
+    draftError = null;
+    frame!.querySelector("#menu-who")!.innerHTML = renderWho(mine.url, now);
+    frame!.querySelector<HTMLButtonElement>("#change-access")!.disabled = false;
+  }
+  drawAsked();
 }
 
 /**
  * The item's own address, whole on hover: to follow, for a program, or for
- * anyone when it is public (a browser opens it with no sign-in).
+ * anyone when it is public (a browser opens it with no sign-in). Pressing it
+ * also says who can open it (`copyItemLink`).
  */
 function copyLink(url: string): string {
-  return copyable(url, "Link copied. A browser opens it only if it is public.", "Copy link", true);
+  return copyable(url, "", "Copy link", true);
 }
 
 /** Level 2 and 3: who can access it, and the technical rules at the bottom. */
@@ -1058,6 +1157,14 @@ function bind(): void {
     location.hash = (e.target as HTMLSelectElement).value;
   });
   bindColumns();
+  // This one says more than "copied": wired here, and left alone by bindCopy.
+  const link = frame.querySelector<HTMLButtonElement>(".menu-copy [data-copy]");
+  if (link) {
+    link.dataset.copyBound = "";
+    link.addEventListener("click", () => void copyItemLink(link.dataset.copy!));
+  }
+  const askedBox = frame.querySelector<HTMLElement>("#asked");
+  if (askedBox) bindAsked(askedBox);
   bindCopy(frame);
   frame.querySelectorAll<HTMLButtonElement>("[data-menu]").forEach((button) =>
     button.addEventListener("click", () => openMenu(button.dataset.menu!, button))
@@ -1065,6 +1172,7 @@ function bind(): void {
   const closeMenu = () => {
     const back = menu?.url;
     menu = null;
+    asked = null;
     changes.change = null;
     draw(false);
     if (back) frame?.querySelector<HTMLElement>(`[data-menu="${CSS.escape(back)}"]`)?.focus();
@@ -1200,6 +1308,7 @@ function openMenu(url: string, button: HTMLElement): void {
   const at = button.getBoundingClientRect();
   const width = 320;
   menu = { url, top: Math.round(at.bottom - box.top + 4), left: Math.max(0, Math.round(at.right - box.left - width)) };
+  asked = null;
   drawer = null;
   if (draft?.url !== url) draft = null;
   if (changes.change?.url !== url) changes.change = null;
@@ -1218,9 +1327,15 @@ function openMenu(url: string, button: HTMLElement): void {
   frame?.querySelector<HTMLElement>("#menu-title")?.focus();
 }
 
-/** Opens the access drawer for `url`: the item's own, or the parent it inherits from. */
-function openDrawer(url: string): void {
+/**
+ * Opens the access drawer for `url`: the item's own, or the parent it inherits
+ * from. `choose`: ready to add a person, or with "Anyone with the link" picked;
+ * nothing is written before Save.
+ */
+function openDrawer(url: string, choose: typeof wish = null): void {
   menu = null;
+  asked = null;
+  wish = choose;
   changes.change = null;
   drawer = url;
   if (draft?.url !== url) draft = null;
@@ -1228,6 +1343,20 @@ function openDrawer(url: string): void {
   technicalOpen = null;
   draw(false);
   frame?.querySelector<HTMLElement>("#drawer-title")?.focus();
+  grantWish();
+}
+
+function grantWish(): void {
+  if (!wish || !draft || draft.url !== drawer) return;
+  const to = wish;
+  wish = null;
+  if (draft.locked) return;
+  if (draft.visibility !== "link") {
+    draft.visibility = to;
+    draft.dirty = to === "link";
+  }
+  draw(false);
+  frame?.querySelector<HTMLElement>(to === "people" ? "#add-webid" : "#drawer-title")?.focus();
 }
 
 /** Sorting by a column, and the Columns menu: show, hide, reorder. */
@@ -1465,15 +1594,17 @@ async function startDraft(url: string, mine: number): Promise<void> {
       if (draftLoading === url) draftLoading = null;
     });
     await Promise.all([learnNames(next.agents.map((a) => a.webId)), learnDelegates(next.agents.map((a) => a.webId))]);
-    if (mine !== generation || accessUrl() !== url) return;
+    // A draft already there is a later reading (`checkWhoOpens`).
+    if (mine !== generation || accessUrl() !== url || draft?.url === url) return;
     draft = next;
     draftError = null;
   } catch (err) {
-    if (mine !== generation) return;
+    if (mine !== generation || draft?.url === url) return;
     draft = null;
     draftError = { url, message: describePodError(err) };
   }
   drawKeepingFocus();
+  grantWish();
 }
 
 /** Redraws now (the person's own change), keeping focus on the control they used. */
@@ -1508,6 +1639,7 @@ export async function showPlaces(next: Route, focus = true): Promise<void> {
   route = next.name === "places" || next.name === "following" || next.name === "followed" ? next : { name: "places", path: "" };
   if (moved) {
     menu = null;
+    asked = null;
     drawer = null;
     columnsOpen = false;
     draft = null;

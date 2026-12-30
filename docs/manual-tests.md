@@ -543,8 +543,13 @@ the provider, a real browser, a phone, both themes.
    folder's link opens it in Pods, not the raw pod page. In Pods, a
    folder's `···` menu shows one "Copy link ⧉" between the actions and
    "Who can access it", on every item; its tooltip shows the address
-   whole. It copies the pod address itself, and says that a browser opens
-   it only if it is public. With the clipboard refused (the browser's site
+   whole. It copies the pod address itself, and says under it who can open
+   it. Compare with the truth, as another account and in a private window,
+   for an item only you read, one shared with a person, one in a folder
+   shared with an agent, and a public one. **Add a person** opens the panel
+   ready to type; **Make it public** picks "Anyone with the link" and waits
+   for Save: close it, and the item is still private. **Copy a message to
+   send**, and paste it somewhere. With the clipboard refused (the browser's site
    settings), it says "Not copied" and shows the address until you
    dismiss it.
    **Links sent before**: give the folder to someone by name, and write

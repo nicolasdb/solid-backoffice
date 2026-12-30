@@ -449,6 +449,7 @@ async function compose(
         webId,
         podUrl,
         names,
+        me: data.profile.name,
         loadGroups: () => groupsOf(data, names),
       });
   } else if (route.name === "you") {

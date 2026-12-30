@@ -42,6 +42,14 @@ that is not public answers "Not logged in". So:
 - **To send someone**, each item's `···` menu has "Copy link": the item's own
   address. Anyone can open it in a browser if the item is public. Otherwise,
   the person you shared it with pastes it into "+ Add an address", in Pods.
+  The copy itself shares nothing, so the menu then says who can open the item,
+  from its rules as they are at that moment, inherited ones included. It names
+  only those who may read: someone who may only add or write is not counted.
+  When a rule is one the app does not understand (a group, an app), or the
+  rules may not be read, it says it cannot tell rather than guess. "Add a
+  person" and "Make it public" open the access panel, where nothing changes
+  before Save; "Copy a message to send" gives a text to paste, and the app
+  sends nothing.
 - **Older links to this backoffice**, `…/?open=<address>`, are no longer given
   but keep opening. Whoever opens one signs in if needed, then lands on the
   item read with their WebID, a "Follow it" button beside it; on their own pod,
