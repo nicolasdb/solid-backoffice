@@ -187,6 +187,8 @@ export interface StopPlan {
   /** Why following the folder above is not offered: it would let in someone new, or leave you out. */
   notFollowed: { from: string; why: "opens" | "you" } | null;
   podUrl: string;
+  /** The stop, or its Undo, was done, but the folder above could not be read again after it. */
+  unchecked?: boolean;
   /** Each choice offered, with the rules it leaves. "keep" is always there. */
   options: { choice: StopChoice; rules: Rules; from?: string }[];
 }
@@ -243,6 +245,17 @@ async function stillFollows(plan: StopPlan, owner: string): Promise<boolean> {
   return Boolean(option && now?.from === option.from && now?.access.ownerInside && !now.access.unknown.length && sameRules(option.rules, now.access));
 }
 
+/** After a write: the folder's rules now, to take it back, if the folder above changed. A failed read takes nothing back. */
+async function changedAbove(plan: StopPlan, owner: string) {
+  plan.unchecked = false;
+  try {
+    return (await stillFollows(plan, owner)) ? null : await getAccess(plan.folderUrl, owner);
+  } catch {
+    plan.unchecked = true;
+    return null;
+  }
+}
+
 /**
  * Stops sharing the way the person chose, in one conditional write based on
  * the rules the plan read: changed meanwhile, or read without a version tag,
@@ -258,8 +271,8 @@ export async function stopSharingAs(plan: StopPlan, owner: string, choice: StopC
     if (!(await stillFollows(plan, owner))) throw changedMeanwhile(option.from ?? plan.folderUrl);
     await removeOwnRules(plan.folderUrl, plan.basedOn);
     // No version tag covers two documents: changed above in between, the folder's own rules go back.
-    if (await stillFollows(plan, owner)) return null;
-    const now = await getAccess(plan.folderUrl, owner);
+    const now = await changedAbove(plan, owner);
+    if (!now) return null;
     if (now.inherited && plan.turtle !== null) await putRules(plan.folderUrl, plan.turtle, now);
     throw changedMeanwhile(option.from ?? plan.folderUrl);
   }
@@ -281,9 +294,8 @@ export async function restoreRules(plan: StopPlan, owner: string, left: string |
   } catch (err) {
     throw (err as { status?: number }).status === 412 ? changedSinceStop(plan.folderUrl) : err;
   }
-  if (left !== null || (await stillFollows(plan, owner))) return;
-  // Changed above while Undo wrote: it follows that folder again.
-  const written = await getAccess(plan.folderUrl, owner);
+  const written = left === null ? await changedAbove(plan, owner) : null;
+  if (!written) return;
   if (written.turtle === plan.turtle) await removeOwnRules(plan.folderUrl, written.etag);
   throw changedSinceStop(plan.folderUrl);
 }

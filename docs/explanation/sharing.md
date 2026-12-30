@@ -130,7 +130,9 @@ Nothing already collected is ever removed, by either side.
   collected; earlier copies stay. The message's Undo puts the rules back
   exactly as they were, and announces again. It refuses when they changed
   since you stopped, here or in the folder above that it now follows: someone
-  removed in the meantime would get back in.
+  removed in the meantime would get back in. If the folder above cannot be read
+  again after a stop or an Undo, what was done stands, and the message says to
+  look at who can access the folder.
 - **Leave**: your profile stops declaring the membership. Stopping sharing is
   a separate choice, offered at the same time.
 

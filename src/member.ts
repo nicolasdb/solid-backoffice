@@ -163,6 +163,7 @@ export function changeWords(before: Rules, after: Rules, label: (webId: string) 
   return words;
 }
 
+const UNCHECKED = "The folder above could not be checked again after that: look at who can access this folder in Pods.";
 const CHOICE_TITLE: Record<StopChoice, string> = {
   keep: "Keep everything else as it is",
   follow: "Follow the folder above again",
@@ -475,13 +476,14 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
           step(2, 3);
           await sendToInbox(collective.inbox, buildUndoAnnounce(webId, folderUrl, collective.group));
           step(3, 3);
-          toast(`The folder is no longer shared with ${collective.name}. Copies it already made stay.`, {
+          toast(`The folder is no longer shared with ${collective.name}. Copies it already made stay.${plan.unchecked ? ` ${UNCHECKED}` : ""}`, {
             undo: () =>
               void restoreRules(plan, webId, left)
                 // No readers named: your agents still allowed there read it, one removed since does not come back.
                 .then(() => chooseFolder(ctx.podUrl, webId, collective.group, folderUrl, []))
                 .then(() => sendToInbox(collective.inbox, buildAnnounce(webId, folderUrl, collective.group)))
                 .then(rerender)
+                .then(() => plan.unchecked && toast(`The folder is shared with ${collective.name} again. ${UNCHECKED}`))
                 .catch((err) => toast(`Undo did not finish. ${describePodError(err)}`)),
           });
         }, rerender);

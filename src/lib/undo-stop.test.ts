@@ -22,6 +22,8 @@ let docs: Map<string, { text: string; etag: string }>;
 let tags: boolean;
 /** Runs once, just before the next write reaches the server. */
 let meanwhile: (() => void) | null;
+/** Reads of this address fail this way. */
+let failing: { url: string; how: "503" | "offline" } | null;
 let version = 0;
 const put = (url: string, text: string) => docs.set(url, { text, etag: `"v${++version}"` });
 
@@ -29,6 +31,7 @@ beforeEach(() => {
   docs = new Map();
   tags = true;
   meanwhile = null;
+  failing = null;
   put(POD + ".acl", rules(POD, [ANA]));
   put(ACL, "# written by hand\n" + rules(NOTES, [AGENT, ANA]));
   forgetAclLocations();
@@ -37,6 +40,10 @@ beforeEach(() => {
     const method = init?.method ?? "GET";
     if (method === "HEAD") return new Response(null, { status: 200, headers: { Link: '<.acl>; rel="acl"' } });
     if (method === "GET") {
+      if (failing?.url === url) {
+        if (failing.how === "offline") throw new TypeError("Failed to fetch");
+        return new Response("", { status: 503 });
+      }
       const doc = docs.get(url);
       return doc ? new Response(doc.text, { status: 200, headers: tags ? { ETag: doc.etag } : {} }) : new Response("", { status: 404 });
     }
@@ -113,6 +120,37 @@ describe("Undo after Stop sharing", () => {
     meanwhile = () => put(ACL, rules(NOTES, []));
     await expect(restoreRules(plan, OWNER, left)).rejects.toMatchObject(SINCE);
     expect(docs.get(ACL)!.text).toBe(rules(NOTES, []));
+  });
+
+  it.each(["503", "offline"] as const)("done, and said unchecked, when the folder above cannot be read again: %s", async (how) => {
+    const before = docs.get(ACL)!.text;
+    const plan = await stopPlan(NOTES, OWNER, POD, AGENT, []);
+    meanwhile = () => (failing = { url: POD + ".acl", how });
+    expect(await stopSharingAs(plan, OWNER, "follow")).toBeNull();
+    expect(plan.unchecked).toBe(true);
+    expect(docs.has(ACL)).toBe(false); // nothing taken back
+
+    failing = null;
+    meanwhile = () => (failing = { url: POD + ".acl", how });
+    await restoreRules(plan, OWNER, null);
+    expect(plan.unchecked).toBe(true);
+    expect(docs.get(ACL)!.text).toBe(before);
+
+    failing = null;
+    await stopSharingAs(await stopPlan(NOTES, OWNER, POD, AGENT, []), OWNER, "keep");
+    const { plan: checked } = await stop("only");
+    expect(checked.unchecked).toBeFalsy();
+  });
+
+  it("the folder above changed, and its own rules cannot be read: still done, nothing taken back", async () => {
+    const plan = await stopPlan(NOTES, OWNER, POD, AGENT, []);
+    meanwhile = () => {
+      put(POD + ".acl", rules(POD, []));
+      failing = { url: ACL, how: "503" };
+    };
+    expect(await stopSharingAs(plan, OWNER, "follow")).toBeNull();
+    expect(plan.unchecked).toBe(true);
+    expect(docs.has(ACL)).toBe(false);
   });
 
   it("refuses without a version tag", async () => {

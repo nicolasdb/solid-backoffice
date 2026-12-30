@@ -631,6 +631,25 @@ describe("slice A — the member's side of the handshake", () => {
     await vi.waitFor(() => expect(calls).toEqual([`restore ${POD}notes/`, `choose ${POD}notes/`, "inbox Announce"]));
   });
 
+  it("a stop done but not checked again is a stop: told, forgotten, and said so; its Undo too", async () => {
+    profile.memberOf = [COLLECTIVE.group];
+    listed = true;
+    choices = { [COLLECTIVE.group]: POD + "notes/" };
+    agentGrants = [{ webId: COLLECTIVE.agent, modes: ["read"] }];
+    plan.unchecked = true;
+    const app = await render(tab(COLLECTIVE));
+    await click(app, "#unpublish-0");
+    app.querySelector<HTMLInputElement>('input[value="follow"]')!.checked = true;
+    await click(app, "#stop-go-0");
+    expect(calls).toEqual([`stop ${POD}notes/ follow`, "choose null", "inbox Undo"]);
+    const said = () => document.querySelector(".toast")!.textContent;
+    expect(said()).toMatch(/no longer shared with HyperScope\..*could not be checked again.*look at who can access/);
+    calls.length = 0;
+    document.querySelector<HTMLButtonElement>(".toast-undo")!.click();
+    await vi.waitFor(() => expect(said()).toMatch(/is shared with HyperScope again\. The folder above could not be checked again/));
+    expect(calls).toEqual([`restore ${POD}notes/`, `choose ${POD}notes/`, "inbox Announce"]);
+  });
+
   it("stops the way the person chose; Cancel changes nothing", async () => {
     profile.memberOf = [COLLECTIVE.group];
     listed = true;

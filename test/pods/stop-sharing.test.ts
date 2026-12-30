@@ -256,6 +256,36 @@ describe("Undo takes back only the stop", () => {
     expect(await open(folder)).toEqual([]);
   });
 
+  it("a stop and its Undo stand when the folder above cannot be read again", async () => {
+    const folder = await make([SHARED, PERSON], [PERSON]);
+    const above = new URL("../", folder).href + ".acl";
+    const was = await open(folder);
+    const signedIn = current.fetch;
+    /** From the write of the folder's own rules on, the rules above answer 503. */
+    const failAfter = (method: string) => {
+      let failing = false;
+      current.fetch = async (input, init) => {
+        if (failing && String(input) === above) return new Response("", { status: 503 });
+        failing ||= init?.method === method && String(input) === folder + ".acl";
+        return signedIn(input, init);
+      };
+    };
+    const plan = await stopPlan(folder, owner, pod, agent, []);
+    try {
+      failAfter("DELETE");
+      const left = await stopSharingAs(plan, owner, "follow");
+      expect(plan.unchecked).toBe(true);
+      current.fetch = signedIn;
+      expect((await open(folder)).some((a) => a.startsWith("the agent"))).toBe(false);
+      failAfter("PUT");
+      await restoreRules(plan, owner, left);
+      expect(plan.unchecked).toBe(true);
+    } finally {
+      current.fetch = signedIn;
+    }
+    expect(await open(folder)).toEqual(was);
+  });
+
   it("a person let in above while the stop is at work does not get in", async () => {
     const folder = await make([SHARED], []);
     const was = await open(folder);
