@@ -120,14 +120,14 @@ describe("stopping a share opens nothing", () => {
         const before = await open(folder);
         const plan = await stopPlan(folder, owner, pod, agent, [mine]);
         if (!plan.options.some((o) => o.choice === choice)) return;
-        await stopSharingAs(plan, owner, choice);
+        const left = await stopSharingAs(plan, owner, choice);
         const after = await open(folder);
         expect(after.filter((a) => !before.includes(a))).toEqual([]);
         if (choice === "keep") {
           const others = (list: string[]) => list.filter((a) => !a.startsWith("the agent"));
           expect(others(after)).toEqual(others(before));
         }
-        await restoreRules(plan, owner);
+        await restoreRules(plan, owner, left);
         expect(await open(folder)).toEqual(before);
       });
     }
@@ -142,9 +142,9 @@ describe("stopping a share opens nothing", () => {
     expect(shared.filter((a) => !a.startsWith("the agent"))).toEqual(before);
     for (const choice of ["keep", "follow", "only"] as const) {
       const plan = await stopPlan(folder, owner, pod, agent, []);
-      await stopSharingAs(plan, owner, choice);
+      const left = await stopSharingAs(plan, owner, choice);
       expect((await open(folder)).filter((a) => !before.includes(a)), choice).toEqual([]);
-      await restoreRules(plan, owner);
+      await restoreRules(plan, owner, left);
       expect(await open(folder), `Undo of ${choice}`).toEqual(shared);
     }
   });
@@ -181,6 +181,59 @@ describe("stopping a share opens nothing", () => {
     const to = folder.replace(/notes\/$/, "moved/");
     await move(folder, to, owner, pod);
     expect(await open(to)).toEqual(before);
+  });
+});
+
+describe("Undo takes back only the stop", () => {
+  const SINCE = { status: 412, message: expect.stringMatching(/changed after you stopped sharing/) };
+  const PERSON: Grant = [named(ana), "Read Write", "both"];
+
+  it.each(["keep", "follow"] as const)("a person removed after the stop stays out: %s", async (choice) => {
+    const above = [PERSON];
+    const folder = await make([SHARED, PERSON], above);
+    const parent = new URL("../", folder).href;
+    const plan = await stopPlan(folder, owner, pod, agent, []);
+    const left = await stopSharingAs(plan, owner, choice);
+    expect((await open(folder)).some((a) => a.startsWith("a person"))).toBe(true);
+    // Removed where the rules now are: on the folder, or above it.
+    await setAgentAccess(choice === "keep" ? folder : parent, owner, ana, []);
+    expect(await open(folder)).toEqual([]);
+    await expect(restoreRules(plan, owner, left)).rejects.toMatchObject(SINCE);
+    expect(await open(folder)).toEqual([]);
+  });
+
+  it("a person removed while Undo is at work stays out", async () => {
+    const folder = await make([SHARED, PERSON]);
+    const plan = await stopPlan(folder, owner, pod, agent, []);
+    const left = await stopSharingAs(plan, owner, "keep");
+    const signedIn = current.fetch;
+    current.fetch = async (input, init) => {
+      if (init?.method === "PUT") {
+        current.fetch = signedIn;
+        await setAgentAccess(folder, owner, ana, []);
+      }
+      return signedIn(input, init);
+    };
+    try {
+      await expect(restoreRules(plan, owner, left)).rejects.toMatchObject(SINCE);
+    } finally {
+      current.fetch = signedIn;
+    }
+    expect(await open(folder)).toEqual([]);
+  });
+
+  it("rules made or deleted since are left as they are", async () => {
+    const folder = await make([SHARED, PERSON]);
+    const followed = await stopPlan(folder, owner, pod, agent, []);
+    const left = await stopSharingAs(followed, owner, "follow");
+    await put(folder + ".acl", acl([]));
+    await expect(restoreRules(followed, owner, left)).rejects.toMatchObject(SINCE);
+    await put(folder + ".acl", acl([SHARED, PERSON]));
+    const kept = await stopPlan(folder, owner, pod, agent, []);
+    const text = await stopSharingAs(kept, owner, "keep");
+    await current.fetch(folder + ".acl", { method: "DELETE" });
+    await expect(restoreRules(kept, owner, text)).rejects.toMatchObject(SINCE);
+    expect(await open(folder)).toEqual([]);
   });
 });
 

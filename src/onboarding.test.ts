@@ -616,6 +616,20 @@ describe("slice A — the member's side of the handshake", () => {
     expect(calls).toEqual([]);
   });
 
+  it("Undo puts the rules back and shares again, naming no agent as a reader of your choices again", async () => {
+    profile.memberOf = [COLLECTIVE.group];
+    profile.delegates = [POD + "profile/claude#me"];
+    listed = true;
+    choices = { [COLLECTIVE.group]: POD + "notes/" };
+    agentGrants = [{ webId: COLLECTIVE.agent, modes: ["read"] }];
+    const app = await render(tab(COLLECTIVE));
+    await click(app, "#unpublish-0");
+    await click(app, "#stop-go-0");
+    calls.length = 0;
+    document.querySelector<HTMLButtonElement>(".toast-undo")!.click();
+    await vi.waitFor(() => expect(calls).toEqual([`restore ${POD}notes/`, `choose ${POD}notes/`, "inbox Announce"]));
+  });
+
   it("stops the way the person chose; Cancel changes nothing", async () => {
     profile.memberOf = [COLLECTIVE.group];
     listed = true;

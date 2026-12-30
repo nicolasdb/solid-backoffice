@@ -14,6 +14,9 @@ an instance pins it in `instance-template/.env`.
   "Who can access it" could let anyone read closed files. Rules now keep what
   they covered. If you changed who can access your pod itself, or a folder like
   this, with an earlier version, check it in "Who can access it".
+- **Undo after "Stop sharing"** refuses, and says why, when the folder's rules
+  changed since. It put back everything as it was, and so let back in someone
+  you had removed in the meantime.
 - **Stop sharing** no longer offers "Follow the folder above again" when that
   would let in someone new, and says why.
 - **Stop sharing** said it had worked, and changed nothing, when the server sent

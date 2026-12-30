@@ -55,8 +55,8 @@ describe("rules that come without a version tag", () => {
   it("every other write of rules is refused too, for the same reason", async () => {
     const plan = await stopPlan(NOTES, OWNER, POD, AGENT, []);
     const next = { agents: [], public: [], authenticated: [] };
-    const writes: [string, () => Promise<void>][] = [
-      ["Undo", () => restoreRules(plan, OWNER)],
+    const writes: [string, () => Promise<unknown>][] = [
+      ["Undo", () => restoreRules(plan, OWNER, docs.get(NOTES + ".acl")!)],
       ["the panel", () => setAccess(NOTES, OWNER, next, null)],
       ["restore from parent", () => removeOwnRules(NOTES, null)],
       ["the technical rules", () => saveRawAcl(NOTES, OWNER, rules(NOTES, []), null)],
@@ -73,7 +73,7 @@ describe("rules that come without a version tag", () => {
     docs.delete(NOTES + ".acl");
     const plan = await stopPlan(NOTES, OWNER, POD, AGENT, []);
     await stopSharingAs(plan, OWNER, "keep");
-    await restoreRules(plan, OWNER);
+    await restoreRules(plan, OWNER, null);
     expect(sent).toEqual([]);
   });
 });

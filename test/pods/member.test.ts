@@ -108,11 +108,11 @@ describe("a member sets themselves up (slice A)", () => {
     const plan = await stopPlan(folder, neil.webId, neil.pod, agent, delegates);
     expect(plan.options.map((o) => o.choice)).toEqual(["keep", "follow", "only"]); // the outsider is still named
     expect(plan.options[1].from).toBe(neil.pod);
-    await stopSharingAs(plan, neil.webId, "only");
+    const left = await stopSharingAs(plan, neil.webId, "only");
     expect(await as("hsagent", folder)).toBe(403);
     expect(await as("outsider", folder)).toBe(403); // only Neil and his agent now
     expect(await as("ines", folder)).toBe(200);
-    await restoreRules(plan, neil.webId); // the toast's Undo: back as it was, the agent too
+    await restoreRules(plan, neil.webId, left); // the toast's Undo: back as it was, the agent too
     expect(await as("hsagent", folder)).toBe(200);
     expect(await as("outsider", folder)).toBe(200);
 

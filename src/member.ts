@@ -464,7 +464,7 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
           // there for this collective), then tell.
           const step = stepProgress(form.querySelector<HTMLButtonElement>(`#stop-go-${i}`)!, "Stopping");
           step(0, 3);
-          await stopSharingAs(plan, webId, choice);
+          const left = await stopSharingAs(plan, webId, choice);
           step(1, 3);
           await chooseFolder(ctx.podUrl, webId, collective.group, null, profile.delegates);
           step(2, 3);
@@ -472,8 +472,9 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
           step(3, 3);
           toast(`The folder is no longer shared with ${collective.name}. Copies it already made stay.`, {
             undo: () =>
-              void restoreRules(plan, webId)
-                .then(() => chooseFolder(ctx.podUrl, webId, collective.group, folderUrl, profile.delegates))
+              void restoreRules(plan, webId, left)
+                // No readers named: your agents still allowed there read it, one removed since does not come back.
+                .then(() => chooseFolder(ctx.podUrl, webId, collective.group, folderUrl, []))
                 .then(() => sendToInbox(collective.inbox, buildAnnounce(webId, folderUrl, collective.group)))
                 .then(rerender)
                 .catch((err) => toast(`Undo did not finish. ${describePodError(err)}`)),

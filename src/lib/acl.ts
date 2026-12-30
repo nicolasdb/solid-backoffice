@@ -446,13 +446,14 @@ export function noVersionTag(url: string): ConditionalError {
  * the ETag it read, `null` when the resource had no rules of its own. An
  * item without its own `.acl` gets one, which replaces inheritance. A grant
  * on a folder that did not reach what is inside still does not (`insideAfter`).
+ * Returns the `.acl` as written.
  */
 export async function setAccess(
   resourceUrl: string,
   ownerWebId: string,
   next: Pick<AccessRules, "agents" | "public" | "authenticated">,
   basedOn: string | null
-): Promise<void> {
+): Promise<string> {
   for (const a of next.agents) if (!isValidWebId(a.webId)) throw new Error(`Not a valid WebID: ${a.webId}`);
   const current = await getAccess(resourceUrl, ownerWebId);
   if ((current.inherited ? null : current.etag) !== basedOn) throw changedMeanwhile(resourceUrl);
@@ -469,6 +470,18 @@ export async function setAccess(
     inherits: insideAfter(current, next),
   });
   await putRules(resourceUrl, body, current);
+  return body;
+}
+
+/** Whether two `.acl` texts say the same: a server may lay one out its own way. */
+export function sameAcl(a: string, b: string, aclUrl: string): boolean {
+  const said = (turtle: string) =>
+    new Parser({ baseIRI: aclUrl }).parse(turtle).map((q) => JSON.stringify([q.subject.value, q.predicate.value, q.object.termType, q.object.value])).sort().join("\n");
+  try {
+    return a === b || said(a) === said(b);
+  } catch {
+    return false;
+  }
 }
 
 /** Writes an `.acl` as given, only if the item's rules are still `current`. */

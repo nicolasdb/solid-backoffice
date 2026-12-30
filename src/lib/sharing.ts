@@ -21,8 +21,9 @@
  * One conditional write each, based on rules read fresh: nothing written
  * over a change made meanwhile.
  */
-import { changedMeanwhile, getAccess, noVersionTag, PRESETS, putRules, removeOwnRules, setAccess, type AccessRules, type AgentGrant, type Mode } from "./acl";
+import { changedMeanwhile, getAccess, noVersionTag, PRESETS, putRules, removeOwnRules, sameAcl, setAccess, type AccessRules, type AgentGrant, type Mode } from "./acl";
 import { effectiveAccess, followedBy, listFolder, parentOf } from "./files";
+import type { ConditionalError } from "./conditional";
 import { ensureContainer, exists } from "./pod";
 import { PROTECTED } from "./move";
 
@@ -248,24 +249,46 @@ async function stillFollows(plan: StopPlan, owner: string): Promise<boolean> {
 /**
  * Stops sharing the way the person chose, in one conditional write based on
  * the rules the plan read: changed meanwhile, or read without a version tag,
- * nothing is written.
+ * nothing is written. Returns the rules it left, for Undo: the `.acl` as
+ * written, or null when the folder follows the one above.
  */
-export async function stopSharingAs(plan: StopPlan, owner: string, choice: StopChoice): Promise<void> {
-  if (!plan.own) return; // nothing of its own to change
+export async function stopSharingAs(plan: StopPlan, owner: string, choice: StopChoice): Promise<string | null> {
+  if (!plan.own) return null; // nothing of its own to change
   if (!plan.basedOn) throw noVersionTag(plan.folderUrl);
   const option = plan.options.find((o) => o.choice === choice);
   if (!option) throw new Error("That choice is not offered for this folder.");
   if (choice === "follow") {
     if (!(await stillFollows(plan, owner))) throw changedMeanwhile(option.from ?? plan.folderUrl);
-    return removeOwnRules(plan.folderUrl, plan.basedOn);
+    await removeOwnRules(plan.folderUrl, plan.basedOn);
+    return null;
   }
-  await setAccess(plan.folderUrl, owner, option.rules, plan.basedOn);
+  return setAccess(plan.folderUrl, owner, option.rules, plan.basedOn);
 }
 
-/** Puts the folder's own rules back as they were written (the toast's Undo). */
-export async function restoreRules(plan: StopPlan, owner: string): Promise<void> {
+/**
+ * Puts the folder's own rules back as they were written (the toast's Undo),
+ * only while they are still what stopping `left`: anyone removed since, here or
+ * in the folder above it follows, would get their access back.
+ */
+export async function restoreRules(plan: StopPlan, owner: string, left: string | null): Promise<void> {
   if (!plan.own || plan.turtle === null) return;
-  await putRules(plan.folderUrl, plan.turtle, await getAccess(plan.folderUrl, owner));
+  const now = await getAccess(plan.folderUrl, owner);
+  const untouched = left === null ? now.inherited && (await stillFollows(plan, owner)) : now.turtle !== null && sameAcl(now.turtle, left, now.aclUrl);
+  if (!untouched) throw changedSinceStop(plan.folderUrl);
+  try {
+    await putRules(plan.folderUrl, plan.turtle, now);
+  } catch (err) {
+    throw (err as ConditionalError).status === 412 ? changedSinceStop(plan.folderUrl) : err;
+  }
+}
+
+function changedSinceStop(url: string): ConditionalError {
+  const err: ConditionalError = new Error(
+    `The access rules of ${url} changed after you stopped sharing. Undo could give access back to someone removed since, so nothing was changed.`
+  );
+  err.code = "conflict";
+  err.status = 412;
+  return err;
 }
 
 /**
