@@ -6,6 +6,10 @@ an instance pins it in `instance-template/.env`.
 
 ## Unreleased
 
+- **Technical rules**: Save is refused when your own WebID, the item's address,
+  or another part of your rule is written in quotes. The check said "You keep
+  Control", but the server then refused you. The check now says how to write
+  the rule. Text that is not plain Turtle is refused too.
 - **Who can access it**: an address written in quotes in hand-made rules lets
   nobody in, but was shown as a person, or as "Anyone with the link". Saving
   any change then really gave them access. Such rules are now left alone, like

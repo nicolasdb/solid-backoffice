@@ -358,6 +358,47 @@ describe("the technical rules, edited by hand (C6)", () => {
     expect(checkRawAcl(file, FILE, FILE_ACL, OWNER).ownerKeepsControl).toBe(true);
   });
 
+  const TYPE = "http://www.w3.org/ns/auth/acl#Authorization";
+  const CONTROL = "http://www.w3.org/ns/auth/acl#Control";
+  const mine = (part: Partial<Record<"type" | "agent" | "accessTo" | "default" | "mode", string>> = {}) => {
+    const p = { type: "acl:Authorization", agent: `<${OWNER}>`, accessTo: "<./>", default: "<./>", mode: "acl:Control", ...part };
+    return `@prefix acl: <http://www.w3.org/ns/auth/acl#>.
+      <#me> a ${p.type}; acl:agent ${p.agent}; acl:accessTo ${p.accessTo}; acl:default ${p.default}; acl:mode ${p.mode}.`;
+  };
+
+  it.each([
+    ["the WebID in quotes", mine({ agent: `"${OWNER}"` })],
+    ["the WebID in quotes, with a type", mine({ agent: `"${OWNER}"^^<http://www.w3.org/2001/XMLSchema#anyURI>` })],
+    ["the WebID in quotes, with a language", mine({ agent: `"${OWNER}"@en` })],
+    ["the WebID in a list", mine({ agent: `(<${OWNER}>)` })],
+    ["the WebID inside a blank node", mine({ agent: `[ acl:agent <${OWNER}> ]` })],
+    ["the mode in quotes", mine({ mode: `"${CONTROL}"` })],
+    ["the modes in a list", mine({ mode: "(acl:Read acl:Control)" })],
+    ["accessTo in quotes", mine({ accessTo: `"${FOLDER}"` })],
+    ["default in quotes", mine({ default: `"${FOLDER}"` })],
+    ["the type in quotes", mine({ type: `"${TYPE}"` })],
+  ])("does not take %s for your Control, on screen or in a save", async (_what, text) => {
+    expect(checkRawAcl(text, FOLDER, FOLDER_ACL, OWNER)).toMatchObject({ parseError: null, ownerKeepsControl: false });
+    mockFetch.mockReset();
+    mockFetch.mockResolvedValue(response(200, "", { link: '<.acl>; rel="acl"' }));
+    await expect(saveRawAcl(FOLDER, OWNER, text, '"v1"')).rejects.toThrow(/lock yourself out.*between < and >/);
+    expect(mockFetch.mock.calls.every(([, init]) => init.method === "HEAD")).toBe(true);
+  });
+
+  it("keeps Control when a real address stands beside one in quotes, or the rule has no name", () => {
+    for (const text of [mine(), mine({ agent: `"${OWNER}", <${OWNER}>` }), mine().replace("<#me>", "[]")]) {
+      expect(checkRawAcl(text, FOLDER, FOLDER_ACL, OWNER).ownerKeepsControl).toBe(true);
+    }
+  });
+
+  it("refuses what is not plain Turtle: two quoted triples could pass for one rule", () => {
+    const split = `@prefix acl: <http://www.w3.org/ns/auth/acl#>.
+      << <#a> <#b> <#c> >> a acl:Authorization; acl:accessTo <./>; acl:default <./>.
+      << <#d> <#e> <#f> >> acl:agent <${OWNER}>; acl:mode acl:Control.`;
+    expect(checkRawAcl(split, FOLDER, FOLDER_ACL, OWNER).parseError).toBeTruthy();
+    expect(checkRawAcl(mine().replace("<#me>", "<#g> { <#me>") + " }", FOLDER, FOLDER_ACL, OWNER).parseError).toBeTruthy();
+  });
+
   it("saves with If-Match, and nothing that fails a check or changed meanwhile", async () => {
     const head = () => response(200, "", { link: '<.acl>; rel="acl"' });
     mockFetch.mockResolvedValueOnce(head()).mockResolvedValueOnce(response(205));

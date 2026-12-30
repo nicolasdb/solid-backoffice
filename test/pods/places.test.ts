@@ -285,4 +285,37 @@ describe("the technical rules, edited by hand (C6)", () => {
     await expect(saveRawAcl(drop, amina.webId, text.replace(", acl:Control", ""), own.etag)).rejects.toThrow(/lock yourself out/);
     expect((await getAccess(drop, amina.webId)).etag).toBe(own.etag);
   });
+
+  /** Each way of writing Amina's rule: the check's answer beside what the server does with it. */
+  it("accepts only rules that leave Amina Control, of the folder and what is in it", async () => {
+    const { createFolder, createFile } = await import("../../src/lib/files");
+    const { checkRawAcl } = aclLib;
+    const ns = "http://www.w3.org/ns/auth/acl#";
+    const base = { type: "acl:Authorization", agent: `<${amina.webId}>`, accessTo: "<./>", default: "<./>", mode: "acl:Read, acl:Write, acl:Control" };
+    const ways: [string, (folder: string) => Partial<typeof base>, boolean][] = [
+      ["plain", () => ({}), true],
+      ["both", () => ({ agent: `"${amina.webId}", <${amina.webId}>` }), true],
+      ["quoted-agent", () => ({ agent: `"${amina.webId}"` }), false],
+      ["quoted-type", () => ({ type: `"${ns}Authorization"` }), false],
+      ["quoted-access-to", (f) => ({ accessTo: `"${f}"` }), false],
+      ["quoted-default", (f) => ({ default: `"${f}"` }), false],
+      ["list-agent", () => ({ agent: `(<${amina.webId}>)` }), false],
+      ["list-mode", () => ({ mode: "(acl:Read acl:Control)" }), false],
+      ["blank-agent", () => ({ agent: `[ acl:agent <${amina.webId}> ]` }), false],
+    ];
+    const parent = await createFolder(amina.pod, "ways");
+    for (const [name, change, keeps] of ways) {
+      const folder = await createFolder(parent, name);
+      const file = await createFile(folder, "in.txt");
+      const p = { ...base, ...change(folder) };
+      const text = `@prefix acl: <${ns}>.\n<#me> a ${p.type}; acl:agent ${p.agent}; acl:accessTo ${p.accessTo}; acl:default ${p.default}; acl:mode ${p.mode}.`;
+      expect(checkRawAcl(text, folder, folder + ".acl", amina.webId).ownerKeepsControl, name).toBe(keeps);
+      // Written past the check, to see what the server makes of it.
+      const put = await current.fetch(folder + ".acl", { method: "PUT", headers: { "Content-Type": "text/turtle" }, body: text });
+      expect(put.status, name).toBe(201);
+      // With Control, a missing .acl answers 404; without it, 403.
+      const answers = [(await current.fetch(folder + ".acl")).status, (await current.fetch(file + ".acl")).status];
+      expect(answers.every((s) => s !== 403), `${name}: ${answers}`).toBe(keeps);
+    }
+  });
 });

@@ -480,17 +480,29 @@ export interface RawCheck {
   rules: AccessRules | null;
 }
 
+/** What to fix when `ownerKeepsControl` is false: on screen beside the text, and in the refusal. */
+export function howToKeepControl(resourceUrl: string): string {
+  const targets = resourceUrl.endsWith("/") ? "acl:accessTo and acl:default" : "acl:accessTo";
+  return (
+    `One rule (a acl:Authorization) must name your WebID with acl:agent, give it acl:Control, and name this item with ${targets}. ` +
+    "Write each address between < and >: in quotes, it counts for nothing."
+  );
+}
+
 export function checkRawAcl(turtle: string, resourceUrl: string, aclUrl: string, ownerWebId: string): RawCheck {
   let quads: Quad[];
   try {
-    quads = new Parser({ baseIRI: aclUrl }).parse(turtle);
+    // Turtle only: by default the parser also takes quoted triples and graphs.
+    quads = new Parser({ baseIRI: aclUrl, format: "text/turtle" }).parse(turtle);
   } catch (err) {
     return { parseError: (err as Error).message, ownerKeepsControl: false, rules: null };
   }
   const isContainer = resourceUrl.endsWith("/");
-  const has = (s: string, p: string, o: string) => quads.some((q) => q.subject.value === s && q.predicate.value === ACL + p && q.object.value === o);
+  // A text that spells an address is not that address: the server matches neither your WebID nor the item.
+  const named = quads.filter((q) => q.object.termType === "NamedNode");
+  const has = (s: string, p: string, o: string) => named.some((q) => q.subject.value === s && q.predicate.value === ACL + p && q.object.value === o);
   const subjects = new Set(
-    quads.filter((q) => q.predicate.value === RDF_TYPE && q.object.value === ACL + "Authorization").map((q) => q.subject.value)
+    named.filter((q) => q.predicate.value === RDF_TYPE && q.object.value === ACL + "Authorization").map((q) => q.subject.value)
   );
   const ownerKeepsControl = [...subjects].some(
     (s) =>
@@ -512,7 +524,7 @@ export async function saveRawAcl(resourceUrl: string, ownerWebId: string, turtle
   const check = checkRawAcl(turtle, resourceUrl, aclUrl, ownerWebId);
   if (check.parseError) throw new Error(`These rules are not valid Turtle: ${check.parseError} Nothing was saved.`);
   if (!check.ownerKeepsControl) {
-    throw new Error("These rules would take Control away from you: you could lock yourself out. Nothing was saved.");
+    throw new Error("These rules would take Control away from you: you could lock yourself out. " + howToKeepControl(resourceUrl) + " Nothing was saved.");
   }
   const res = await authFetch(aclUrl, {
     method: "PUT",
