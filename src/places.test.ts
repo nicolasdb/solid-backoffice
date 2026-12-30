@@ -638,6 +638,31 @@ describe("C2 — who can access it: one panel for folders and files", () => {
     expect(app.querySelector("#technical textarea")).toBeNull();
   });
 
+  it("says who reaches only the folder; a person put back in reaches what is inside", async () => {
+    const ana = "https://pod.example/ana/profile/card#me";
+    pod[POD + "projects/drafts/.acl"].body = acl("./", true, `<#p> a acl:Authorization; acl:agentClass <http://xmlns.com/foaf/0.1/Agent>; acl:accessTo <./>; acl:mode acl:Read.
+<#a> a acl:Authorization; acl:agent <${ana}>; acl:accessTo <./>; acl:mode acl:Read.`);
+    await panelFor("projects/drafts/");
+    const line = () => app.querySelector("#access > .is-warn")!.textContent;
+    expect(line()).toMatch(/^On this folder only, not on what is inside: .*ana.* \(can read\), anyone with the link \(can read\)\./i);
+    app.querySelector<HTMLButtonElement>(`[data-remove="${ana}"]`)!.click();
+    app.querySelector<HTMLInputElement>("#add-webid")!.value = ana;
+    app.querySelector<HTMLButtonElement>("#add-person")!.click();
+    expect(line()).toMatch(/what is inside: anyone with the link \(can read\)\./);
+    await save();
+    const blocks = writes[0].body!.split("\n\n");
+    expect(blocks.find((b) => b.includes(ana))).toContain("acl:default");
+    expect(blocks.find((b) => b.includes("foaf:Agent;"))).not.toContain("acl:default");
+  });
+
+  it("does not offer to inherit from a folder that would leave you out", async () => {
+    const root = pod[POD + ".acl"];
+    root.body = String(root.body).replace(/acl:default <\.\/>;/, "");
+    await panelFor("projects/drafts/");
+    expect(app.querySelector('input[value="people"]')).not.toBeNull();
+    expect(app.querySelector('input[value="inherit"]')).toBeNull();
+  });
+
   it("locks the panel on rules it has no words for", async () => {
     pod[POD + "projects/drafts/.acl"].body += `\n<#g> a acl:Authorization; acl:agentGroup <https://x.example/g#team>; acl:accessTo <./>; acl:mode acl:Read.`;
     await panelFor("projects/drafts/");

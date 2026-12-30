@@ -287,7 +287,7 @@ describe("a change for one reader opens nothing to the others", () => {
     "the access panel": async (folder) => {
       const draft = await loadDraft(folder, owner, pod);
       addPerson(draft, mine);
-      await saveDraft(draft, owner);
+      await saveDraft(draft, owner, pod);
     },
     "one agent (accepting a member, moving a collective)": (folder) => setAgentAccess(folder, owner, mine, ["read"]),
     "an agent's folders (You)": (folder) => setFolderAccess(folder, owner, pod, mine, ["read"]),
@@ -317,7 +317,7 @@ describe("a change for one reader opens nothing to the others", () => {
     try {
       const draft = await loadDraft(pod, owner, pod);
       addPerson(draft, ana);
-      await saveDraft(draft, owner);
+      await saveDraft(draft, owner, pod);
       expect(await open(folder)).toEqual(["a person: read the folder", "a person: read a.md", "a person: read sub/b.md"]);
     } finally {
       await put(original.aclUrl, text);
@@ -359,7 +359,7 @@ describe("a reader who had something on the folder only", () => {
       const draft = await loadDraft(f, owner, pod);
       draft.agents = [];
       addPerson(draft, ana);
-      await saveDraft(draft, owner);
+      await saveDraft(draft, owner, pod);
     }],
   ])("%s: can read what is inside", async (_name, who, grant, write) => {
     const folder = await make([grant]);
@@ -373,4 +373,16 @@ describe("a reader who had something on the folder only", () => {
     await addRead(folder, owner, ana);
     expect(await open(folder)).toEqual(all("a person", [...READ, "add to the folder"]));
   });
+});
+
+it("never leaves you out of your own folder: a folder above that names you for itself only is not followed", async () => {
+  const folder = await make([SHARED]);
+  const above = new URL("../", folder).href + ".acl";
+  await put(above, acl([]).replace("; acl:default <./>", ""));
+  const plan = await stopPlan(folder, owner, pod, agent, []);
+  expect(plan.options.map((o) => o.choice)).toEqual(["keep"]);
+  const draft = await loadDraft(folder, owner, pod);
+  draft.visibility = "inherit";
+  await expect(saveDraft(draft, owner, pod)).rejects.toThrow(/leave you without access/);
+  expect((await current.fetch(folder + ".acl")).status).toBe(200);
 });

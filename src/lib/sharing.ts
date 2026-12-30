@@ -182,8 +182,10 @@ export interface StopPlan {
   now: Rules;
   /** Its own rules as written, for Undo; null without any. */
   turtle: string | null;
-  /** The folder above, when following it would open something to someone new: that choice is not offered. */
-  wouldOpen: string | null;
+  /** What of them reaches inside the folder. */
+  inside: Rules;
+  /** Why following the folder above is not offered: it would let in someone new, or leave you out. */
+  notFollowed: { from: string; why: "opens" | "you" } | null;
   podUrl: string;
   /** Each choice offered, with the rules it leaves. "keep" is always there. */
   options: { choice: StopChoice; rules: Rules; from?: string }[];
@@ -193,7 +195,7 @@ export interface StopPlan {
  * Reads the folder's rules fresh and says what stopping may leave:
  * - keep: the same, without `agent`;
  * - follow: what the folder above passes on, when the folder has rules of
- *   its own (they are deleted), unless that lets in anyone new (`opensMore`);
+ *   its own (they are deleted), unless that lets in anyone new (`opensMore`) or leaves you out;
  * - only: you and your agents, when anyone else would still be named.
  */
 export async function stopPlan(folderUrl: string, owner: string, podUrl: string, agent: string, delegates: string[]): Promise<StopPlan> {
@@ -201,20 +203,20 @@ export async function stopPlan(folderUrl: string, owner: string, podUrl: string,
   const followed = await followedBy(folderUrl, owner, podUrl);
   if (own.inherited) {
     const now = followed?.access ?? NOTHING;
-    return { folderUrl, own: false, basedOn: null, through: followed?.from ?? null, now, turtle: null, wouldOpen: null, podUrl, options: [{ choice: "keep", rules: now }] };
+    return { folderUrl, own: false, basedOn: null, through: followed?.from ?? null, now, turtle: null, inside: now, notFollowed: null, podUrl, options: [{ choice: "keep", rules: now }] };
   }
   const keep = withoutAgent(own, agent);
   const options: StopPlan["options"] = [{ choice: "keep", rules: keep }];
   // What it follows reaches the folder and what is inside alike: compared with the least of the two.
-  const wouldOpen = followed && opensMore(own.inherits, followed.access) ? followed.from : null;
-  if (followed && !followed.access.unknown.length && !wouldOpen) {
+  const why = !followed ? null : !followed.access.ownerInside ? "you" : opensMore(own.inherits, followed.access) ? "opens" : null;
+  if (followed && !followed.access.unknown.length && !why) {
     const { agents, public: pub, authenticated } = followed.access;
     options.push({ choice: "follow", rules: { agents, public: pub, authenticated }, from: followed.from });
   }
   const yours = keep.agents.filter((a) => delegates.includes(a.webId));
   const others = keep.agents.length > yours.length || keep.public.length > 0 || keep.authenticated.length > 0;
   if (others) options.push({ choice: "only", rules: { agents: yours, public: [], authenticated: [] } });
-  return { folderUrl, own: true, basedOn: own.etag, through: null, now: { agents: own.agents, public: own.public, authenticated: own.authenticated }, turtle: own.turtle, wouldOpen, podUrl, options };
+  return { folderUrl, own: true, basedOn: own.etag, through: null, now: { agents: own.agents, public: own.public, authenticated: own.authenticated }, turtle: own.turtle, inside: own.inherits, notFollowed: followed && why ? { from: followed.from, why } : null, podUrl, options };
 }
 
 /** Whether `next` lets anyone do what `before` does not, a person counted among anyone and anyone signed in. */
@@ -238,7 +240,7 @@ function sameRules(a: Rules, b: Rules): boolean {
 async function stillFollows(plan: StopPlan, owner: string): Promise<boolean> {
   const option = plan.options.find((o) => o.choice === "follow");
   const now = await followedBy(plan.folderUrl, owner, plan.podUrl);
-  return Boolean(option && now?.from === option.from && !now?.access.unknown.length && now && sameRules(option.rules, now.access));
+  return Boolean(option && now?.from === option.from && now?.access.ownerInside && !now.access.unknown.length && sameRules(option.rules, now.access));
 }
 
 /**

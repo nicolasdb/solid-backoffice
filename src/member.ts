@@ -27,7 +27,7 @@ import { chooseFolder } from "./lib/shared-folders";
 import { followMove } from "./lib/follow-move";
 import { ensureInbox } from "./lib/newcomer";
 import { describePodError } from "./lib/pod";
-import { accessSentence } from "./access-panel";
+import { accessSentence, folderOnlyWords } from "./access-panel";
 import { buildAnnounce, buildJoin, buildUndoAnnounce, profileEdits, sendToInbox, updateOwnProfile, type Collective } from "./lib/collective";
 import { deleteMessage, readPerson, readRoster } from "./lib/admin";
 import { announce } from "./ui/a11y";
@@ -193,12 +193,16 @@ export function renderStopPanel(plan: StopPlan, i: number, view: CollectiveView,
   const keep = plan.options.find((o) => o.choice === "keep")!.rules;
   const options = plan.options
     .map((o, n) => {
+      const folderOnly = o.choice === "follow" ? "" : folderOnlyWords(o.rules, plan.inside, label);
       const changes = o.choice === "keep" ? [] : changeWords(keep, o.rules, label);
       const named = (r: Rules, agent: string | undefined) => r.agents.some((a) => a.webId === agent && a.modes.includes("read"));
       const notes = [
         ...alsoSharedWith.filter((c) => named(keep, c.agent) && !named(o.rules, c.agent)).map((c) => `${esc(c.name)} loses access too.`),
         ...(named(o.rules, collective.agent) ? [`${name}'s agent is still named, by the folder above.`] : []),
-        ...(o.rules.public.includes("read") ? [`It stays public: anyone with the link, ${name} included, can still read it. It is no longer shared with ${name}.`] : []),
+        ...(o.rules.public.includes("read")
+          ? [`It stays public: anyone with the link, ${name} included, can still ${o.choice === "follow" || plan.inside.public.includes("read") ? "read it" : "see the folder's list, not open what is inside"}. It is no longer shared with ${name}.`]
+          : []),
+        ...(folderOnly ? [`On the folder only, not on what is inside: ${esc(folderOnly)}.`] : []),
       ];
       const from = o.from ? ` (<code>${esc(pathOf(o.from, ctx.podUrl) || "your pod")}</code>)` : "";
       return `
@@ -212,9 +216,10 @@ export function renderStopPanel(plan: StopPlan, i: number, view: CollectiveView,
         </label>`;
     })
     .join("");
-  const above = plan.wouldOpen ? esc(pathOf(plan.wouldOpen, ctx.podUrl) || "your pod") : "";
-  const notOffered = above
-    ? `<p class="meta">Following the folder above again (<code>${above}</code>) is not offered: it would let in someone who cannot open everything here now. You can still choose it in Pods.</p>`
+  const no = plan.notFollowed;
+  const why = no?.why === "you" ? "it would leave you without access." : "it would let in someone who cannot open everything here now. You can still choose it in Pods.";
+  const notOffered = no
+    ? `<p class="meta">Following the folder above again (<code>${esc(pathOf(no.from, ctx.podUrl) || "your pod")}</code>) is not offered: ${why}</p>`
     : "";
   const still = alsoSharedWith.length ? `<p class="meta">Still shared with ${alsoSharedWith.map((c) => esc(c.name)).join(" and ")}.</p>` : "";
   return `

@@ -76,6 +76,8 @@ export interface AccessRules {
    * the root is public and what is inside is not. Empty on a file.
    */
   inherits: Pick<AccessRules, "agents" | "public" | "authenticated">;
+  /** A folder's rules give you Read and Control of what is inside: without that, nothing there may follow them. */
+  ownerInside: boolean;
 }
 
 /** Rules to write. Without `inherits`, all of them reach a folder's contents too. */
@@ -118,7 +120,7 @@ export function aclUrlFromLink(linkHeader: string | null, resourceUrl: string): 
 }
 
 function emptyRules(): AccessRules {
-  return { agents: [], public: [], authenticated: [], unknown: [], folderOnly: [], inherits: { agents: [], public: [], authenticated: [] } };
+  return { agents: [], public: [], authenticated: [], unknown: [], folderOnly: [], inherits: { agents: [], public: [], authenticated: [] }, ownerInside: false };
 }
 
 function sortModes(modes: Iterable<Mode>): Mode[] {
@@ -151,6 +153,7 @@ export function parseAcl(
   const inhAgents = new Map<string, Set<Mode>>();
   const inhPub = new Set<Mode>();
   const inhAuth = new Set<Mode>();
+  const mineInside = new Set<string>();
   const isContainer = resourceUrl.endsWith("/");
 
   for (const [subject, props] of bySubject) {
@@ -166,6 +169,9 @@ export function parseAcl(
     const classes = values("agentClass").map((q) => q.object.value);
     const modeIris = values("mode").map((q) => q.object.value);
     const modes = modeIris.map((iri) => IRI_MODE.get(iri));
+
+    const names = (p: string, iri: string) => values(p).some((q) => q.object.termType === "NamedNode" && q.object.value === iri);
+    if (isContainer && names("agent", ownerWebId) && names("default", resourceUrl) && !values("origin").length) modeIris.forEach((m) => mineInside.add(m));
 
     const understood =
       // An address in quotes, a list or a blank node grants nothing on the server.
@@ -211,6 +217,7 @@ export function parseAcl(
   }
 
   rules.agents = [...agentModes].map(([webId, set]) => ({ webId, modes: sortModes(set) }));
+  rules.ownerInside = [MODE_IRI.read, MODE_IRI.control].every((m) => mineInside.has(m));
   rules.public = sortModes(pub);
   rules.authenticated = sortModes(auth);
   rules.inherits = {

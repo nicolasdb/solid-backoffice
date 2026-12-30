@@ -18,11 +18,15 @@ an instance pins it in `instance-template/.env`.
   changed since. It put back everything as it was, and so let back in someone
   you had removed in the meantime.
 - **Stop sharing** no longer offers "Follow the folder above again" when that
-  would let in someone new, and says why.
+  would let in someone new or leave you out, and says why. "Inherit from
+  parent" is not offered either when it would leave you out.
 - **Sharing, accepting a member and an agent's folders** give exactly what they
   say on what is inside the folder. An agent that could add to the folder itself
   could, once shared with, add to everything in it; and someone who could read
   only the folder itself still could not open its files.
+- **Who can access it** and the "Stop sharing" question name who reaches a folder
+  but not what is inside it. The question said anyone could read a folder whose
+  files are closed.
 - **Stop sharing** said it had worked, and changed nothing, when the server sent
   the folder's rules without a version tag (ETag). It now refuses and says why:
   without the tag, saving could erase someone else's change. "Inherit from

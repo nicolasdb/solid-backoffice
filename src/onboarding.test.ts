@@ -233,6 +233,7 @@ beforeEach(() => {
   rulesRefused = "";
   plan = {
     own: true,
+    inside: shareRules([{ webId: OUTSIDER, modes: ["read"] }], ["read"]),
     basedOn: '"e1"',
     through: null,
     now: shareRules([{ webId: COLLECTIVE.agent, modes: ["read"] }, { webId: OUTSIDER, modes: ["read"] }], ["read"]),
@@ -692,10 +693,27 @@ describe("slice A — the member's side of the handshake", () => {
     listed = true;
     choices = { [COLLECTIVE.group]: POD + "shared/MoM/" };
     agentGrants = [{ webId: COLLECTIVE.agent, modes: ["read"] }];
-    plan.wouldOpen = POD + "shared/";
+    plan.notFollowed = { from: POD + "shared/", why: "opens" };
     const app = await render(tab(COLLECTIVE));
     await click(app, "#unpublish-0");
+    expect(app.querySelector(".stop-option")!.textContent).toContain("can still read it.");
     expect(app.querySelector("#stop-panel-0")!.textContent).toMatch(/Following the folder above again \(shared\/\) is not offered: it would let in someone/);
+  });
+
+  it("a folder public without what is inside: never says anyone can read it all", async () => {
+    profile.memberOf = [COLLECTIVE.group];
+    listed = true;
+    choices = { [COLLECTIVE.group]: POD + "shared/MoM/" };
+    agentGrants = [{ webId: COLLECTIVE.agent, modes: ["read"] }];
+    plan.inside = shareRules([]);
+    plan.notFollowed = { from: POD, why: "you" };
+    const app = await render(tab(COLLECTIVE));
+    await click(app, "#unpublish-0");
+    const keep = app.querySelector(".stop-option")!.textContent!;
+    expect(keep).toContain("can still see the folder's list, not open what is inside.");
+    expect(keep).not.toContain("can still read it");
+    expect(keep).toMatch(/On the folder only, not on what is inside: .*anyone with the link \(can read\)\./);
+    expect(app.querySelector("#stop-panel-0")!.textContent).toMatch(/is not offered: it would leave you without access\./);
   });
 
   it("shows the collective's refusal from your own inbox, with its reason; asking again drops the old answer first", async () => {
