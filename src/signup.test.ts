@@ -6,11 +6,15 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
  * The account API itself is tested in lib/css-account.test.ts and against CSS.
  */
 const calls: string[] = [];
+let refuseLogin: string | null = null;
 let refuse: { code: string; message: string; nothingCreated: boolean } | null = null;
 
 vi.mock("./lib/auth", () => ({
   authFetch: vi.fn(),
-  loginWithIdentifier: async (id: string) => void calls.push(`login ${id}`),
+  loginWithIdentifier: async (id: string) => {
+    calls.push(`login ${id}`);
+    if (refuseLogin) throw new Error(refuseLogin);
+  },
 }));
 vi.mock("./lib/css-account", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/css-account")>();
@@ -26,8 +30,8 @@ vi.mock("./lib/css-account", async (importOriginal) => {
 
 const { renderWelcome } = await import("./signup");
 const { authFetch } = await import("./lib/auth");
-const { setInvite } = await import("./invite");
-const { loadInstance } = await import("./instance");
+const { captureInvite, pendingOpen, setInvite, setOpen, switching } = await import("./invite");
+const { instance, loadInstance } = await import("./instance");
 const PROVIDER = "https://pod.example/";
 
 function render(provider: string | null = PROVIDER): HTMLElement {
@@ -55,6 +59,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 beforeEach(() => {
   calls.length = 0;
   refuse = null;
+  refuseLogin = null;
   sessionStorage.clear();
 });
 
@@ -73,6 +78,109 @@ describe("before sign-in", () => {
     expect(app.querySelector("#login-form")).not.toBeNull();
     app.querySelector<HTMLButtonElement>("#switch-mode")!.click();
     expect(app.querySelector("#signup-form")).not.toBeNull();
+  });
+
+  it("with a file waiting: the sign-in form first, titled for it, and no account to create", () => {
+    setOpen("https://pod.example/amina/plan.md");
+    const app = document.createElement("div");
+    document.body.replaceChildren(app);
+    // Even from the provider's "Start here", or after a sign-in that failed.
+    for (const mode of [undefined, "signin", "signup"] as const) {
+      renderWelcome(app, { provider: PROVIDER, mode });
+      expect(app.querySelector("h1, h2")!.textContent).toBe("Sign in to open what was shared with you");
+      expect(app.querySelector("#login-form")!.textContent).toContain("No account, or not sure? Ask the person who sent you the link.");
+      expect(app.querySelector("#signup-form, #switch-mode, #nav-switch")).toBeNull();
+      expect(app.textContent).not.toMatch(/create (an|one|your) ?account|create one/i);
+    }
+  });
+
+  it("with a file waiting: one click to this backoffice's own server, or another one typed", async () => {
+    setOpen("https://pod.example/amina/plan.md");
+    let app = render();
+    const own = app.querySelector<HTMLButtonElement>("#continue")!;
+    expect(own.textContent).toBe("Continue with pod.nicolasdb.eu");
+    expect(app.querySelector("#identifier")).toBeNull();
+    own.click();
+    await tick();
+    expect(calls).toEqual(["login https://pod.nicolasdb.eu/"]);
+
+    app = render();
+    app.querySelector<HTMLButtonElement>("#other-server")!.click();
+    const field = app.querySelector<HTMLInputElement>("#identifier")!;
+    expect(field.value).toBe("");
+    expect(document.activeElement).toBe(field);
+    expect(app.querySelector(".field .hint")!.textContent).toContain("Your pod's address");
+    field.value = "https://other.example/";
+    app.querySelector<HTMLFormElement>("#login-form")!.requestSubmit();
+    await tick();
+    expect(calls.at(-1)).toBe("login https://other.example/");
+  });
+
+  it("a sign-in that did not start keeps the way chosen, what was typed, and says why", async () => {
+    setOpen("https://pod.example/amina/plan.md");
+    refuseLogin = "Could not reach it.";
+    const app = render();
+    app.querySelector<HTMLButtonElement>("#continue")!.click();
+    await tick();
+    expect(app.querySelector("[role=alert]")!.textContent).toBe("Could not reach it.");
+    expect(app.querySelector("#identifier")).toBeNull();
+    app.querySelector<HTMLButtonElement>("#other-server")!.click();
+    app.querySelector<HTMLInputElement>("#identifier")!.value = "https://other.example/";
+    app.querySelector<HTMLFormElement>("#login-form")!.requestSubmit();
+    await tick();
+    expect(app.querySelector("[role=alert]")!.textContent).toBe("Could not reach it.");
+    expect(app.querySelector<HTMLInputElement>("#identifier")!.value).toBe("https://other.example/");
+  });
+
+  it("says what to expect from the server only after \"Sign in with another account\"", () => {
+    setOpen("https://pod.example/amina/plan.md");
+    const line = "The server may suggest the account you just used: choose a different one there.";
+    expect(render().textContent).not.toContain(line);
+    switching.account = true;
+    try {
+      expect(render().textContent).toContain(line);
+    } finally {
+      switching.account = false;
+    }
+  });
+
+  it("promises no file for an ?open= that is not an address, whatever waited before", () => {
+    const plain = render().innerHTML;
+    try {
+      for (const bad of ["not an address", "https://", "https:plan.md", "javascript:alert(1)", "pod.example/plan.md"]) {
+        setOpen("https://pod.example/amina/plan.md");
+        window.history.replaceState(null, "", `/?open=${encodeURIComponent(bad)}`);
+        captureInvite();
+        expect(pendingOpen()).toBeNull();
+        expect(render().innerHTML).toBe(plain);
+      }
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  it("with a file waiting and no server of its own: the field only", async () => {
+    setOpen("https://pod.example/amina/plan.md");
+    const own = instance().defaultIdentifier;
+    instance().defaultIdentifier = "";
+    try {
+      const app = render();
+      expect(app.querySelector("#continue, #other-server")).toBeNull();
+      expect(app.querySelector<HTMLInputElement>("#identifier")!.value).toBe("");
+    } finally {
+      instance().defaultIdentifier = own;
+    }
+  });
+
+  it("an invitation wins over a file waiting, and without one nothing changes", () => {
+    const plain = render().innerHTML;
+    setInvite("https://pod.example/hs/config.ttl");
+    const invited = render().innerHTML;
+    setOpen("https://pod.example/amina/plan.md");
+    expect(render().innerHTML).toBe(invited);
+    sessionStorage.clear();
+    expect(render().innerHTML).toBe(plain);
+    expect(plain).toContain("nav-switch");
   });
 
   it("offers no account creation when no provider is set", () => {

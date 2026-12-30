@@ -258,11 +258,14 @@ export interface LandingOptions {
   invitation: Invitation | null;
   /** The form card: sign in, or create an account. */
   panel: string;
+  /** The form before the words, on a phone too: someone came to sign in, not to read. */
+  panelFirst?: boolean;
   /** The nav's second link, which switches the form; null when there is nothing to switch to. */
   switchLabel: string | null;
 }
 
-export function renderLanding({ copy, invitation, panel, switchLabel }: LandingOptions): string {
+export function renderLanding({ copy, invitation, panel, panelFirst, switchLabel }: LandingOptions): string {
+  const hero = [`<div class="stack landing-hero-text" id="hero-text">${renderHeroText(copy, invitation)}</div>`, `<div class="landing-panel">${panel}</div>`];
   return `
     <div class="landing">
       <nav class="landing-nav" aria-label="Welcome">
@@ -275,8 +278,7 @@ export function renderLanding({ copy, invitation, panel, switchLabel }: LandingO
       </nav>
       <main>
         <section class="landing-hero">
-          <div class="stack landing-hero-text" id="hero-text">${renderHeroText(copy, invitation)}</div>
-          <div class="landing-panel">${panel}</div>
+          ${(panelFirst ? hero.reverse() : hero).join("\n          ")}
         </section>
         <div id="landing-rest">${renderLandingRest(copy)}</div>
       </main>

@@ -22,6 +22,7 @@ import {
   insideAfter,
   PRESETS,
   type AccessRules,
+  type ResourceAccess,
   isValidWebId,
   presetOf,
   readAccess,
@@ -56,6 +57,8 @@ export interface Draft {
   from: string;
   /** What it follows, or would follow without rules of its own; null on the pod root. */
   parent: Effective | null;
+  /** The rules that apply, as read: what is edited below never changes them. */
+  access: ResourceAccess;
   /** The ETag of its own `.acl` as read; null when it has none. */
   basedOn: string | null;
   visibility: Visibility;
@@ -111,6 +114,7 @@ export async function loadDraft(url: string, webId: string, podUrl: string): Pro
     own: !own.inherited,
     from,
     parent,
+    access,
     basedOn: own.inherited ? null : own.etag,
     visibility,
     agents: access.agents.map((a) => ({ ...a, modes: [...a.modes] })),
@@ -334,6 +338,11 @@ export function renderAccess(draft: Draft | null, env: AccessEnv, loadError: str
              </div>
              ${renderChips(draft, env)}
              <p class="meta">This fills in one WebID; it does not share with the collective. Someone who leaves keeps access until you remove them, and new members get none.</p>`
+          : ""
+      }
+      ${
+        draft.visibility === "link" && !draft.access.public.includes("read")
+          ? `<p class="meta is-warn">Once saved, anyone who has the address can open this ${kind}${kind === "folder" ? " and everything inside it, except what has rules of its own" : ""}, without signing in.</p>`
           : ""
       }
       ${!inherit && folderOnly ? `<p class="meta is-warn">On this folder only, not on what is inside: ${esc(folderOnly)}. Saving keeps it so. A person you add or change here gets the same access to what is inside.</p>` : ""}

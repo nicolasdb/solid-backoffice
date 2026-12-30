@@ -107,7 +107,8 @@ screenshots, or `failure.md`, to `test/browser/output/`. Never use Playwright's
 - `src/signup.ts` — the screen before sign-in: sign in, or create an account
   (invitation → create first), inside the landing of `src/welcome.ts`
   (generic words, or the invited collective's from its public `config.ttl`,
-  read before sign-in). `src/invite.ts` carries the invitation (`?collective=`), a `#/c/…` or `#/c/…/new` link opened before sign-in, an open link
+  read before sign-in). An open link waiting (`?open=`, no invitation) puts
+  the form first, with no account to create. `src/invite.ts` carries the invitation (`?collective=`), a `#/c/…` or `#/c/…/new` link opened before sign-in, an open link
   (`?open=`, landing in Pods or on the followed view) and the new
   account's name across the provider's sign-in page;
   `src/lib/newcomer.ts` writes that name and the inbox on the first home
@@ -152,7 +153,9 @@ screenshots, or `failure.md`, to `test/browser/output/`. Never use Playwright's
   `src/lib/move.ts` (C4) moves, renames and deletes, contents and rules
   included: copy, check, then delete (order pinned in `move.test.ts`);
   `src/item-actions.ts` is its part of the `···` menu, which also copies
-  the item's own address ("Copy link"). `src/lib/following.ts`
+  the item's own address ("Copy link"); `src/who-opens.ts` words who can open
+  it from the access panel's own `loadDraft`, read at the press, and says it
+  cannot tell rather than guess. `src/lib/following.ts`
   (C5) keeps what you follow in `settings/following.ttl`, so the list
   (`src/following-view.ts`) reads nothing from other pods.
   `src/raw-rules.ts` (C6) edits an item's own `.acl` by hand, desktop only:

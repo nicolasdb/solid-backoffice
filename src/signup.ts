@@ -19,7 +19,7 @@ import { AccountError, createAccount, emailProblem, passwordProblem, podAddress,
 import { loadCollective, type Collective } from "./lib/collective";
 import { slugify } from "./lib/pod";
 import { instance } from "./instance";
-import { pendingInvite, rememberNewcomer } from "./invite";
+import { pendingInvite, pendingOpen, rememberNewcomer, switching } from "./invite";
 import { esc } from "./ui/patterns";
 import { focusView } from "./ui/a11y";
 import { landingCopy, renderHeroText, renderLanding, renderLandingRest, type Invitation } from "./welcome";
@@ -29,6 +29,8 @@ export interface WelcomeOptions {
   provider: string | null;
   message?: string;
   mode?: "signin" | "signup";
+  /** With a file waiting: the field for another server is open, holding this. */
+  other?: string;
 }
 
 /** The host an invitation points to, or null when there is none, or it is not an address. */
@@ -67,20 +69,23 @@ export function renderWelcome(app: HTMLElement, options: WelcomeOptions): void {
   const { provider, message } = options;
   const address = pendingInvite();
   const host = invitationHost();
-  const mode = provider ? options.mode ?? (host ? "signup" : "signin") : "signin";
+  // An ?open= link waits: whoever sent it is the way in, a new account is not. An invitation wins.
+  const waiting = !address && pendingOpen() !== null;
+  const mode = provider && !waiting ? options.mode ?? (host ? "signup" : "signin") : "signin";
   const invitation: Invitation | null = host
     ? { host, collective: address ? readInvitations.get(address) ?? null : null }
     : null;
 
   const other = mode === "signup" ? "signin" : "signup";
-  const switchLabel = provider
+  const switchLabel = provider && !waiting
     ? mode === "signup" ? "I already have an account" : "Create an account"
     : null;
 
   app.innerHTML = renderLanding({
     copy: landingCopy(invitation, provider, instance().directory !== null),
     invitation,
-    panel: mode === "signup" && provider ? signUpForm(provider, message) : signInForm(provider, message),
+    panel: mode === "signup" && provider ? signUpForm(provider, message) : waiting ? waitingForm(message, options.other) : signInForm(provider, message),
+    panelFirst: waiting,
     switchLabel,
   });
 
@@ -119,20 +124,47 @@ function providerHost(provider: string): string {
   return new URL(provider).host;
 }
 
-function signInForm(provider: string | null, message?: string): string {
+function identifierField(value: string): string {
   return `
-    <form id="login-form" class="stack panel-card">
-      <h2>Sign in</h2>
       <div class="field">
         <label for="identifier">Pod or WebID</label>
         <input id="identifier" name="identifier" type="url"
-               value="${esc(instance().defaultIdentifier)}" required />
+               value="${esc(value)}" required />
         <p class="hint">
           Your pod's address, or your WebID if you don't know which provider
           hosts it: it will be found from your profile.
         </p>
       </div>
-      <div><button type="submit">Sign in</button></div>
+      <div><button type="submit">Sign in</button></div>`;
+}
+
+/** The host "Continue with" names: the default identifier's; null when there is none. */
+function defaultHost(): string | null {
+  const { defaultIdentifier } = instance();
+  return URL.canParse(defaultIdentifier) ? new URL(defaultIdentifier).host : null;
+}
+
+/** A file waits: this backoffice's own server in one click, another one typed, no account to create. */
+function waitingForm(message?: string, other?: string): string {
+  const host = defaultHost();
+  const open = other !== undefined || !host;
+  return `
+    <form id="login-form" class="stack panel-card">
+      <h2>Sign in to open what was shared with you</h2>
+      ${switching.account ? `<p class="hint">The server may suggest the account you just used: choose a different one there.</p>` : ""}
+      ${host ? `<div><button type="button" id="continue"${open ? ' class="ghost"' : ""}>Continue with ${esc(host)}</button></div>` : ""}
+      ${open ? identifierField(other ?? "") : `<p><button type="button" class="link-button" id="other-server">My account is on another server</button></p>`}
+      ${message ? `<p class="error" role="alert">${esc(message)}</p>` : ""}
+      <hr class="divider">
+      <p class="hint">No account, or not sure? Ask the person who sent you the link.</p>
+    </form>`;
+}
+
+function signInForm(provider: string | null, message?: string): string {
+  return `
+    <form id="login-form" class="stack panel-card">
+      <h2>Sign in</h2>
+      ${identifierField(instance().defaultIdentifier)}
       ${message ? `<p class="error" role="alert">${esc(message)}</p>` : ""}
       ${
         provider
@@ -146,17 +178,25 @@ function signInForm(provider: string | null, message?: string): string {
 
 function bindSignIn(app: HTMLElement, options: WelcomeOptions): void {
   const form = app.querySelector<HTMLFormElement>("#login-form")!;
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const input = form.querySelector<HTMLInputElement>("#identifier")!;
-    const button = form.querySelector("button")!;
+  const signIn = async (identifier: string, button: HTMLButtonElement, other?: string) => {
     button.disabled = true;
     button.textContent = "Redirecting…";
     try {
-      await loginWithIdentifier(input.value.trim());
+      await loginWithIdentifier(identifier);
     } catch (err) {
-      renderWelcome(app, { ...options, mode: "signin", message: err instanceof Error ? err.message : String(err) });
+      renderWelcome(app, { ...options, mode: "signin", other, message: err instanceof Error ? err.message : String(err) });
     }
+  };
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const typed = form.querySelector<HTMLInputElement>("#identifier")?.value.trim();
+    if (typed) void signIn(typed, form.querySelector<HTMLButtonElement>("button[type=submit]")!, typed);
+  });
+  const own = form.querySelector<HTMLButtonElement>("#continue");
+  own?.addEventListener("click", () => void signIn(instance().defaultIdentifier, own));
+  form.querySelector("#other-server")?.addEventListener("click", () => {
+    renderWelcome(app, { ...options, message: undefined, other: "" });
+    app.querySelector<HTMLInputElement>("#identifier")!.focus();
   });
 }
 

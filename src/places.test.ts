@@ -136,7 +136,7 @@ let reading: Promise<void> = Promise.resolve();
 
 async function mount(path = ""): Promise<void> {
   window.history.replaceState(null, "", `/#/p/${path}`);
-  reading = mountPlaces(app, { name: "places", path }, { webId: WEBID, podUrl: POD, names: new Map([[AGENT, "HyperScope's agent"]]), loadGroups: async () => groups });
+  reading = mountPlaces(app, { name: "places", path }, { webId: WEBID, podUrl: POD, names: new Map([[AGENT, "HyperScope's agent"]]), me: "Amina", loadGroups: async () => groups });
   await settle();
 }
 
@@ -250,7 +250,7 @@ describe("C1 — a folder of your pod", () => {
       app.querySelector<HTMLButtonElement>(".menu-copy [data-copy]")!.click();
       await settle();
       expect(copied).toBe(file);
-      expect(document.querySelector(".toast-message")!.textContent).toBe("Link copied. A browser opens it only if it is public.");
+      expect(app.querySelector("#asked p")!.textContent).toMatch(/^Link copied\. /);
     }
   });
 
@@ -843,6 +843,7 @@ describe("C4 — rename, move, delete", () => {
 });
 
 describe("C5 — following", () => {
+  let signedOut = 0;
   const X = "https://other.example/xavier/shared/";
   const LIST = POD + "settings/following.ttl";
   const followingTtl = (entries: string) => `@prefix hs: <https://pod.nicolasdb.eu/hyperscope/vocab#>. @prefix schema: <http://schema.org/>. @prefix dct: <http://purl.org/dc/terms/>.
@@ -851,11 +852,12 @@ ${entries}`;
 
   async function go(route: { name: "following" } | { name: "followed"; address: string }): Promise<void> {
     window.history.replaceState(null, "", "/");
-    reading = mountPlaces(app, route, { webId: WEBID, podUrl: POD, names: new Map(), loadGroups: async () => [] });
+    reading = mountPlaces(app, route, { webId: WEBID, podUrl: POD, names: new Map(), loadGroups: async () => [], signOut: () => void signedOut++ });
     await reading;
   }
 
   beforeEach(() => {
+    signedOut = 0;
     pod[LIST] = { body: followingTtl(xavier), etag: '"f1"' };
     pod[X] = { body: listing(["guide.md", "plan.pdf"]), etag: '"x1"' };
     pod[X + "guide.md"] = { body: "# Fablab guide\n\nHow it works.", type: "text/markdown", etag: '"g"' };
@@ -935,10 +937,52 @@ ${entries}`;
   it("says an address can no longer be read, and keeps it", async () => {
     pod[X] = { status: 403 };
     await go({ name: "followed", address: X });
-    expect(app.querySelector('[role="alert"]')!.textContent).toMatch(/cannot be read now/);
+    expect(app.querySelector('[role="alert"]')!.textContent).toMatch(/This account may not open it[\s\S]*It stays in your list until you unfollow it\./);
     await until(() => writes.length);
     expect(writes[0].body).toContain("unreadableSince");
     expect(writes[0].body).toContain(X);
+  });
+
+  it("reads the same for a forbidden and a missing file, in or out of the list, and claims the list only when it is there", async () => {
+    const screen = async (address: string, status: number) => {
+      pod[address] = { status };
+      forgetPlaces();
+      await go({ name: "followed", address });
+      return app.querySelector(".places-main")!.innerHTML;
+    };
+    const other = "https://other.example/private/plan.md";
+    const forbidden = await screen(other, 403);
+    expect(await screen(other, 404)).toBe(forbidden);
+    expect(forbidden).toContain("This account may not open it");
+    expect(forbidden).toContain("Ask the person who sent you the link, or sign in with another account.");
+    expect(forbidden).not.toMatch(/your list|403|404|follow-this|You read it|Read only/);
+    // Inside a followed folder, the file itself is not in the list.
+    expect(await screen(X + "gone.md", 404)).not.toContain("your list");
+    pod[LIST] = { body: followingTtl(xavier), etag: `"f1"` };
+    const listed = await screen(X, 403);
+    pod[LIST] = { body: followingTtl(xavier), etag: `"f1"` };
+    expect(await screen(X, 404)).toBe(listed);
+    expect(listed).toContain("It stays in your list until you unfollow it.");
+  });
+
+  it("keeps other failures apart: a server in trouble does not say the account may not open it", async () => {
+    pod["https://other.example/x.md"] = { status: 500 };
+    await go({ name: "followed", address: "https://other.example/x.md" });
+    expect(app.querySelector('[role="alert"]')!.textContent).toMatch(/This cannot be read now/);
+    expect(app.querySelector("#other-account, #follow-this")).toBeNull();
+  });
+
+  it("signs in with another account with the file still waiting", async () => {
+    const other = "https://other.example/private/plan.md";
+    pod[other] = { status: 403 };
+    await go({ name: "followed", address: other });
+    app.querySelector<HTMLButtonElement>("#other-account")!.click();
+    expect(sessionStorage.getItem("solid-backoffice.open")).toBe(other);
+    expect(signedOut).toBe(1);
+    const { switching } = await import("./invite");
+    expect(switching.account).toBe(true);
+    switching.account = false;
+    sessionStorage.clear();
   });
 
   it("unfollows, with a way to undo it", async () => {
@@ -1042,5 +1086,327 @@ describe("C6 — the technical rules, edited by hand", () => {
     await panelFor("projects/", "projects/readme.md");
     expect(app.querySelector("#raw-edit")).toBeNull();
     expect(app.querySelector("#technical")!.textContent).toMatch(/give it rules of its own first/);
+  });
+});
+
+describe("4b — who can open it, said when the link is copied", () => {
+  const DRAFTS = POD + "projects/drafts/";
+  const README = POD + "projects/readme.md";
+  const FOAF_AGENT = "acl:agentClass <http://xmlns.com/foaf/0.1/Agent>";
+  let copied: string[] = [];
+
+  /** drafts/'s own rules: the owner, then one authorization per line of `grants`. */
+  const drafts = (...grants: string[]) => {
+    const own = grants.map((g, i) => `<#g${i}> a acl:Authorization; ${g}; acl:accessTo <./>; acl:default <./>.`);
+    pod[DRAFTS + ".acl"] = { body: acl("./", true, own.join("\n")), etag: `"d${++version}"` };
+  };
+  const reads = (...who: string[]) => `acl:agent ${who.map((w) => `<${w}>`).join(", ")}; acl:mode acl:Read`;
+  const person = (n: number) => `https://pod.example/p${n}/profile/card#me`;
+
+  const said = () => app.querySelector("#asked p")?.textContent ?? "";
+  const link = () => app.querySelector<HTMLButtonElement>(".menu-copy [data-copy]")!;
+  const answered = () => until(() => said() && !said().includes("Checking"));
+  const message = () => app.querySelector<HTMLElement>("#asked [data-copy]")!.dataset.copy!;
+
+  /** Opens the item's menu, waits for it, and presses "Copy link". */
+  async function press(url = DRAFTS): Promise<string> {
+    menuFor(url);
+    await until(() => app.querySelector("#change-access:not([disabled]), .item-menu .error"));
+    link().click();
+    await answered();
+    return said();
+  }
+
+  beforeEach(async () => {
+    copied = [];
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t: string) => void copied.push(t) }, configurable: true });
+    pod[INES.split("#")[0]] = { body: `<#me> <http://xmlns.com/foaf/0.1/name> "Inès".`, etag: '"ines"' };
+  });
+  const start = async () => {
+    await mount("projects/");
+    await reading;
+  };
+
+  it.each([
+    ["nobody else", [], "Only you can open this."],
+    ["a mailto: address, as the server's pod template writes", [reads("mailto:amina@example.org")], "Only you can open this."],
+    ["a tel: address", [reads("tel:+3225550100")], "Only you can open this."],
+    ["a urn: beside a person", [reads("urn:uuid:6f1c1f0e-0000-4000-8000-000000000000", INES)], "Only you and Inès can open this."],
+    ["one person", [reads(INES)], "Only you and Inès can open this."],
+    ["a person and an agent", [reads(INES), reads(AGENT)], "Only you, Inès and HyperScope's agent can open this."],
+    ["three", [reads(INES, AGENT, NEIL)], "Only you, Inès, HyperScope's agent and neil can open this."],
+    ["more than three", [reads(INES, AGENT, NEIL, person(1))], "Only you and 4 others can open this."],
+    ["anyone", [`${FOAF_AGENT}; acl:mode acl:Read`], "Anyone with the link can open this."],
+    ["anyone signed in", ["acl:agentClass acl:AuthenticatedAgent; acl:mode acl:Read", reads(INES)], "Anyone signed in can open this, with any account."],
+    ["Append, Write or Control without Read", [`acl:agent <${INES}>; acl:mode acl:Append, acl:Write`, `acl:agent <${NEIL}>; acl:mode acl:Control`, `${FOAF_AGENT}; acl:mode acl:Append`], "Only you can open this."],
+    ["a group", [`acl:agentGroup <${POD}team#us>; acl:mode acl:Read`], "This app cannot tell who can open this."],
+    ["an app", [`acl:agent <${INES}>; acl:origin <https://app.example>; acl:mode acl:Read`], "This app cannot tell who can open this."],
+    ["foaf:Agent written as a person", ["acl:agent <http://xmlns.com/foaf/0.1/Agent>; acl:mode acl:Read"], "This app cannot tell who can open this."],
+    ["AuthenticatedAgent written as a person", ["acl:agent acl:AuthenticatedAgent; acl:mode acl:Read"], "This app cannot tell who can open this."],
+    ["public, with a rule it does not know", [`${FOAF_AGENT}; acl:mode acl:Read`, `acl:agentGroup <${POD}team#us>; acl:mode acl:Read`], "This app cannot tell who can open this."],
+  ])("says who reads it: %s", async (_what, grants, words) => {
+    drafts(...grants);
+    await start();
+    expect(await press()).toBe(`Link copied. ${words}`);
+    expect(copied).toEqual([DRAFTS]);
+  });
+
+  it.each([
+    ["nobody", [], "This app cannot tell who can open this."],
+    ["someone else", [reads(INES)], "This app cannot tell who can open this."],
+    ["you, in a rule of its own", [reads(WEBID)], "Only you can open this."],
+    ["anyone", [`${FOAF_AGENT}; acl:mode acl:Read`], "Anyone with the link can open this."],
+    ["anyone signed in", ["acl:agentClass acl:AuthenticatedAgent; acl:mode acl:Read"], "Anyone signed in can open this, with any account."],
+  ])("never says you can when you have Control without Read: Read is for %s", async (_who, grants, words) => {
+    drafts(...grants);
+    const rules = pod[DRAFTS + ".acl"];
+    rules.body = String(rules.body).replace("acl:Read, acl:Write, acl:Control", "acl:Control");
+    pod[DRAFTS] = { body: listing(["idea.md"]), etag: '"d2"' };
+    pod[DRAFTS + "idea.md"] = { body: "# Idea", type: "text/markdown", etag: '"idea"' };
+    await start();
+    expect(await press()).toBe(`Link copied. ${words}`);
+    await mount("projects/drafts/");
+    await reading;
+    expect(await press(DRAFTS + "idea.md")).toBe(`Link copied. ${words}`);
+  });
+
+  it("needs a Read that the folder passes on: yours on the folder alone does not count inside", async () => {
+    pod[POD + ".acl"].body = acl("./", true, `<#me> a acl:Authorization; acl:agent <${WEBID}>; acl:accessTo <./>; acl:mode acl:Read.`)
+      .replace("acl:Read, acl:Write, acl:Control", "acl:Control");
+    await start();
+    expect(await press(README)).toBe("Link copied. This app cannot tell who can open this.");
+    await mount("");
+    await reading;
+    expect(await press(POD)).toBe("Link copied. Only you can open this.");
+  });
+
+  it.each([
+    ["public in quotes", 'acl:agentClass "http://xmlns.com/foaf/0.1/Agent"'],
+    ["signed in, in quotes", 'acl:agentClass "http://www.w3.org/ns/auth/acl#AuthenticatedAgent"'],
+    ["a person in quotes", `acl:agent "${INES}"`],
+    ["a list of people", `acl:agent (<${INES}> <${NEIL}>)`],
+  ])("cannot tell, and the panel offers no Save that would make it a real grant: %s", async (_what, who) => {
+    drafts(`${who}; acl:mode acl:Read`);
+    await start();
+    expect(await press()).toBe("Link copied. This app cannot tell who can open this.");
+    app.querySelector<HTMLButtonElement>("#asked-person")!.click();
+    expect(app.querySelector("#access")!.textContent).toContain("no words for yet");
+    expect(app.querySelector("#access-save, #add-webid")).toBeNull();
+    expect(app.querySelectorAll('input[name="visibility"]:not([disabled])')).toHaveLength(0);
+    expect(writes).toEqual([]);
+  });
+
+  it("counts inherited rules, and only what a folder passes on", async () => {
+    pod[POD + ".acl"].body = acl("./", true, `<#p> a acl:Authorization; ${FOAF_AGENT}; acl:accessTo <./>; acl:mode acl:Read.
+<#i> a acl:Authorization; acl:agent <${INES}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`);
+    await start();
+    expect(await press(README)).toBe("Link copied. Only you and Inès can open this.");
+    await mount("");
+    await reading;
+    expect(await press(POD)).toBe("Link copied. Anyone with the link can open this.");
+  });
+
+  it("never guesses: rules refused, missing up to the pod, of another kind, or not rules at all", async () => {
+    await start();
+    const cases: [string, Doc | undefined][] = [
+      [DRAFTS + ".acl", { status: 403 }],
+      [DRAFTS + ".acl", { body: `<#r> a <http://www.w3.org/ns/solid/acp#AccessControlResource>.`, etag: '"acp"' }],
+      [DRAFTS + ".acl", { body: "", etag: '"empty"' }],
+      [DRAFTS + ".acl", { body: "<html>Sign in</html>", type: "text/html", etag: '"html"' }],
+    ];
+    for (const [url, doc] of cases) {
+      pod[url] = doc!;
+      expect(await press()).toBe("Link copied. This app cannot tell who can open this.");
+    }
+    delete pod[POD + ".acl"];
+    expect(await press(README)).toBe("Link copied. This app cannot tell who can open this.");
+  });
+
+  it("says it could not check when the server fails, or there is no answer", async () => {
+    await start();
+    pod[DRAFTS + ".acl"] = { status: 500 };
+    expect(await press()).toBe("Link copied. Could not check who can open this.");
+    const { whyNot, within } = await import("./who-opens");
+    const slow = await within(new Promise(() => {}), 5).catch((err) => whyNot(err).words);
+    expect(slow).toBe("Could not check who can open this.");
+    expect(whyNot(new TypeError("Failed to fetch")).words).toBe("Could not check who can open this.");
+    expect(whyNot(Object.assign(new Error(), { status: 401 })).words).toBe("Could not check who can open this.");
+  });
+
+  it("copies first, and says it is checking until the rules are read", async () => {
+    await start();
+    menuFor(DRAFTS);
+    await until(() => app.querySelector("#change-access:not([disabled])"));
+    held = (url) => url.endsWith(".acl");
+    link().click();
+    expect(copied).toEqual([DRAFTS]); // in the press itself
+    await until(() => said() === "Link copied. Checking who can open it…");
+    expect(app.querySelector("#asked button")).toBeNull();
+    release();
+    await answered();
+    expect(said()).toBe("Link copied. Only you and HyperScope's agent can open this.");
+  });
+
+  it("reads the rules at the press, not those the menu read: the sentence, the chips and the panel agree", async () => {
+    await start();
+    menuFor(DRAFTS);
+    await until(() => app.querySelector("#change-access:not([disabled])"));
+    expect(chips()).toEqual(["You", "HyperScope's agent"]);
+    drafts(reads(INES)); // elsewhere, meanwhile
+    link().click();
+    await answered();
+    expect(said()).toBe("Link copied. Only you and Inès can open this.");
+    expect(chips()).toEqual(["You", "Inès"]);
+    app.querySelector<HTMLButtonElement>("#asked-person")!.click();
+    expect(app.querySelector(".people")!.textContent).toContain("Inès");
+  });
+
+  it("stops waiting for the rules after 8 seconds, and a later answer changes nothing", async () => {
+    await start();
+    menuFor(DRAFTS);
+    await until(() => app.querySelector("#change-access:not([disabled])"));
+    held = (url) => url === DRAFTS + ".acl";
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      link().click();
+      await vi.advanceTimersByTimeAsync(7900);
+      expect(said()).toBe("Link copied. Checking who can open it…");
+      await vi.advanceTimersByTimeAsync(200);
+      expect(said()).toBe("Link copied. Could not check who can open this.");
+    } finally {
+      vi.useRealTimers();
+    }
+    release();
+    for (let i = 0; i < 10; i++) await settle();
+    expect(said()).toBe("Link copied. Could not check who can open this.");
+  });
+
+  it("shows no earlier answer when a menu opens again", async () => {
+    await start();
+    await press();
+    menuFor(README);
+    menuFor(DRAFTS);
+    expect(said()).toBe("");
+    expect(app.querySelector("#asked button")).toBeNull();
+  });
+
+  it("drops a late answer: two copies in a row, answered out of order", async () => {
+    await start();
+    menuFor(DRAFTS);
+    await until(() => app.querySelector("#change-access:not([disabled])"));
+    held = (url) => url === DRAFTS + ".acl";
+    link().click();
+    await settle();
+    expect(await press(README)).toBe("Link copied. Only you can open this.");
+    release(); // the first answer, now
+    for (let i = 0; i < 10; i++) await settle();
+    expect(said()).toBe("Link copied. Only you can open this.");
+    expect(chips()).toEqual(["You"]);
+    expect(copied).toEqual([DRAFTS, README]);
+  });
+
+  it("drops the older of two answers about the same item", async () => {
+    await start();
+    menuFor(DRAFTS);
+    await until(() => app.querySelector("#change-access:not([disabled])"));
+    held = (url) => url === DRAFTS + ".acl";
+    link().click();
+    await settle();
+    const older = waiting.splice(0);
+    held = null;
+    drafts(); // Only you, from now on
+    link().click();
+    await answered();
+    expect(said()).toBe("Link copied. Only you can open this.");
+    drafts(`${FOAF_AGENT}; acl:mode acl:Read`); // what the first reading will find
+    older.forEach((go) => go());
+    for (let i = 0; i < 10; i++) await settle();
+    expect(said()).toBe("Link copied. Only you can open this.");
+    expect(chips()).toEqual(["You"]);
+    app.querySelector<HTMLButtonElement>("#change-access")!.click();
+    expect(app.querySelector<HTMLInputElement>('input[value="link"]')!.checked).toBe(false);
+  });
+
+  it("keeps the press's reading when the menu's own, slower, comes after it", async () => {
+    await start();
+    held = (url) => url === DRAFTS + ".acl";
+    menuFor(DRAFTS);
+    await settle();
+    await settle();
+    const older = waiting.splice(0);
+    expect(older.length).toBeGreaterThan(0);
+    held = null;
+    drafts();
+    link().click();
+    await answered();
+    drafts(reads(INES)); // what the menu's reading finds
+    older.forEach((go) => go());
+    for (let i = 0; i < 10; i++) await settle();
+    expect(said()).toBe("Link copied. Only you can open this.");
+    expect(chips()).toEqual(["You"]);
+  });
+
+  it("leads to the panel, and writes nothing: a person to type, or anyone picked but not saved", async () => {
+    drafts();
+    await start();
+    await press();
+    app.querySelector<HTMLButtonElement>("#asked-person")!.click();
+    expect(document.activeElement!.id).toBe("add-webid");
+    expect(app.querySelector<HTMLButtonElement>("#access-save")!.disabled).toBe(true);
+    app.querySelector<HTMLButtonElement>("#drawer-close")!.click();
+
+    await press();
+    app.querySelector<HTMLButtonElement>("#asked-public")!.click();
+    expect(app.querySelector<HTMLInputElement>('input[value="link"]')!.checked).toBe(true);
+    expect(app.querySelector("#access")!.textContent).toContain("anyone who has the address can open this folder and everything inside it");
+    expect(document.activeElement!.id).toBe("drawer-title"); // not on Save: it asks first
+    expect(writes).toEqual([]);
+    await save();
+    expect(writes).toHaveLength(1);
+    expect(await press()).toBe("Link copied. Anyone with the link can open this.");
+  });
+
+  it("starts from inherited rules, and says only the file is opened by a file's", async () => {
+    await start();
+    await press(README);
+    app.querySelector<HTMLButtonElement>("#asked-person")!.click();
+    expect(document.activeElement!.id).toBe("add-webid");
+    app.querySelector<HTMLButtonElement>("#drawer-close")!.click();
+    await press(README);
+    app.querySelector<HTMLButtonElement>("#asked-public")!.click();
+    expect(app.querySelector("#access")!.textContent).toContain("anyone who has the address can open this file, without signing in");
+    expect(writes).toEqual([]);
+  });
+
+  it("offers neither choice once it is public, and changes nothing in rules it does not know", async () => {
+    await start();
+    await press(POD + "projects/public.md");
+    expect(app.querySelector("#asked-person, #asked-public")).toBeNull();
+    drafts(`acl:agentGroup <${POD}team#us>; acl:mode acl:Read`);
+    await press();
+    app.querySelector<HTMLButtonElement>("#asked-public")!.click();
+    expect(app.querySelector<HTMLInputElement>('input[value="link"]')!.checked).toBe(false);
+    expect(app.querySelector("#access")!.textContent).toContain("no words for yet");
+  });
+
+  it("copies a message to send: the item, who shares it, the link, and how to open it unless public", async () => {
+    await start();
+    await press();
+    expect(message()).toBe(`Amina shares the folder “drafts” with you:\n${DRAFTS}\nSign in with the account it was shared with.`);
+    app.querySelector<HTMLButtonElement>("#asked [data-copy]")!.click();
+    await until(() => document.querySelector(".toast"));
+    expect(copied.at(-1)).toBe(message());
+    const open = POD + "projects/public.md";
+    await press(open);
+    expect(message()).toBe(`Amina shares the file “public.md” with you:\n${open}`);
+  });
+
+  it("a refused copy shows what to copy, and still says who can open it", async () => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => Promise.reject(new Error("no")) }, configurable: true });
+    await start();
+    expect(await press()).toBe("Only you and HyperScope's agent can open this.");
+    expect(document.querySelector(".toast-copy")!.textContent).toBe(DRAFTS);
+    app.querySelector<HTMLButtonElement>("#asked [data-copy]")!.click();
+    await until(() => document.querySelector(".toast-copy")?.textContent === message());
   });
 });

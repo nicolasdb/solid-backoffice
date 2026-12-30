@@ -133,6 +133,8 @@ export interface OpenedView {
   summary: Summary | null;
   file: FileContent | null;
   error: string | null;
+  /** The pod answered 403 or 404: read the same, so nobody learns which. */
+  refused: boolean;
 }
 
 export function renderFollowed(view: OpenedView, when: (d: Date | null) => string, preview: (file: FileContent) => string, podUrl: string): string {
@@ -148,10 +150,16 @@ export function renderFollowed(view: OpenedView, when: (d: Date | null) => strin
     }
   })();
 
+  const onEntry = entry && address === entry.address;
+  const kept = onEntry ? " It stays in your list until you unfollow it." : "";
   let body: string;
-  if (view.error) {
+  if (view.refused) {
+    body = `<div class="error-state" role="alert"><h2>This account may not open it</h2>
+      <p class="lead">It may not be shared with this account, or no longer be there. Ask the person who sent you the link, or sign in with another account.${kept}</p>
+      <p><button id="places-retry">Try again</button> <button class="ghost" type="button" id="other-account">Sign in with another account</button></p></div>`;
+  } else if (view.error) {
     body = `<div class="error-state" role="alert"><h2>This cannot be read now</h2><p class="error">${esc(view.error)}</p>
-      <p class="lead">Its owner may have removed your access, or moved it. It stays in your list until you unfollow it.</p>
+      <p class="lead">Its owner may have removed your access, or moved it.${kept}</p>
       <p><button id="places-retry">Try again</button></p></div>`;
   } else if (address.endsWith("/")) {
     const items = view.summary?.items;
@@ -174,7 +182,6 @@ export function renderFollowed(view: OpenedView, when: (d: Date | null) => strin
       : `<p class="meta">Reading it with your WebID…</p>`;
   }
 
-  const onEntry = entry && address === entry.address;
   return `
     <section class="places-main" aria-labelledby="places-title">
       <div class="places-head">
@@ -188,15 +195,15 @@ export function renderFollowed(view: OpenedView, when: (d: Date | null) => strin
                  <button class="ghost small" type="button" id="favourite" aria-pressed="${entry!.favourite}">${entry!.favourite ? "Remove from favourites" : "Favourite"}</button>
                  <button class="ghost small" type="button" id="unfollow">Unfollow</button>
                </div>`
-            : entry
+            : entry || view.error
               ? ""
               : `<div class="actions"><button class="small" type="button" id="follow-this">Follow it</button></div>`
         }
       </div>
-      <div class="places-title-row">
+      ${view.refused ? "" : `<div class="places-title-row">
         <span class="pill">Read only</span>
         <span class="meta">You read it with your WebID. ${esc(owner)} may see these reads in its access log.</span>
-      </div>
+      </div>`}
       ${entry ? trail(address, root, title) : ""}
       ${body}
     </section>`;

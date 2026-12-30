@@ -31,8 +31,8 @@ import { advertisesStorageType } from "./pod";
 
 const ACL = "http://www.w3.org/ns/auth/acl#";
 const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
-const FOAF_AGENT = "http://xmlns.com/foaf/0.1/Agent";
-const AUTHENTICATED = ACL + "AuthenticatedAgent";
+export const FOAF_AGENT = "http://xmlns.com/foaf/0.1/Agent";
+export const AUTHENTICATED = ACL + "AuthenticatedAgent";
 
 export type Mode = "read" | "append" | "write" | "control";
 export const MODES: readonly Mode[] = ["read", "append", "write", "control"];
