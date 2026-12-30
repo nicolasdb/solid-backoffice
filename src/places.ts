@@ -64,7 +64,7 @@ import { bindRules, rawDirty, renderRules, startRaw, type RawEdit } from "./raw-
 export type { Group };
 import { announce, focusView } from "./ui/a11y";
 import { bindCopy, copyable, copyText } from "./steps";
-import { openFromInput } from "./invite";
+import { openFromInput, setOpen, switching } from "./invite";
 import { messageToSend, whoCanOpen, whyNot, within, type Answer } from "./who-opens";
 import { readName, readProfile } from "./lib/collective";
 
@@ -75,6 +75,8 @@ export interface PlacesContext {
   names: Map<string, string>;
   /** Your own name, when your profile has one. */
   me?: string | null;
+  /** Signs out, back to the sign-in page. */
+  signOut?: () => void;
   /** Your collectives' members, for the permissions panel's chips; read when first needed. */
   loadGroups: () => Promise<Group[]>;
 }
@@ -911,6 +913,7 @@ function openedView(address: string): OpenedView {
     summary: seen?.summary ?? null,
     file: seen?.file ?? null,
     error: err === undefined ? null : describePodError(err),
+    refused: [403, 404].includes((err as { status?: number } | undefined)?.status ?? 0),
   };
 }
 
@@ -1769,6 +1772,11 @@ function bindFollowing(): void {
       (e.target as HTMLButtonElement).disabled = false;
       toast(describePodError(err));
     }
+  });
+  frame.querySelector("#other-account")?.addEventListener("click", () => {
+    setOpen(address); // still waiting on the sign-in page, for the next account
+    switching.account = true;
+    ctx!.signOut?.();
   });
   const entry = following?.find((f) => f.address === address);
   if (!entry) return;

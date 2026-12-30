@@ -94,9 +94,13 @@ export function pendingOpen(): string | null {
   }
 }
 
+/** Set by "Sign in with another account": the sign-in page then says what to expect. Until the page is left. */
+export const switching = { account: false };
+
+/** Only an http(s) address is kept: anything else is no file to wait for. */
 export function setOpen(address: string | null): void {
   try {
-    if (address) sessionStorage.setItem(OPEN_KEY, address);
+    if (address && /^https?:\/\//i.test(address) && URL.canParse(address)) sessionStorage.setItem(OPEN_KEY, address);
     else sessionStorage.removeItem(OPEN_KEY);
   } catch {
     /* storage blocked: see the header */

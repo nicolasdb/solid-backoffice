@@ -818,6 +818,7 @@ describe("C4 — rename, move, delete", () => {
 });
 
 describe("C5 — following", () => {
+  let signedOut = 0;
   const X = "https://other.example/xavier/shared/";
   const LIST = POD + "settings/following.ttl";
   const followingTtl = (entries: string) => `@prefix hs: <https://pod.nicolasdb.eu/hyperscope/vocab#>. @prefix schema: <http://schema.org/>. @prefix dct: <http://purl.org/dc/terms/>.
@@ -826,11 +827,12 @@ ${entries}`;
 
   async function go(route: { name: "following" } | { name: "followed"; address: string }): Promise<void> {
     window.history.replaceState(null, "", "/");
-    reading = mountPlaces(app, route, { webId: WEBID, podUrl: POD, names: new Map(), loadGroups: async () => [] });
+    reading = mountPlaces(app, route, { webId: WEBID, podUrl: POD, names: new Map(), loadGroups: async () => [], signOut: () => void signedOut++ });
     await reading;
   }
 
   beforeEach(() => {
+    signedOut = 0;
     pod[LIST] = { body: followingTtl(xavier), etag: '"f1"' };
     pod[X] = { body: listing(["guide.md", "plan.pdf"]), etag: '"x1"' };
     pod[X + "guide.md"] = { body: "# Fablab guide\n\nHow it works.", type: "text/markdown", etag: '"g"' };
@@ -910,10 +912,52 @@ ${entries}`;
   it("says an address can no longer be read, and keeps it", async () => {
     pod[X] = { status: 403 };
     await go({ name: "followed", address: X });
-    expect(app.querySelector('[role="alert"]')!.textContent).toMatch(/cannot be read now/);
+    expect(app.querySelector('[role="alert"]')!.textContent).toMatch(/This account may not open it[\s\S]*It stays in your list until you unfollow it\./);
     await until(() => writes.length);
     expect(writes[0].body).toContain("unreadableSince");
     expect(writes[0].body).toContain(X);
+  });
+
+  it("reads the same for a forbidden and a missing file, in or out of the list, and claims the list only when it is there", async () => {
+    const screen = async (address: string, status: number) => {
+      pod[address] = { status };
+      forgetPlaces();
+      await go({ name: "followed", address });
+      return app.querySelector(".places-main")!.innerHTML;
+    };
+    const other = "https://other.example/private/plan.md";
+    const forbidden = await screen(other, 403);
+    expect(await screen(other, 404)).toBe(forbidden);
+    expect(forbidden).toContain("This account may not open it");
+    expect(forbidden).toContain("Ask the person who sent you the link, or sign in with another account.");
+    expect(forbidden).not.toMatch(/your list|403|404|follow-this|You read it|Read only/);
+    // Inside a followed folder, the file itself is not in the list.
+    expect(await screen(X + "gone.md", 404)).not.toContain("your list");
+    pod[LIST] = { body: followingTtl(xavier), etag: `"f1"` };
+    const listed = await screen(X, 403);
+    pod[LIST] = { body: followingTtl(xavier), etag: `"f1"` };
+    expect(await screen(X, 404)).toBe(listed);
+    expect(listed).toContain("It stays in your list until you unfollow it.");
+  });
+
+  it("keeps other failures apart: a server in trouble does not say the account may not open it", async () => {
+    pod["https://other.example/x.md"] = { status: 500 };
+    await go({ name: "followed", address: "https://other.example/x.md" });
+    expect(app.querySelector('[role="alert"]')!.textContent).toMatch(/This cannot be read now/);
+    expect(app.querySelector("#other-account, #follow-this")).toBeNull();
+  });
+
+  it("signs in with another account with the file still waiting", async () => {
+    const other = "https://other.example/private/plan.md";
+    pod[other] = { status: 403 };
+    await go({ name: "followed", address: other });
+    app.querySelector<HTMLButtonElement>("#other-account")!.click();
+    expect(sessionStorage.getItem("solid-backoffice.open")).toBe(other);
+    expect(signedOut).toBe(1);
+    const { switching } = await import("./invite");
+    expect(switching.account).toBe(true);
+    switching.account = false;
+    sessionStorage.clear();
   });
 
   it("unfollows, with a way to undo it", async () => {

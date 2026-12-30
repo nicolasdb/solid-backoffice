@@ -159,7 +159,7 @@ vi.mock("./lib/admin", async (importOriginal) => ({
 
 vi.mock("./places", () => ({
   placesFrame: () => `<div id="places"></div>`,
-  mountPlaces: async (_el: HTMLElement, route: { path: string }, ctx: { names: Map<string, string>; me?: string | null; loadGroups: () => Promise<unknown> }) => {
+  mountPlaces: async (_el: HTMLElement, route: { path: string }, ctx: { names: Map<string, string>; me?: string | null; signOut?: () => void; loadGroups: () => Promise<unknown> }) => {
     placesCtx = ctx;
     places.push(`mount ${route.path} ${[...ctx.names.values()].join(",")}`);
   },
@@ -705,6 +705,15 @@ describe("layout A — tabs", () => {
     expect(window.location.hash).toBe(`#/f/${encodeURIComponent(theirs)}`);
     await render();
     expect(window.location.hash).toBe("#/c");
+  });
+
+  it("lands on Pods, not on an empty page, when ?open= was not an address", async () => {
+    sessionStorage.clear();
+    window.history.replaceState(null, "", "/?open=not%20an%20address");
+    captureInvite();
+    window.history.replaceState(null, "", "/");
+    await render();
+    expect(window.location.hash).toBe("#/p/");
   });
 
   it("lands on the collective link that was open before sign-in, once, and not over an invitation", async () => {

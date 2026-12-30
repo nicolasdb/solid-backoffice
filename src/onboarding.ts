@@ -305,7 +305,7 @@ export async function renderMembership(
   }
 
   const draw = async (data: Loaded, rosters: Map<string, Roster>, quiet: boolean): Promise<void> => {
-    const screen = await compose(app, data, rosters, webId, podUrl, rerender);
+    const screen = await compose(app, data, rosters, webId, podUrl, rerender, logout);
     if (mine !== renderCount) return;
     if (data.profile.name) identities.remember({ webId, name: data.profile.name });
     const html = renderShell({ webId, name: data.profile.name, tabs: screen.tabs, todo: youTodo(data.profile), body: screen.body });
@@ -395,7 +395,8 @@ async function compose(
   rosters: Map<string, Roster>,
   webId: string,
   podUrl: string,
-  rerender: () => void
+  rerender: () => void,
+  signOut: () => void
 ): Promise<{ tabs: ReturnType<typeof tabsFor>; body: string; bind: () => void }> {
   const ctx: ViewContext = { webId, podUrl, profile: data.profile, rerender };
 
@@ -450,6 +451,7 @@ async function compose(
         podUrl,
         names,
         me: data.profile.name,
+        signOut,
         loadGroups: () => groupsOf(data, names),
       });
   } else if (route.name === "you") {
