@@ -387,6 +387,9 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
       .then(addNew);
     picker.addEventListener("change", () => {
       newField.hidden = picker.value !== NEW_FOLDER;
+      // What was refused was about the folder picked before.
+      const refused = picker.closest(".step")?.querySelector<HTMLElement>(".step-error");
+      if (refused) refused.hidden = true;
       if (!newField.hidden) newField.querySelector("input")?.focus();
     });
   }

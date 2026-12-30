@@ -64,7 +64,7 @@ import { bindRules, rawDirty, renderRules, startRaw, type RawEdit } from "./raw-
 export type { Group };
 import { focusView } from "./ui/a11y";
 import { bindCopy, copyable } from "./steps";
-import { appLink, openFromInput } from "./invite";
+import { openFromInput } from "./invite";
 import { readName, readProfile } from "./lib/collective";
 
 export interface PlacesContext {
@@ -574,7 +574,7 @@ function renderMenu(): string {
         <div class="menu-head"><h2 id="menu-title" tabindex="-1">${esc(name)}</h2><button class="ghost small" type="button" id="menu-close" aria-label="Close">✕</button></div>
         ${renderActions(url, changes.change, changeEnv())}
       </div>
-      <div class="menu-sec menu-copy">${sendLink(url)}</div>
+      <div class="menu-sec menu-copy">${copyLink(url)}</div>
       <div class="menu-sec">
         <span class="label-mono"${origin ? ` title="${esc(origin)}"` : ""}>Who can access it${origin ? `<span class="visually-hidden">: ${esc(origin)}</span>` : ""}</span>
         ${who}
@@ -584,15 +584,11 @@ function renderMenu(): string {
 }
 
 /**
- * Two addresses to copy, both whole on hover. "Link" opens the item in this
- * backoffice, signed in: its own address opens in a browser with no sign-in,
- * refused unless public. "Raw" is that address, for a program or anything
- * public (a `.json` to register somewhere, say).
+ * The item's own address, whole on hover: to follow, for a program, or for
+ * anyone when it is public (a browser opens it with no sign-in).
  */
-function sendLink(url: string): string {
-  return `${copyable(appLink("open", url), "Link copied. It opens here, signed in.", "Link")}
-    <span class="meta" aria-hidden="true">·</span>
-    ${copyable(url, "Raw address copied. A browser opens it only if it is public.", "Raw")}`;
+function copyLink(url: string): string {
+  return copyable(url, "Link copied. A browser opens it only if it is public.", "Copy link", true);
 }
 
 /** Level 2 and 3: who can access it, and the technical rules at the bottom. */

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { appLink, captureRoute, collectiveFromInput, linkFace, openFromInput, readFindInput, takeRoute } from "./invite";
+import { appLink, captureInvite, captureRoute, collectiveFromInput, linkFace, openFromInput, pendingOpen, readFindInput, takeRoute } from "./invite";
 
 describe("a collective link opened before sign-in", () => {
   const hash = `#/c/${encodeURIComponent("https://pod.example/hs/config.ttl")}/new`;
@@ -37,27 +37,44 @@ describe("what someone pastes to join a collective", () => {
 
 describe("a link to another backoffice", () => {
   it("uses the given base instead of this app, dropping its path, query and hash", () => {
-    const link = appLink("collective", "https://pod.syntonie.be/collective/collective.ttl", "https://backoffice.syntonie.be/x?y=1#z");
+    const link = appLink("https://pod.syntonie.be/collective/collective.ttl", "https://backoffice.syntonie.be/x?y=1#z");
     expect(link).toBe("https://backoffice.syntonie.be/x?collective=https://pod.syntonie.be/collective/collective.ttl");
   });
   it("falls back to this app without a base", () => {
-    expect(appLink("collective", "https://a.example/c", null)).toBe(appLink("collective", "https://a.example/c"));
+    expect(appLink("https://a.example/c", null)).toBe(appLink("https://a.example/c"));
   });
 });
 
-describe("a link that opens something shared, signed in", () => {
-  const address = "https://pod.example/xavier/shared/a b&c.md";
+describe("an invitation link", () => {
+  const address = "https://pod.example/xavier/a b&c/config.ttl";
 
   it("carries the address readably, and gives it back whole", () => {
-    const link = appLink("open", address);
-    expect(link).toContain("?open=https://pod.example/xavier/shared/");
-    expect(new URL(link).searchParams.get("open")).toBe(address);
-    expect(openFromInput(` ${link} `)).toBe(address);
-    expect(openFromInput("https://pod.example/xavier/")).toBe("https://pod.example/xavier/");
+    const link = appLink(address);
+    expect(link).toContain("?collective=https://pod.example/xavier/");
+    expect(collectiveFromInput(` ${link} `)).toBe(address);
   });
 
   it("shows the app's host and the address's tail", () => {
-    expect(linkFace(appLink("open", "https://pod.example/xavier/shared/notes.md"), "open")).toMatch(/\/\?open=…\/shared\/notes\.md$/);
+    expect(linkFace(appLink("https://pod.example/hs/config.ttl"))).toMatch(/\/\?collective=…\/hs\/config\.ttl$/);
+  });
+});
+
+describe("an open link already sent: the app gives none any more", () => {
+  // As the app wrote them, up to 0.7.0.
+  const link = "https://backoffice.example/?open=https://pod.example/xavier/shared/a%20b%26c.md";
+  const address = "https://pod.example/xavier/shared/a b&c.md";
+
+  it("still opens", () => {
+    sessionStorage.clear();
+    window.history.replaceState(null, "", new URL(link).search);
+    captureInvite();
+    window.history.replaceState(null, "", "/");
+    expect(pendingOpen()).toBe(address);
+  });
+
+  it("pasted, still gives the address inside", () => {
+    expect(openFromInput(` ${link} `)).toBe(address);
+    expect(openFromInput("https://pod.example/xavier/")).toBe("https://pod.example/xavier/");
   });
 });
 

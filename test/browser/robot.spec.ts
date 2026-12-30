@@ -527,9 +527,9 @@ test("saving and reading, as a person", async () => {
   await run.check(
     {
       page: tab1,
-      expected: `The ··· menu of ${FOLDER}/ copies its address with Raw, and the address pastes into "+ Add an address".`,
+      expected: `The ··· menu of ${FOLDER}/ copies its address with Copy link, and the address pastes into "+ Add an address".`,
       cause: "Copying failed (a message then shows the address instead), or the form did not open or was redrawn while in use.",
-      files: ["src/places.ts (renderMenu, sendLink, bindFollowing)", "src/steps.ts (bindCopy)", "src/following-view.ts"],
+      files: ["src/places.ts (renderMenu, copyLink, bindFollowing)", "src/steps.ts (bindCopy)", "src/following-view.ts"],
     },
     async () => {
       await crumbs(tab1).getByRole("link", { name: "My pod" }).click();
@@ -537,8 +537,8 @@ test("saving and reading, as a person", async () => {
       const menu = tab1.getByRole("dialog", { name: `${FOLDER}/` });
       await expect(button(menu, "Change who can access it")).toBeEnabled();
       await run.screen(tab1, "folder-menu", "She wants the address of her garden folder, and opens the menu on its row.");
-      await pressForMessage(tab1, menu.getByRole("button", { name: /^Raw/ }), "Raw address copied. A browser opens it only if it is public.");
-      await run.screen(tab1, "address-copied", "She pressed Raw.");
+      await pressForMessage(tab1, menu.getByRole("button", { name: "Copy link", exact: true }), "Link copied. A browser opens it only if it is public.");
+      await run.screen(tab1, "address-copied", "She pressed Copy link.");
       await closeMessage(tab1);
       await button(menu, "Close").click();
       await side(tab1).getByRole("link", { name: "+ Add an address" }).click();

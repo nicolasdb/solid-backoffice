@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { isDrawn } from "./ui/drawn.fixture";
 
 /**
  * The screen's own logic: which step offers what, and the ORDER of writes —
@@ -476,6 +477,51 @@ describe("slice A — the member's side of the handshake", () => {
       `acl ${POD}notes/ ${COLLECTIVE.agent} read`,
       "inbox Announce",
     ]);
+  });
+
+  it("shows the new folder's name only when New folder is picked, uses it only then, and keeps what was typed", async () => {
+    profile.memberOf = [COLLECTIVE.group];
+    listed = true;
+    const app = await render(tab(COLLECTIVE));
+    const picker = app.querySelector<HTMLSelectElement>("#folder-0")!;
+    await vi.waitFor(() => expect(picker.options.length).toBe(3));
+    const name = app.querySelector<HTMLInputElement>("#new-folder-0")!;
+    // As drawn by the stylesheets: the attribute alone hid nothing.
+    const asked = () => isDrawn(app.querySelector<HTMLElement>("#new-folder-field-0")!);
+    const pick = (value: string) => {
+      picker.value = value;
+      picker.dispatchEvent(new Event("change"));
+    };
+    expect(asked()).toBe(false);
+    pick("__new__");
+    expect(asked()).toBe(true);
+    name.value = "garden";
+    pick(POD + "notes/");
+    expect(asked()).toBe(false);
+    pick("__new__");
+    expect(asked()).toBe(true);
+    expect(name.value).toBe("garden");
+    pick(POD + "notes/");
+    await click(app, "#publish-0");
+    expect(calls[0]).toBe(`choose ${POD}notes/`);
+    expect(calls.join()).not.toContain("garden");
+  });
+
+  it("takes away what it said about the new folder's name once another folder is picked", async () => {
+    profile.memberOf = [COLLECTIVE.group];
+    listed = true;
+    const app = await render(tab(COLLECTIVE));
+    const picker = app.querySelector<HTMLSelectElement>("#folder-0")!;
+    await vi.waitFor(() => expect(picker.options.length).toBe(3));
+    picker.value = "__new__";
+    picker.dispatchEvent(new Event("change"));
+    await click(app, "#publish-0");
+    const error = picker.closest(".step")!.querySelector<HTMLElement>(".step-error")!;
+    expect(error.textContent).toBe("Give the new folder a name without slashes.");
+    expect(error.hidden).toBe(false);
+    picker.value = POD + "notes/";
+    picker.dispatchEvent(new Event("change"));
+    expect(error.hidden).toBe(true);
   });
 
   it("offers no sharing in a membership-only collective: says why, with no button and no agent", async () => {

@@ -277,14 +277,16 @@ function followError(code: FollowError["code"], message: string, status?: number
   return Object.assign(new Error(message), { code, status });
 }
 
+/** An address typed without its scheme ("pod.example/shared/") is taken as https. */
+export function withHttps(typed: string): string {
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) || !typed ? typed : `https://${typed}`;
+}
+
 /** Follows an address, kept only once your WebID could read it. */
 export async function follow(podUrl: string, raw: string, now = new Date()): Promise<Followed> {
-  // An address pasted without its scheme ("pod.example/shared/") is taken as https.
-  const typed = raw.trim();
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) || !typed ? typed : `https://${typed}`;
   let parsed: URL;
   try {
-    parsed = new URL(withScheme);
+    parsed = new URL(withHttps(raw.trim()));
   } catch {
     throw followError("bad-address", "That is not an address: it starts with https://.");
   }

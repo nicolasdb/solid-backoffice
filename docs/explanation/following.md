@@ -31,21 +31,22 @@ and each time you open it. Inside a followed folder, rows show each item's
 type and size from the folder's listing, not its first line: that would be
 one more read per file on their pod.
 
-## Links that open signed in
+## Links, and who can open them
 
 A pod address opened in a browser tab is read by nobody in particular: the
 sign-in lives inside the app, not in a cookie the pod could see, so anything
-that is not public answers "Not logged in". So the backoffice gives two
-kinds of link instead:
+that is not public answers "Not logged in". So:
 
 - **Inside the app**, a link to something on your own pod opens it in Pods
   (your shared folder, on a collective's screen).
-- **To send someone**, each item's `···` menu has a link to this backoffice,
-  `…/?open=<address>`. Whoever opens it signs in if needed, then lands on
-  the item read with their WebID, a "Follow it" button beside it; on their
-  own pod, it opens in Pods. It survives the sign-in page the way an
-  invitation does, and pasted into "Follow an address" it follows the
-  address inside.
+- **To send someone**, each item's `···` menu has "Copy link": the item's own
+  address. Anyone can open it in a browser if the item is public. Otherwise,
+  the person you shared it with pastes it into "+ Add an address", in Pods.
+- **Older links to this backoffice**, `…/?open=<address>`, are no longer given
+  but keep opening. Whoever opens one signs in if needed, then lands on the
+  item read with their WebID, a "Follow it" button beside it; on their own pod,
+  it opens in Pods. Pasted into "+ Add an address", it follows the address
+  inside.
 
 On our provider, a raw pod address could also send a browser to the
 backoffice: that is the server's "default application", a provider
