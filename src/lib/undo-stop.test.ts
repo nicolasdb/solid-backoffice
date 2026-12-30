@@ -83,6 +83,31 @@ describe("Undo after Stop sharing", () => {
     expect(docs.has(ACL)).toBe(false);
   });
 
+  it("refuses when someone was removed above, though anyone may read there", async () => {
+    const above = (agents: string[]) =>
+      serializeAcl(POD, POD + ".acl", OWNER, { agents: agents.map((webId) => ({ webId, modes: ["read"] })), public: ["read"], authenticated: [] });
+    put(POD + ".acl", above([ANA]));
+    put(ACL, above([AGENT, ANA]));
+    const { plan, left } = await stop("follow");
+    put(POD + ".acl", above([]));
+    await expect(restoreRules(plan, OWNER, left)).rejects.toMatchObject(SINCE);
+    expect(docs.has(ACL)).toBe(false);
+  });
+
+  it("the folder above changed while Undo, or the stop, wrote: back to where it was", async () => {
+    const before = docs.get(ACL)!.text;
+    const plan = await stopPlan(NOTES, OWNER, POD, AGENT, []);
+    meanwhile = () => put(POD + ".acl", rules(POD, [ANA, "https://pod.example/eve#me"]));
+    await expect(stopSharingAs(plan, OWNER, "follow")).rejects.toMatchObject({ code: "conflict" });
+    expect(docs.get(ACL)!.text).toBe(before);
+
+    put(POD + ".acl", rules(POD, [ANA]));
+    const again = await stop("follow");
+    meanwhile = () => put(POD + ".acl", rules(POD, []));
+    await expect(restoreRules(again.plan, OWNER, again.left)).rejects.toMatchObject(SINCE);
+    expect(docs.has(ACL)).toBe(false);
+  });
+
   it.each(["keep", "follow"] as const)("%s: refuses a change made between its read and its write", async (choice) => {
     const { plan, left } = await stop(choice);
     meanwhile = () => put(ACL, rules(NOTES, []));

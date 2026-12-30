@@ -222,6 +222,46 @@ describe("Undo takes back only the stop", () => {
     expect(await open(folder)).toEqual([]);
   });
 
+  it("a person removed above stays out, though anyone may still read there", async () => {
+    const folder = await make([SHARED, [PUBLIC, "Read", "both"], PERSON], [[PUBLIC, "Read", "both"], [named(ana), "Read", "both"]]);
+    const plan = await stopPlan(folder, owner, pod, agent, []);
+    const left = await stopSharingAs(plan, owner, "follow");
+    await setAgentAccess(new URL("../", folder).href, owner, ana, []);
+    const after = await open(folder);
+    await expect(restoreRules(plan, owner, left)).rejects.toMatchObject(SINCE);
+    expect(await open(folder)).toEqual(after);
+  });
+
+  /** Runs `change` once, just before the write `method` of the folder's own rules reaches the server. */
+  const before = (method: string, folder: string, change: () => Promise<unknown>) => {
+    const signedIn = current.fetch;
+    current.fetch = async (input, init) => {
+      if (init?.method === method && String(input) === folder + ".acl") {
+        current.fetch = signedIn;
+        await change();
+      }
+      return signedIn(input, init);
+    };
+  };
+
+  it("a person removed above while Undo is at work stays out", async () => {
+    const folder = await make([SHARED, PERSON], [PERSON]);
+    const plan = await stopPlan(folder, owner, pod, agent, []);
+    const left = await stopSharingAs(plan, owner, "follow");
+    before("PUT", folder, () => setAgentAccess(new URL("../", folder).href, owner, ana, []));
+    await expect(restoreRules(plan, owner, left)).rejects.toMatchObject(SINCE);
+    expect(await open(folder)).toEqual([]);
+  });
+
+  it("a person let in above while the stop is at work does not get in", async () => {
+    const folder = await make([SHARED], []);
+    const was = await open(folder);
+    const plan = await stopPlan(folder, owner, pod, agent, []);
+    before("DELETE", folder, () => setAgentAccess(new URL("../", folder).href, owner, ana, ["read"]));
+    await expect(stopSharingAs(plan, owner, "follow")).rejects.toMatchObject({ status: 412 });
+    expect(await open(folder)).toEqual(was);
+  });
+
   it("rules made or deleted since are left as they are", async () => {
     const folder = await make([SHARED, PERSON]);
     const followed = await stopPlan(folder, owner, pod, agent, []);

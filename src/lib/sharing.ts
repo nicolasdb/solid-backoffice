@@ -23,7 +23,6 @@
  */
 import { changedMeanwhile, getAccess, noVersionTag, PRESETS, putRules, removeOwnRules, sameAcl, setAccess, type AccessRules, type AgentGrant, type Mode } from "./acl";
 import { effectiveAccess, followedBy, listFolder, parentOf } from "./files";
-import type { ConditionalError } from "./conditional";
 import { ensureContainer, exists } from "./pod";
 import { PROTECTED } from "./move";
 
@@ -238,12 +237,17 @@ function opensMore(before: Rules, next: Rules): boolean {
   );
 }
 
-/** The folder still follows what the plan said it would: the same folder above, nobody added or removed there. */
+/** The same people with the same modes, compared one by one: "anyone" must not hide a change to a person. */
+function sameRules(a: Rules, b: Rules): boolean {
+  const said = (r: Rules) => JSON.stringify([[...r.public].sort(), [...r.authenticated].sort(), r.agents.map((g) => [g.webId, ...[...g.modes].sort()].join(" ")).sort()]);
+  return said(a) === said(b);
+}
+
+/** The folder still follows what the plan said it would: the same folder above, with the same rules. */
 async function stillFollows(plan: StopPlan, owner: string): Promise<boolean> {
   const option = plan.options.find((o) => o.choice === "follow");
   const now = await followedBy(plan.folderUrl, owner, plan.podUrl);
-  if (!option || !now || now.from !== option.from || now.access.unknown.length) return false;
-  return !opensMore(option.rules, now.access) && !opensMore(now.access, option.rules);
+  return Boolean(option && now?.from === option.from && !now?.access.unknown.length && now && sameRules(option.rules, now.access));
 }
 
 /**
@@ -260,7 +264,11 @@ export async function stopSharingAs(plan: StopPlan, owner: string, choice: StopC
   if (choice === "follow") {
     if (!(await stillFollows(plan, owner))) throw changedMeanwhile(option.from ?? plan.folderUrl);
     await removeOwnRules(plan.folderUrl, plan.basedOn);
-    return null;
+    // No version tag covers two documents: changed above in between, the folder's own rules go back.
+    if (await stillFollows(plan, owner)) return null;
+    const now = await getAccess(plan.folderUrl, owner);
+    if (now.inherited && plan.turtle !== null) await putRules(plan.folderUrl, plan.turtle, now);
+    throw changedMeanwhile(option.from ?? plan.folderUrl);
   }
   return setAccess(plan.folderUrl, owner, option.rules, plan.basedOn);
 }
@@ -278,17 +286,18 @@ export async function restoreRules(plan: StopPlan, owner: string, left: string |
   try {
     await putRules(plan.folderUrl, plan.turtle, now);
   } catch (err) {
-    throw (err as ConditionalError).status === 412 ? changedSinceStop(plan.folderUrl) : err;
+    throw (err as { status?: number }).status === 412 ? changedSinceStop(plan.folderUrl) : err;
   }
+  if (left !== null || (await stillFollows(plan, owner))) return;
+  // Changed above while Undo wrote: it follows that folder again.
+  const written = await getAccess(plan.folderUrl, owner);
+  if (written.turtle === plan.turtle) await removeOwnRules(plan.folderUrl, written.etag);
+  throw changedSinceStop(plan.folderUrl);
 }
 
-function changedSinceStop(url: string): ConditionalError {
-  const err: ConditionalError = new Error(
-    `The access rules of ${url} changed after you stopped sharing. Undo could give access back to someone removed since, so nothing was changed.`
-  );
-  err.code = "conflict";
-  err.status = 412;
-  return err;
+function changedSinceStop(url: string): Error {
+  const message = `The access rules of ${url} changed after you stopped sharing. Undo could give access back to someone removed since, so nothing was changed.`;
+  return Object.assign(new Error(message), { code: "conflict", status: 412 });
 }
 
 /**
