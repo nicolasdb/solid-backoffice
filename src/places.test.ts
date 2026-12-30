@@ -990,6 +990,12 @@ describe("C6 — the technical rules, edited by hand", () => {
     await typeRaw(original.replace("acl:Read, acl:Write, acl:Control", "acl:Read, acl:Write"));
     expect(app.querySelector<HTMLButtonElement>("#raw-save")!.disabled).toBe(true);
     expect(app.querySelector(".checks-list")!.textContent).toMatch(/You would lose Control/);
+
+    const quoted = original.replace(/acl:agent <([^>]+)>/, 'acl:agent "$1"');
+    expect(quoted).not.toBe(original);
+    await typeRaw(quoted);
+    expect(app.querySelector<HTMLButtonElement>("#raw-save")!.disabled).toBe(true);
+    expect(app.querySelector(".checks-list")!.textContent).toMatch(/You would lose Control\. .*between < and >/);
   });
 
   it("writes nothing when the rules changed after they were opened", async () => {

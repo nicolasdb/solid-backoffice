@@ -10,7 +10,7 @@
  * Turtle and you keep Control, and the write is refused if anyone changed
  * the rules since they were opened (`saveRawAcl`).
  */
-import { checkRawAcl, presetOf, saveRawAcl, type AccessRules, type Mode } from "./lib/acl";
+import { checkRawAcl, howToKeepControl, presetOf, saveRawAcl, type AccessRules, type Mode } from "./lib/acl";
 import { nameOf } from "./lib/files";
 import { describePodError } from "./lib/pod";
 import { esc } from "./ui/patterns";
@@ -128,7 +128,7 @@ export function renderRules(draft: Draft, raw: RawEdit | null, env: RulesEnv, op
       }
       <div class="checks-list" role="status">
         ${line(!check.parseError, check.parseError ? `Not valid Turtle: ${esc(check.parseError)}` : "The rules read as valid Turtle")}
-        ${line(check.ownerKeepsControl, check.ownerKeepsControl ? `You keep Control of <code>${esc(nameOf(draft.url))}</code>` : "You would lose Control: name your WebID with acl:Control" + (draft.url.endsWith("/") ? " and acl:default" : ""))}
+        ${line(check.ownerKeepsControl, check.ownerKeepsControl ? `You keep Control of <code>${esc(nameOf(draft.url))}</code>` : `You would lose Control. ${esc(howToKeepControl(draft.url))}`)}
         ${line(true, `Saved only if nobody changed them since you opened them (${time(raw.openedAt)})`)}
       </div>
       ${raw.error ? `<p class="error" role="alert">${esc(raw.error)}</p>` : ""}
