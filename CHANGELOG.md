@@ -6,6 +6,10 @@ an instance pins it in `instance-template/.env`.
 
 ## Unreleased
 
+- **Who can access it**: an address written in quotes in hand-made rules lets
+  nobody in, but was shown as a person, or as "Anyone with the link". Saving
+  any change then really gave them access. Such rules are now left alone, like
+  the others the panel does not understand.
 - **Who can access it** takes a WebID typed without `https://`
   ("pod.example/ines/profile/card#me"). Nothing else is guessed: a name, an
   email address or another kind of address is still refused.
