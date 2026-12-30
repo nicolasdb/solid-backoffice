@@ -164,6 +164,8 @@ export function parseAcl(
     const modes = modeIris.map((iri) => IRI_MODE.get(iri));
 
     const understood =
+      // An address in quotes, a list or a blank node grants nothing on the server.
+      props.every((q) => q.object.termType === "NamedNode" || !(q.predicate.value.startsWith(ACL) || q.predicate.value === RDF_TYPE)) &&
       values("agentGroup").length === 0 &&
       values("origin").length === 0 &&
       values("accessToClass").length === 0 &&
