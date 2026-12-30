@@ -65,10 +65,9 @@ export interface AccessRules {
    */
   unknown: string[];
   /**
-   * Grants on a container that lacked `acl:default` — the universalAccess bug.
-   * They cover the folder but none of its contents. Saving re-emits them WITH
-   * `acl:default`, which widens them to what the grantor evidently meant; the
-   * UI should say so rather than do it silently.
+   * Grants on a container that lacked `acl:default` (universalAccess writes
+   * them so, and CSS a pod root's public Read). They cover the folder but none
+   * of its contents, and saving keeps them that way (`insideAfter`).
    */
   folderOnly: string[];
   /**
@@ -79,8 +78,13 @@ export interface AccessRules {
   inherits: Pick<AccessRules, "agents" | "public" | "authenticated">;
 }
 
+/** Rules to write. Without `inherits`, all of them reach a folder's contents too. */
+export type RulesToWrite = Pick<AccessRules, "agents" | "public" | "authenticated"> & Partial<Pick<AccessRules, "inherits">>;
+
 export interface ResourceAccess extends AccessRules {
   aclUrl: string;
+  /** Its own `.acl` as written; null without one, or when read for showing. */
+  turtle: string | null;
   /** No own `.acl`: the rules come from a parent. Not the same as "no access". */
   inherited: boolean;
   etag: string | null;
@@ -236,12 +240,15 @@ export function aclTarget(resourceUrl: string, aclUrl: string): string {
   return resourceUrl;
 }
 
-/** Writes the whole `.acl` document. Refuses invalid WebIDs (rule 4). */
+/**
+ * Writes the whole `.acl` document. Refuses invalid WebIDs (rule 4). Modes that
+ * `rules.inherits` leaves out get a block of their own, without `acl:default`.
+ */
 export function serializeAcl(
   resourceUrl: string,
   aclUrl: string,
   ownerWebId: string,
-  rules: Pick<AccessRules, "agents" | "public" | "authenticated">
+  rules: RulesToWrite
 ): string {
   for (const id of [ownerWebId, ...rules.agents.map((a) => a.webId)]) {
     if (!isValidWebId(id)) throw new Error(`Not a valid WebID: ${id}`);
@@ -251,15 +258,20 @@ export function serializeAcl(
   const modeList = (modes: Mode[]) =>
     sortModes(modes).map((m) => "acl:" + m[0].toUpperCase() + m.slice(1)).join(", ");
 
-  const block = (id: string, who: string, modes: Mode[]) =>
+  const block = (id: string, who: string, modes: Mode[], inside = isContainer) =>
     [
       `<#${id}>`,
       "    a acl:Authorization;",
       `    ${who};`,
       `    acl:accessTo <${target}>;`,
-      ...(isContainer ? [`    acl:default <${target}>;`] : []),
+      ...(inside ? [`    acl:default <${target}>;`] : []),
       `    acl:mode ${modeList(modes)}.`,
     ].join("\n");
+  const grant = (id: string, who: string, modes: Mode[], inside: Mode[] = modes) => {
+    const [reach, stay] = isContainer ? [modes.filter((m) => inside.includes(m)), modes.filter((m) => !inside.includes(m))] : [modes, []];
+    if (reach.length > 0) blocks.push(block(id, who, reach));
+    if (stay.length > 0) blocks.push(block(`${id}-folder-only`, who, stay, false));
+  };
 
   const blocks = [
     "@prefix acl: <http://www.w3.org/ns/auth/acl#>.\n@prefix foaf: <http://xmlns.com/foaf/0.1/>.",
@@ -268,14 +280,32 @@ export function serializeAcl(
   ];
   rules.agents
     .filter((a) => a.webId !== ownerWebId && a.modes.length > 0)
-    .forEach((a, i) => blocks.push(block(`grant${i}`, `acl:agent <${a.webId}>`, a.modes)));
-  if (rules.authenticated.length > 0) {
-    blocks.push(block("authenticated", "acl:agentClass acl:AuthenticatedAgent", rules.authenticated));
-  }
-  if (rules.public.length > 0) {
-    blocks.push(block("public", "acl:agentClass foaf:Agent", rules.public));
-  }
+    .forEach((a, i) => grant(`grant${i}`, `acl:agent <${a.webId}>`, a.modes, rules.inherits && modesOf(rules.inherits.agents, a.webId)));
+  grant("authenticated", "acl:agentClass acl:AuthenticatedAgent", rules.authenticated, rules.inherits?.authenticated);
+  grant("public", "acl:agentClass foaf:Agent", rules.public, rules.inherits?.public);
   return blocks.join("\n\n") + "\n";
+}
+
+function modesOf(agents: AgentGrant[], webId: string): Mode[] {
+  return agents.find((a) => a.webId === webId)?.modes ?? [];
+}
+
+/**
+ * What reaches a folder's contents once `next` replaces `current`: a mode
+ * someone had on the folder only stays on the folder only. A mode they did not
+ * have reaches inside too, and a named person given more gets all of it there.
+ */
+function insideAfter(current: AccessRules, next: RulesToWrite): AccessRules["inherits"] {
+  const stays = (now: Mode[], here: Mode[], inside: Mode[]) => now.filter((m) => !here.includes(m) || inside.includes(m));
+  return {
+    agents: next.agents.map(({ webId, modes }) => {
+      const here = modesOf(current.agents, webId);
+      const more = modes.some((m) => !here.includes(m));
+      return { webId, modes: more ? modes : stays(modes, here, modesOf(current.inherits.agents, webId)) };
+    }),
+    public: stays(next.public, current.public, current.inherits.public),
+    authenticated: stays(next.authenticated, current.authenticated, current.inherits.authenticated),
+  };
 }
 
 /**
@@ -318,10 +348,10 @@ export async function getAccess(resourceUrl: string, ownerWebId: string): Promis
   const aclUrl = await aclLocation(resourceUrl, true);
   try {
     const { text, etag } = await readWithEtag(aclUrl);
-    return { ...parseAcl(text, aclUrl, resourceUrl, ownerWebId), aclUrl, etag, inherited: false };
+    return { ...parseAcl(text, aclUrl, resourceUrl, ownerWebId), aclUrl, turtle: text, etag, inherited: false };
   } catch (err) {
     if ((err as ConditionalError).status === 404) {
-      return { ...emptyRules(), aclUrl, etag: null, inherited: true };
+      return { ...emptyRules(), aclUrl, turtle: null, etag: null, inherited: true };
     }
     throw err;
   }
@@ -334,14 +364,14 @@ export async function getAccess(resourceUrl: string, ownerWebId: string): Promis
 export async function readAccess(resourceUrl: string, ownerWebId: string): Promise<ResourceAccess> {
   const aclUrl = await aclLocation(resourceUrl);
   const res = await readTurtle(aclUrl);
-  if (res.status === 404) return { ...emptyRules(), aclUrl, etag: null, inherited: true };
+  if (res.status === 404) return { ...emptyRules(), aclUrl, turtle: null, etag: null, inherited: true };
   if (!res.ok) {
     const err = new Error(`Could not read ${aclUrl} (${res.status}).`) as ConditionalError;
     err.status = res.status;
     throw err;
   }
   const rules = parseAcl(await res.text(), aclUrl, resourceUrl, ownerWebId);
-  return { ...rules, aclUrl, etag: res.headers.get("etag"), inherited: false };
+  return { ...rules, aclUrl, turtle: null, etag: res.headers.get("etag"), inherited: false };
 }
 
 /**
@@ -391,7 +421,7 @@ export function presetOf(modes: Mode[]): keyof typeof PRESETS | null {
 }
 
 /** Someone changed the rules after the screen read them: nothing is written. */
-function changedMeanwhile(url: string): ConditionalError {
+export function changedMeanwhile(url: string): ConditionalError {
   const err = new Error(
     `The access rules of ${url} changed after this screen read them. Nothing was saved; they are shown again as they are now.`
   ) as ConditionalError;
@@ -414,7 +444,8 @@ export function noVersionTag(url: string): ConditionalError {
  * Writes the whole intended state of a resource's rules (the permissions
  * panel's Save), only if they are still what the screen showed: `basedOn` is
  * the ETag it read, `null` when the resource had no rules of its own. An
- * item without its own `.acl` gets one, which replaces inheritance.
+ * item without its own `.acl` gets one, which replaces inheritance. A grant
+ * on a folder that did not reach what is inside still does not (`insideAfter`).
  */
 export async function setAccess(
   resourceUrl: string,
@@ -435,10 +466,16 @@ export async function setAccess(
     agents: next.agents.map((a) => ({ webId: a.webId, modes: sortModes(a.modes) })),
     public: sortModes(next.public),
     authenticated: sortModes(next.authenticated),
+    inherits: insideAfter(current, next),
   });
+  await putRules(resourceUrl, body, current);
+}
+
+/** Writes an `.acl` as given, only if the item's rules are still `current`. */
+export async function putRules(resourceUrl: string, turtle: string, current: ResourceAccess): Promise<void> {
   try {
-    if (current.inherited) await createOnly(current.aclUrl, body);
-    else await writeIfMatch(current.aclUrl, body, current.etag);
+    if (current.inherited) await createOnly(current.aclUrl, turtle);
+    else await writeIfMatch(current.aclUrl, turtle, current.etag);
   } catch (err) {
     if ((err as ConditionalError).status === 412) throw changedMeanwhile(resourceUrl);
     throw err;
@@ -569,7 +606,8 @@ async function updateAccess(
           "silently delete it, so nothing was changed."
       );
     }
-    const body = serializeAcl(resourceUrl, current.aclUrl, ownerWebId, change(current));
+    const next = change(current);
+    const body = serializeAcl(resourceUrl, current.aclUrl, ownerWebId, { ...next, inherits: insideAfter(current, next) });
     try {
       if (current.inherited) {
         await createOnly(current.aclUrl, body);

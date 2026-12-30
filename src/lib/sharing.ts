@@ -13,14 +13,15 @@
  * - Stop sharing asks what the folder's rules become (`stopPlan`): kept as
  *   they are without that agent (the default; a folder shared with two
  *   collectives stays shared with the other one), the folder above's again
- *   (its own `.acl` deleted), or you and your agents only.
+ *   (its own `.acl` deleted), or you and your agents only. None of them, nor
+ *   Undo, opens anything to someone who could not open it before.
  * - Shared: whether the agent is named with Read, in its own rules or
  *   inherited ones. Public is not shared.
  *
  * One conditional write each, based on rules read fresh: nothing written
  * over a change made meanwhile.
  */
-import { getAccess, noVersionTag, PRESETS, removeOwnRules, setAccess, type AccessRules, type AgentGrant, type Mode } from "./acl";
+import { changedMeanwhile, getAccess, noVersionTag, PRESETS, putRules, removeOwnRules, setAccess, type AccessRules, type AgentGrant, type Mode } from "./acl";
 import { effectiveAccess, followedBy, listFolder, parentOf } from "./files";
 import { ensureContainer, exists } from "./pod";
 import { PROTECTED } from "./move";
@@ -187,6 +188,11 @@ export interface StopPlan {
   through: string | null;
   /** The rules now, the collective's agent included. */
   now: Rules;
+  /** Its own rules as written, for Undo; null without any. */
+  turtle: string | null;
+  /** The folder above, when following it would open something to someone new: that choice is not offered. */
+  wouldOpen: string | null;
+  podUrl: string;
   /** Each choice offered, with the rules it leaves. "keep" is always there. */
   options: { choice: StopChoice; rules: Rules; from?: string }[];
 }
@@ -195,7 +201,7 @@ export interface StopPlan {
  * Reads the folder's rules fresh and says what stopping may leave:
  * - keep: the same, without `agent`;
  * - follow: what the folder above passes on, when the folder has rules of
- *   its own (they are deleted);
+ *   its own (they are deleted), unless that lets in anyone new (`opensMore`);
  * - only: you and your agents, when anyone else would still be named.
  */
 export async function stopPlan(folderUrl: string, owner: string, podUrl: string, agent: string, delegates: string[]): Promise<StopPlan> {
@@ -203,18 +209,40 @@ export async function stopPlan(folderUrl: string, owner: string, podUrl: string,
   const followed = await followedBy(folderUrl, owner, podUrl);
   if (own.inherited) {
     const now = followed?.access ?? NOTHING;
-    return { folderUrl, own: false, basedOn: null, through: followed?.from ?? null, now, options: [{ choice: "keep", rules: now }] };
+    return { folderUrl, own: false, basedOn: null, through: followed?.from ?? null, now, turtle: null, wouldOpen: null, podUrl, options: [{ choice: "keep", rules: now }] };
   }
   const keep = withoutAgent(own, agent);
   const options: StopPlan["options"] = [{ choice: "keep", rules: keep }];
-  if (followed && !followed.access.unknown.length) {
+  // What it follows reaches the folder and what is inside alike: compared with the least of the two.
+  const wouldOpen = followed && opensMore(own.inherits, followed.access) ? followed.from : null;
+  if (followed && !followed.access.unknown.length && !wouldOpen) {
     const { agents, public: pub, authenticated } = followed.access;
     options.push({ choice: "follow", rules: { agents, public: pub, authenticated }, from: followed.from });
   }
   const yours = keep.agents.filter((a) => delegates.includes(a.webId));
   const others = keep.agents.length > yours.length || keep.public.length > 0 || keep.authenticated.length > 0;
   if (others) options.push({ choice: "only", rules: { agents: yours, public: [], authenticated: [] } });
-  return { folderUrl, own: true, basedOn: own.etag, through: null, now: { agents: own.agents, public: own.public, authenticated: own.authenticated }, options };
+  const now = { agents: own.agents, public: own.public, authenticated: own.authenticated };
+  return { folderUrl, own: true, basedOn: own.etag, through: null, now, turtle: own.turtle, wouldOpen, podUrl, options };
+}
+
+/** Whether `next` lets anyone do what `before` does not, a person counted among anyone and anyone signed in. */
+function opensMore(before: Rules, next: Rules): boolean {
+  const more = (modes: Mode[], had: Mode[]) => modes.some((m) => !had.includes(m) && !(m === "append" && had.includes("write")));
+  const signedIn = [...before.public, ...before.authenticated];
+  return (
+    more(next.public, before.public) ||
+    more(next.authenticated, signedIn) ||
+    next.agents.some((a) => more(a.modes, [...signedIn, ...(before.agents.find((b) => b.webId === a.webId)?.modes ?? [])]))
+  );
+}
+
+/** The folder still follows what the plan said it would: the same folder above, nobody added or removed there. */
+async function stillFollows(plan: StopPlan, owner: string): Promise<boolean> {
+  const option = plan.options.find((o) => o.choice === "follow");
+  const now = await followedBy(plan.folderUrl, owner, plan.podUrl);
+  if (!option || !now || now.from !== option.from || now.access.unknown.length) return false;
+  return !opensMore(option.rules, now.access) && !opensMore(now.access, option.rules);
 }
 
 /**
@@ -227,15 +255,17 @@ export async function stopSharingAs(plan: StopPlan, owner: string, choice: StopC
   if (!plan.basedOn) throw noVersionTag(plan.folderUrl);
   const option = plan.options.find((o) => o.choice === choice);
   if (!option) throw new Error("That choice is not offered for this folder.");
-  if (choice === "follow") return removeOwnRules(plan.folderUrl, plan.basedOn);
+  if (choice === "follow") {
+    if (!(await stillFollows(plan, owner))) throw changedMeanwhile(option.from ?? plan.folderUrl);
+    return removeOwnRules(plan.folderUrl, plan.basedOn);
+  }
   await setAccess(plan.folderUrl, owner, option.rules, plan.basedOn);
 }
 
-/** Puts the folder's own rules back as the plan read them (the toast's Undo). */
+/** Puts the folder's own rules back as they were written (the toast's Undo). */
 export async function restoreRules(plan: StopPlan, owner: string): Promise<void> {
-  if (!plan.own) return;
-  const own = await getAccess(plan.folderUrl, owner);
-  await setAccess(plan.folderUrl, owner, plan.now, own.inherited ? null : own.etag);
+  if (!plan.own || plan.turtle === null) return;
+  await putRules(plan.folderUrl, plan.turtle, await getAccess(plan.folderUrl, owner));
 }
 
 /**

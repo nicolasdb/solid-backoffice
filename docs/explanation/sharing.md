@@ -103,8 +103,13 @@ Nothing already collected is ever removed, by either side.
     agents and anyone else the folder names keep their access.
   - *Follow the folder above again*: the folder's own `.acl` is deleted,
     so it follows what the folder above passes on. Offered when it has
-    rules of its own.
+    rules of its own, and only if the folder above lets in nobody new: when
+    it would, the screen says why it is not offered. Pods still can do it.
   - *Only you and your agents*: offered while anyone else is still named.
+
+  No choice, nor its Undo, opens anything to someone who could not open it
+  before. A rule that covers the folder but not what is inside (`acl:accessTo`
+  without `acl:default`, common from other apps) stays that way.
 
   The screen says when another collective would lose the folder too, and
   when the collective could still read it through the folder above. A

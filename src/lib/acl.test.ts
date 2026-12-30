@@ -259,6 +259,45 @@ describe("getAccess / setAgentAccess against a stubbed server", () => {
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 
+  const ANA = "https://pod.example/ana/profile/card#me";
+  const on = (who: string, where: string, mode: string) => `[] a acl:Authorization; ${who}; ${where}; acl:mode ${mode}.\n`;
+  const HERE = "acl:accessTo <./>";
+  const BOTH = "acl:accessTo <./>; acl:default <./>";
+  const MIXED =
+    "@prefix acl: <http://www.w3.org/ns/auth/acl#>. @prefix foaf: <http://xmlns.com/foaf/0.1/>.\n" +
+    on("acl:agentClass foaf:Agent", HERE, "acl:Read") +
+    on("acl:agentClass acl:AuthenticatedAgent", HERE, "acl:Append") +
+    on(`acl:agent <${ANA}>`, BOTH, "acl:Read") +
+    on(`acl:agent <${ANA}>`, HERE, "acl:Write");
+
+  /** What is written over MIXED, read again. */
+  async function written(write: () => Promise<unknown>) {
+    mockFetch
+      .mockResolvedValueOnce(response(200, "", { link: '<.acl>; rel="acl"' }))
+      .mockResolvedValueOnce(response(200, MIXED, { etag: '"v1"' }))
+      .mockResolvedValueOnce(response(205));
+    await write();
+    return parseAcl(mockFetch.mock.calls[2][1].body, FOLDER_ACL, FOLDER, OWNER);
+  }
+
+  it("keeps on the folder only what was on the folder only, for every reader", async () => {
+    const next = { agents: [{ webId: ANA, modes: ["read" as const, "write" as const] }, { webId: AGENT, modes: ["read" as const] }], public: ["read" as const], authenticated: ["append" as const] };
+    const expected = { agents: [{ webId: ANA, modes: ["read"] }, { webId: AGENT, modes: ["read"] }], public: [], authenticated: [] };
+    const saved = await written(() => setAccess(FOLDER, OWNER, next, '"v1"'));
+    expect(saved).toMatchObject(next);
+    expect(saved.inherits).toEqual(expected);
+    mockFetch.mockReset();
+    const added = await written(() => setAgentAccess(FOLDER, OWNER, AGENT, ["read"]));
+    expect(added).toMatchObject(next);
+    expect(added.inherits).toEqual(expected);
+  });
+
+  it("a mode given now reaches inside; the one that was on the folder only is not taken along", async () => {
+    const saved = await written(() => setAccess(FOLDER, OWNER, { agents: [], public: ["read", "append"], authenticated: [] }, '"v1"'));
+    expect(saved.public).toEqual(["read", "append"]);
+    expect(saved.inherits.public).toEqual(["append"]);
+  });
+
   it("re-reads and retries once when the .acl moved underneath (412)", async () => {
     const v1 = serializeAcl(FOLDER, FOLDER_ACL, OWNER, { agents: [], public: [], authenticated: [] });
     mockFetch

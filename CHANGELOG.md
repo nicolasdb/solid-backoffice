@@ -6,6 +6,16 @@ an instance pins it in `instance-template/.env`.
 
 ## Unreleased
 
+- **Files inside a folder could be opened to everyone by a change to the folder's
+  rules.** A rule can cover a folder without what is inside it: a pod's own
+  public address is like that, and so are rules some other apps write. Every
+  save wrote such rules again as covering everything inside. So stopping a
+  share, its Undo, sharing, moving the folder, or naming one more person in
+  "Who can access it" could let anyone read closed files. Rules now keep what
+  they covered. If you changed who can access your pod itself, or a folder like
+  this, with an earlier version, check it in "Who can access it".
+- **Stop sharing** no longer offers "Follow the folder above again" when that
+  would let in someone new, and says why.
 - **Stop sharing** said it had worked, and changed nothing, when the server sent
   the folder's rules without a version tag (ETag). It now refuses and says why:
   without the tag, saving could erase someone else's change. "Inherit from

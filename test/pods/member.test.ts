@@ -194,10 +194,10 @@ describe("a member sets themselves up (slice A)", () => {
     const folder = parent + "story/";
     const mine = cast.ines.webId;
     const root = await getAccess(neil.pod, neil.webId);
-    // Put back as it was, byte for byte: setAccess would re-emit the root's
-    // public Read WITH acl:default, and the whole pod would turn public.
     const original = await (await current.fetch(root.aclUrl)).text();
-    await setAccess(neil.pod, neil.webId, { ...root, public: ["read"] }, root.etag); // public all the way down
+    // The root's public Read is the root's only, and saving keeps it so: taken out, then given again, it reaches everything.
+    await setAccess(neil.pod, neil.webId, { ...root, public: [] }, root.etag);
+    await setAccess(neil.pod, neil.webId, { ...root, public: ["read"] }, (await getAccess(neil.pod, neil.webId)).etag);
     const anon = async (url: string) => (await fetch(url)).status;
     try {
       await shareFolder(folder, neil.webId, neil.pod, cast.hsagent.webId, [mine]);

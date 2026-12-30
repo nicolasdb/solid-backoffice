@@ -302,7 +302,7 @@ export function renderAccess(draft: Draft | null, env: AccessEnv, loadError: str
              <p class="meta">This fills in one WebID; it does not share with the collective. Someone who leaves keeps access until you remove them, and new members get none.</p>`
           : ""
       }
-      ${!inherit && draft.folderOnly ? `<p class="meta is-warn">Some grants here cover the folder but nothing inside it. Saving makes them cover what is inside too.</p>` : ""}
+      ${!inherit && draft.folderOnly ? `<p class="meta is-warn">Some grants here cover the folder but nothing inside it. They stay that way when you save, except for a person you give more.</p>` : ""}
       ${!inherit && !draft.own ? `<p class="meta">Saving gives this ${kind} rules of its own, starting from ${esc(parentName)}'s. It stops following ${esc(parentName)}: later changes there will not reach it.</p>` : ""}
       ${draft.error ? `<p class="error" role="alert">${esc(draft.error)}</p>` : ""}
       ${locked ? "" : `<div class="actions"><button type="submit" class="small" id="access-save"${draft.dirty ? "" : " disabled"}>Save</button><button type="button" class="ghost small" id="access-cancel"${draft.dirty ? "" : " disabled"}>Cancel</button></div>`}

@@ -668,8 +668,20 @@ describe("slice A — the member's side of the handshake", () => {
     const keep = app.querySelectorAll(".stop-option")[0].textContent!;
     expect(keep).toContain("It stays public");
     expect(keep).toContain("no longer shared with HyperScope");
+    expect(app.querySelector("#stop-panel-0")!.textContent).not.toContain("is not offered");
     await click(app, "#stop-go-0");
     expect(calls).toEqual([`stop ${POD}shared/MoM/ keep`, "choose null", "inbox Undo"]);
+  });
+
+  it("says why following the folder above is not offered, when it would let in someone new", async () => {
+    profile.memberOf = [COLLECTIVE.group];
+    listed = true;
+    choices = { [COLLECTIVE.group]: POD + "shared/MoM/" };
+    agentGrants = [{ webId: COLLECTIVE.agent, modes: ["read"] }];
+    plan.wouldOpen = POD + "shared/";
+    const app = await render(tab(COLLECTIVE));
+    await click(app, "#unpublish-0");
+    expect(app.querySelector("#stop-panel-0")!.textContent).toMatch(/Following the folder above again \(shared\/\) is not offered: it would let in someone/);
   });
 
   it("shows the collective's refusal from your own inbox, with its reason; asking again drops the old answer first", async () => {

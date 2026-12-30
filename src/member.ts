@@ -212,6 +212,10 @@ export function renderStopPanel(plan: StopPlan, i: number, view: CollectiveView,
         </label>`;
     })
     .join("");
+  const above = plan.wouldOpen ? esc(pathOf(plan.wouldOpen, ctx.podUrl) || "your pod") : "";
+  const notOffered = above
+    ? `<p class="meta">Following the folder above again (<code>${above}</code>) is not offered: it would let in someone who cannot open everything here now. You can still choose it in Pods.</p>`
+    : "";
   const still = alsoSharedWith.length ? `<p class="meta">Still shared with ${alsoSharedWith.map((c) => esc(c.name)).join(" and ")}.</p>` : "";
   return `
     <form class="stack" id="stop-form-${i}">
@@ -219,6 +223,7 @@ export function renderStopPanel(plan: StopPlan, i: number, view: CollectiveView,
         <legend>Stop sharing <code>${esc(path)}</code> with ${name}. After this, who can open the folder?</legend>
         ${options}
       </fieldset>
+      ${notOffered}
       ${still}
       <p class="meta">Copies ${name} already made stay.</p>
       <p class="actions">
