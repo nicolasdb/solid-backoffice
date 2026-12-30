@@ -527,9 +527,9 @@ test("saving and reading, as a person", async () => {
   await run.check(
     {
       page: tab1,
-      expected: `The ··· menu of ${FOLDER}/ copies its address with Copy link, and the address pastes into "+ Add an address".`,
-      cause: "Copying failed (a message then shows the address instead), or the form did not open or was redrawn while in use.",
-      files: ["src/places.ts (renderMenu, copyLink, bindFollowing)", "src/steps.ts (bindCopy)", "src/following-view.ts"],
+      expected: `The ··· menu of ${FOLDER}/ copies its address with Copy link and says only she can open it, and the address pastes into "+ Add an address".`,
+      cause: "Copying failed (a message then shows the address instead), the folder's rules were not read or not understood, or the form did not open or was redrawn while in use.",
+      files: ["src/places.ts (renderMenu, copyItemLink, bindFollowing)", "src/who-opens.ts", "src/steps.ts (copyText)", "src/following-view.ts"],
     },
     async () => {
       await crumbs(tab1).getByRole("link", { name: "My pod" }).click();
@@ -537,9 +537,12 @@ test("saving and reading, as a person", async () => {
       const menu = tab1.getByRole("dialog", { name: `${FOLDER}/` });
       await expect(button(menu, "Change who can access it")).toBeEnabled();
       await run.screen(tab1, "folder-menu", "She wants the address of her garden folder, and opens the menu on its row.");
-      await pressForMessage(tab1, menu.getByRole("button", { name: "Copy link", exact: true }), "Link copied. A browser opens it only if it is public.");
+      await expect(menu.getByText("Link copied.")).toHaveCount(0);
+      await button(menu, "Copy link").click();
+      await expect(menu.getByText("Link copied. Only you can open this.", { exact: true })).toBeVisible();
+      await expect(button(menu, "Add a person")).toBeVisible();
+      await expect(button(menu, "Make it public")).toBeVisible();
       await run.screen(tab1, "address-copied", "She pressed Copy link.");
-      await closeMessage(tab1);
       await button(menu, "Close").click();
       await side(tab1).getByRole("link", { name: "+ Add an address" }).click();
       const field = tab1.getByLabel("Address someone shared with you");

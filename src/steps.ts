@@ -93,26 +93,31 @@ export function copyable(text: string, copied: string, shown?: string, saysCopy 
 /** The longest a timer can wait (24 days): the message stays until it is dismissed. */
 const UNTIL_DISMISSED = 2 ** 31 - 1;
 
+/** Copies `text`. When the browser refuses, shows it to copy by hand, and answers false. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // No clipboard (permission, insecure context): show it to copy by hand.
+    const words = "Not copied. Select this and copy it: ";
+    toast(words + text, { durationMs: UNTIL_DISMISSED });
+    // Apart from the words, so a click or a tap selects it alone, and whole.
+    const alone = document.createElement("span");
+    alone.className = "toast-copy";
+    alone.textContent = text;
+    alone.addEventListener("click", () => getSelection()?.selectAllChildren(alone));
+    document.querySelector(".toast-message")?.replaceChildren(words, alone);
+    return false;
+  }
+}
+
 /** Wires every copyable inside `root`. */
 export function bindCopy(root: HTMLElement): void {
   root.querySelectorAll<HTMLButtonElement>("[data-copy]:not([data-copy-bound])").forEach((button) => {
     button.dataset.copyBound = "";
     button.addEventListener("click", async () => {
-      const text = button.dataset.copy!;
-      try {
-        await navigator.clipboard.writeText(text);
-        toast(button.dataset.copied ?? "Copied.");
-      } catch {
-        // No clipboard (permission, insecure context): show it to copy by hand.
-        const words = "Not copied. Select this and copy it: ";
-        toast(words + text, { durationMs: UNTIL_DISMISSED });
-        // Apart from the words, so a click or a tap selects it alone, and whole.
-        const alone = document.createElement("span");
-        alone.className = "toast-copy";
-        alone.textContent = text;
-        alone.addEventListener("click", () => getSelection()?.selectAllChildren(alone));
-        document.querySelector(".toast-message")?.replaceChildren(words, alone);
-      }
+      if (await copyText(button.dataset.copy!)) toast(button.dataset.copied ?? "Copied.");
     });
   });
 }

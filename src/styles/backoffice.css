@@ -933,6 +933,9 @@ a.button-link:hover { background: var(--surface-recessed); }
 
 .menu-sec.menu-copy { flex-direction: row; align-items: center; gap: var(--space-2); border-bottom: 0; padding-bottom: 0; }
 .menu-sec.menu-copy > button { margin-top: 0; }
+/* Under it once pressed: who can open the item, and what to do about it. */
+.asked-choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+#menu-who { display: flex; flex-direction: column; gap: var(--space-1); }
 
 /* Goes somewhere, so a link; sits among buttons, so drawn as a ghost button. */
 a.button-ghost {

@@ -42,10 +42,23 @@ that is not public answers "Not logged in". So:
 - **To send someone**, each item's `···` menu has "Copy link": the item's own
   address. Anyone can open it in a browser if the item is public. Otherwise,
   the person you shared it with pastes it into "+ Add an address", in Pods.
+  The copy itself shares nothing, so the menu then says who can open the item,
+  from its rules as they are at that moment, inherited ones included. It names
+  only those who may read: someone who may only add or write is not counted.
+  When a rule is one the app does not understand (a group, an app), or the
+  rules may not be read, it says it cannot tell rather than guess. "Add a
+  person" and "Make it public" open the access panel, where nothing changes
+  before Save; "Copy a message to send" gives a text to paste, and the app
+  sends nothing.
 - **Older links to this backoffice**, `…/?open=<address>`, are no longer given
-  but keep opening. Whoever opens one signs in if needed, then lands on the
+  but keep opening. Whoever opens one signs in if needed, on a form that offers
+  this backoffice's own server in one click or another one to type, and no
+  account to create: without one, the person to ask is the sender. (An
+  invitation to a collective, `?collective=`, wins over it.) They land on the
   item read with their WebID, a "Follow it" button beside it; on their own pod,
-  it opens in Pods. Pasted into "+ Add an address", it follows the address
+  it opens in Pods. When their account may not read it, the page says so in the
+  same words for a forbidden and a missing item, so it reveals neither, and
+  offers to sign in with another account. Pasted into "+ Add an address", it follows the address
   inside.
 
 On our provider, a raw pod address could also send a browser to the
@@ -55,7 +68,8 @@ setting ([slices, D](../slices.md#d--provider-layer-shown-only-on-our-provider))
 ## When the source moves
 
 You follow an address, not a document. If its owner renames or moves it,
-the address answers 404 and the entry says "cannot be read now"; it stays
+the address answers 404 and the entry says "cannot be read now", its page "This
+account may not open it"; it stays
 in your list with what you last saw, until you unfollow it. Solid has no
 redirect for a moved resource, and the owner's pod does not know who
 follows it. Today someone has to send you the new address; the owner

@@ -533,8 +533,8 @@ the provider, a real browser, a phone, both themes.
 3. Open the followed folder: **Read only**, the note about their access
    log, no New / Upload / Rename. Open a file inside: its preview, and
    Download.
-4. Ask its owner to remove your access, then open it: "This cannot be read
-   now"; the list says "Not readable since …" and keeps it.
+4. Ask its owner to remove your access, then open it: "This account may not
+   open it", and "It stays in your list"; the list says "Not readable since …" and keeps it.
 5. **Favourite**, then sort by "Favourites first". **Unfollow**, then Undo
    from the message: it is back.
 6. In a private window as someone else, `settings/following.ttl` answers
@@ -543,14 +543,26 @@ the provider, a real browser, a phone, both themes.
    folder's link opens it in Pods, not the raw pod page. In Pods, a
    folder's `···` menu shows one "Copy link ⧉" between the actions and
    "Who can access it", on every item; its tooltip shows the address
-   whole. It copies the pod address itself, and says that a browser opens
-   it only if it is public. With the clipboard refused (the browser's site
+   whole. It copies the pod address itself, and says under it who can open
+   it. Compare with the truth, as another account and in a private window,
+   for an item only you read, one shared with a person, one in a folder
+   shared with an agent, and a public one. **Add a person** opens the panel
+   ready to type; **Make it public** picks "Anyone with the link" and waits
+   for Save: close it, and the item is still private. **Copy a message to
+   send**, and paste it somewhere. With the clipboard refused (the browser's site
    settings), it says "Not copied" and shows the address until you
    dismiss it.
    **Links sent before**: give the folder to someone by name, and write
    `<this app>/?open=<the folder's address>` yourself. In a private window,
-   open it: the landing, sign in as that person, and you land on the folder
-   read with their WebID, "Follow it" beside it. Open the same link as
+   open it: "Sign in to open what was shared with you" comes first, with no
+   account to create. Press **Continue with** your server, sign in as that
+   person, and you land on the folder read with their WebID, "Follow it"
+   beside it. Again in a new private window through **My account is on
+   another server**. Sign in as someone it is not shared with: "This account
+   may not open it", no "Follow it", the same page for an address that does
+   not exist; **Sign in with another account** keeps the folder waiting.
+   Add `&collective=<a collective's address>` to the link: the invitation's
+   page, as before. Open the same link as
    yourself: it opens in Pods. Paste it into "+ Add an address": the folder
    is followed.
 8. **A list that cannot be read** (#80, #87). Follow a folder whose name
