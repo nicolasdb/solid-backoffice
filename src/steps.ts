@@ -83,11 +83,15 @@ const COPY_ICON = `<svg class="copy-icon" viewBox="0 0 16 16" aria-hidden="true"
 /**
  * Text that copies itself when clicked. `shown` is what is on screen when it
  * is shorter than what is copied (a WebID shown as ".../neil/profile/card#me").
+ * `saysCopy`: what is shown already says so ("Copy link"), and is the whole name.
  */
-export function copyable(text: string, copied: string, shown?: string): string {
+export function copyable(text: string, copied: string, shown?: string, saysCopy = false): string {
   const face = shown === undefined ? `<code>${esc(text)}</code>` : `<span class="meta">${esc(shown)}</span>`;
-  return `<button type="button" class="copyable" data-copy="${esc(text)}" data-copied="${esc(copied)}" title="Copy ${esc(text)}">${face}${COPY_ICON}<span class="visually-hidden">Copy</span></button>`;
+  return `<button type="button" class="copyable" data-copy="${esc(text)}" data-copied="${esc(copied)}" title="Copy ${esc(text)}">${face}${COPY_ICON}${saysCopy ? "" : `<span class="visually-hidden">Copy</span>`}</button>`;
 }
+
+/** The longest a timer can wait (24 days): the message stays until it is dismissed. */
+const UNTIL_DISMISSED = 2 ** 31 - 1;
 
 /** Wires every copyable inside `root`. */
 export function bindCopy(root: HTMLElement): void {
@@ -100,7 +104,14 @@ export function bindCopy(root: HTMLElement): void {
         toast(button.dataset.copied ?? "Copied.");
       } catch {
         // No clipboard (permission, insecure context): show it to copy by hand.
-        toast(`Copy this: ${text}`);
+        const words = "Not copied. Select this and copy it: ";
+        toast(words + text, { durationMs: UNTIL_DISMISSED });
+        // Apart from the words, so a click or a tap selects it alone, and whole.
+        const alone = document.createElement("span");
+        alone.className = "toast-copy";
+        alone.textContent = text;
+        alone.addEventListener("click", () => getSelection()?.selectAllChildren(alone));
+        document.querySelector(".toast-message")?.replaceChildren(words, alone);
       }
     });
   });

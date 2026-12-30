@@ -8,29 +8,30 @@
 import { parseRoute, routeHref, type Route } from "./router";
 
 /**
- * A link to this backoffice carrying one address: `…/?collective=<address>`
- * (an invitation) or `…/?open=<address>` (something shared with you).
+ * An invitation: a link to this backoffice carrying a collective's address,
+ * `…/?collective=<address>`.
  * ":" and "/" are allowed as they are in a query (RFC 3986), so the address
  * stays readable; only what would break the link (&, #, +, ?, spaces) is
  * encoded. searchParams.get reads both forms back the same. `base` is
  * another backoffice's address (a collective's own provider's), else this one.
  */
-export function appLink(param: "collective" | "open", address: string, base?: string | null): string {
+export function appLink(address: string, base?: string | null): string {
   const url = new URL(base || window.location.href);
   url.search = "";
   url.hash = "";
-  return `${url.href}?${param}=${encodeURIComponent(address).replace(/%3A/gi, ":").replace(/%2F/gi, "/")}`;
+  return `${url.href}?collective=${encodeURIComponent(address).replace(/%3A/gi, ":").replace(/%2F/gi, "/")}`;
 }
 
 /** A link as shown: the app's host, then the address's last two segments. */
-export function linkFace(link: string, param: "collective" | "open"): string {
+export function linkFace(link: string): string {
   const url = new URL(link);
-  const tail = new URL(url.searchParams.get(param) ?? url.href).pathname.split("/").filter(Boolean).slice(-2).join("/");
-  return `${url.host}/?${param}=…/${tail}`;
+  const tail = new URL(url.searchParams.get("collective") ?? url.href).pathname.split("/").filter(Boolean).slice(-2).join("/");
+  return `${url.host}/?collective=…/${tail}`;
 }
 
 /**
- * An invitation is a link: `…/?collective=<address>`; something shared, `…/?open=<address>`.
+ * An invitation is a link: `…/?collective=<address>`; something shared, `…/?open=<address>`
+ * (the app no longer gives any, but those already sent keep opening).
  * Call before anything else on startup.
  */
 const INVITE_KEY = "solid-backoffice.invite";
@@ -75,7 +76,7 @@ export function captureInvite(): void {
   captureRoute();
 }
 
-/** What someone pastes to follow: an open link (its `?open=` is the address) or the address itself. */
+/** What someone pastes to follow: an open link already sent (its `?open=` is the address) or the address itself. */
 export function openFromInput(text: string): string {
   const trimmed = text.trim();
   try {

@@ -30,6 +30,7 @@ import {
   type Mode,
 } from "./lib/acl";
 import { followedBy, nameOf, parentOf, type Effective } from "./lib/files";
+import { withHttps } from "./lib/following";
 import { trimAddress, webIdName } from "./ui/address";
 import { readTurtle } from "./lib/read";
 import { describePodError } from "./lib/pod";
@@ -317,6 +318,13 @@ export interface AccessHooks {
   open(url: string): void;
 }
 
+/**
+ * An address typed without its scheme: a host with a dot (a name, or an IPv4
+ * address), maybe a port, then `/` or `#`. Anything else is left as typed, so
+ * "John.Smith" or "mailto:…" is refused rather than turned into an address.
+ */
+const BARE_ADDRESS = /^(?:(?:[\p{L}\p{N}_-]+\.)+\p{L}[\p{L}\p{N}-]+|\d+(?:\.\d+){3})(?::\d+)?[/#]\S*$/u;
+
 /** Wires the panel's controls to `draft`. */
 export function bindAccess(root: HTMLElement, draft: Draft, env: AccessEnv, hooks: AccessHooks): void {
   const touch = () => {
@@ -352,7 +360,8 @@ export function bindAccess(root: HTMLElement, draft: Draft, env: AccessEnv, hook
     })
   );
   const add = (webId: string) => {
-    const value = webId.trim();
+    const typed = webId.trim();
+    const value = BARE_ADDRESS.test(typed) ? withHttps(typed) : typed;
     if (!isValidWebId(value)) {
       draft.error = "That is not a WebID: it starts with https:// and usually ends with #me.";
     } else if (value === env.webId) {

@@ -152,7 +152,7 @@ screenshots, or `failure.md`, to `test/browser/output/`. Never use Playwright's
   `src/lib/move.ts` (C4) moves, renames and deletes, contents and rules
   included: copy, check, then delete (order pinned in `move.test.ts`);
   `src/item-actions.ts` is its part of the `···` menu, which also copies
-  "Link" (`?open=`, `src/invite.ts`) and "Raw" (the pod address). `src/lib/following.ts`
+  the item's own address ("Copy link"). `src/lib/following.ts`
   (C5) keeps what you follow in `settings/following.ttl`, so the list
   (`src/following-view.ts`) reads nothing from other pods.
   `src/raw-rules.ts` (C6) edits an item's own `.acl` by hand, desktop only:

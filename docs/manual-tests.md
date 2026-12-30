@@ -464,7 +464,8 @@ the provider, a real browser, a phone, both themes.
    Anyone with the link / Named people, as they are on the pod. Save and
    Cancel stay disabled until you change something. The same drawer opens
    for a file.
-2. Add a person by WebID, set them to **Can read**, Save. In a private
+2. Add a person by WebID, with or without its `https://`, set them to
+   **Can read**, Save. In a private
    window signed in as that person, the item opens; before, it did not.
    Switch them to **Can edit**, Save: the technical rules show Read,
    Append, Write, and never Control for them. WebIDs on your provider show
@@ -540,13 +541,18 @@ the provider, a real browser, a phone, both themes.
    403 (or 401 signed out).
 7. **Open links** (27 Sep 2026). On a collective's screen, the shared
    folder's link opens it in Pods, not the raw pod page. In Pods, a
-   folder's `···` menu shows "Link ⧉ · Raw ⧉" between the actions and
-   "Who can access it", on every item; each tooltip shows its address
-   whole. Raw copies the pod address itself. Copy Link. Give the
-   folder to someone by name. In a private window, open it: the landing,
-   sign in as that person, and you land on the folder read with their
-   WebID, "Follow it" beside it. Open the same link as yourself: it opens
-   in Pods. Paste it into "Follow an address": the folder is followed.
+   folder's `···` menu shows one "Copy link ⧉" between the actions and
+   "Who can access it", on every item; its tooltip shows the address
+   whole. It copies the pod address itself, and says that a browser opens
+   it only if it is public. With the clipboard refused (the browser's site
+   settings), it says "Not copied" and shows the address until you
+   dismiss it.
+   **Links sent before**: give the folder to someone by name, and write
+   `<this app>/?open=<the folder's address>` yourself. In a private window,
+   open it: the landing, sign in as that person, and you land on the folder
+   read with their WebID, "Follow it" beside it. Open the same link as
+   yourself: it opens in Pods. Paste it into "+ Add an address": the folder
+   is followed.
 8. **A list that cannot be read** (#80, #87). Follow a folder whose name
    has a space: it is kept as `%20`. In a test account's
    `settings/following.ttl`, put a `{` inside an address: the side list
@@ -1086,7 +1092,9 @@ backoffice.nicolasdb.eu (not at backoffice.syntonie.be), and a member account.
 2. Member side, "Sharing" picker: it lists no `profile/`, `settings/`,
    `inbox/`, `agents/`, nor `collective/` or anything under it. Your own
    folders are still there.
-3. Last option "New folder…": it asks a name under the list; "Share this
+3. Last option "New folder…": it asks a name under the list, and only
+   then: pick another folder and the name goes, pick "New folder…" again
+   and what you typed is back; "Share this
    folder" makes the folder (rules of its own: you and your agents) and
    shares it; the collective's inbox gets the announcement. A name with a
    slash, or `inbox`, is refused with a plain line.
@@ -1254,7 +1262,7 @@ a few minutes on the dev copy with a pod on https://pod.nicolasdb.eu/:
 1. Sign in, make a folder and a note in it, and save a line.
 2. Open the note in two tabs, save in one, then in the other: the second save
    is refused.
-3. Follow the folder (its `···` menu, **Raw**, then **+ Add an address**). With
+3. Follow the folder (its `···` menu, **Copy link**, then **+ Add an address**). With
    the Network tab open, reload, then click **My pod**, the folder, and
    **My pod** again: `following.ttl` answers 200, then 304, with no red line.
 4. Unfollow the folder and delete it.

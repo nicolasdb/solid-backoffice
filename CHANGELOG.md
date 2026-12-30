@@ -4,6 +4,27 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
+## Unreleased
+
+- **Who can access it** takes a WebID typed without `https://`
+  ("pod.example/ines/profile/card#me"). Nothing else is guessed: a name, an
+  email address or another kind of address is still refused.
+- **Sharing with a collective**: the name of the new folder is asked only when
+  "New folder…" is picked. It was always on screen, and could be taken for a
+  comment. Other parts of the app that should have been hidden now are: the
+  agents under a person's name until you open them, the "Stop sharing" button
+  while its question is open, the agent choices of the collective setup, and
+  members that do not match a search, on a phone.
+- **One "Copy link"** in an item's `···` menu, in place of "Link" and "Raw": it
+  copies the address of the file or folder itself. A browser opens it only if
+  it is public; someone you shared it with pastes it into "+ Add an address".
+  Links to the backoffice (`?open=`) that were already sent keep opening.
+- **A copy that fails says so**, on every copy button, and shows what to copy
+  by hand until you dismiss it. A click on the address selects it alone.
+- **On a phone, a long folder name no longer widens the page** of a collective
+  you can share with, or Pods. Messages, such as the one above, were off the
+  screen there.
+
 ## 0.7.0 — 2026-12-23
 
 - **Joining a collective by its name.** "Join a collective" also takes a name

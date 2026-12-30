@@ -226,16 +226,32 @@ describe("C1 — a folder of your pod", () => {
     // The actions come before who can access it: reading the rules never moves them.
     expect(menu.querySelector("[data-change=rename]")!.compareDocumentPosition(menu.querySelector(".access-chips")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(menu.querySelector(".is-apart [data-change=delete]")).toBeTruthy(); // set apart
-    // The link to send sits between the actions and who can access it: it opens here, signed in.
-    const [send, raw] = menu.querySelectorAll<HTMLElement>(".menu-copy [data-copy]");
-    expect(new URL(send.dataset.copy!).searchParams.get("open")).toBe(POD + "projects/drafts/");
-    expect(raw.dataset.copy).toBe(POD + "projects/drafts/"); // the address itself, for a program or anything public
-    expect(menu.querySelector(".menu-copy")!.textContent!.replace(/\s+/g, " ")).toMatch(/Link.*·.*Raw/);
-    expect(send.compareDocumentPosition(menu.querySelector(".access-chips")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // One link, between the actions and who can access it: the item's own address.
+    const links = menu.querySelectorAll<HTMLElement>("[data-copy]");
+    expect(links).toHaveLength(1);
+    expect(links[0].dataset.copy).toBe(POD + "projects/drafts/");
+    expect(links[0].textContent!.trim()).toBe("Copy link"); // its whole accessible name
+    expect(links[0].compareDocumentPosition(menu.querySelector(".access-chips")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(app.querySelector(".item-menu")).toBeNull();
     expect(document.activeElement!.getAttribute("data-menu")).toBe(POD + "projects/drafts/");
+  });
+
+  it("copies a file's own address, from the list and from the file opened", async () => {
+    let copied = "";
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t: string) => void (copied = t) }, configurable: true });
+    const file = POD + "projects/readme.md";
+    for (const path of ["projects/", "projects/readme.md"]) {
+      copied = "";
+      await mount(path);
+      await reading;
+      menuFor(file);
+      app.querySelector<HTMLButtonElement>(".menu-copy [data-copy]")!.click();
+      await settle();
+      expect(copied).toBe(file);
+      expect(document.querySelector(".toast-message")!.textContent).toBe("Link copied. A browser opens it only if it is public.");
+    }
   });
 
   it("names an agent by its own foaf:name, and by its document when it has none", async () => {
@@ -553,6 +569,42 @@ describe("C2 — who can access it: one panel for folders and files", () => {
     expect(writes).toHaveLength(0);
   });
 
+  const typeWebId = (value: string, how: "Add" | "Enter" = "Add") => {
+    const input = app.querySelector<HTMLInputElement>("#add-webid")!;
+    input.value = value;
+    if (how === "Add") app.querySelector<HTMLButtonElement>("#add-person")!.click();
+    else input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    return app.querySelector("#access .error")?.textContent ?? "";
+  };
+  const named = () => [...app.querySelectorAll<HTMLElement>("select[data-person]")].map((s) => s.dataset.person);
+
+  it.each(["Add", "Enter"] as const)("takes a WebID typed without https:// as https, with %s", async (how) => {
+    await panelFor("projects/drafts/");
+    expect(typeWebId(" pod.example/ines/profile/card#me ", how)).toBe("");
+    expect(typeWebId("localhost.example:3000/x#me", how)).toBe("");
+    expect(typeWebId("ines.example#me", how)).toBe("");
+    expect(typeWebId("pod.example/ines/", how)).toBe(""); // as typed: no profile/card#me guessed
+    const added = [INES, "https://localhost.example:3000/x#me", "https://ines.example#me", "https://pod.example/ines/"];
+    expect(named()).toEqual([AGENT, ...added]);
+    // The checks see the completed address: already listed, and yourself.
+    typeWebId("pod.example/ines/profile/card#me", how);
+    expect(named()).toEqual([AGENT, ...added]);
+    expect(typeWebId(WEBID.replace("https://", ""), how)).toMatch(/That is you/);
+    await save();
+    expect(writes[0].body).toContain(`acl:agent <${INES}>`);
+  });
+
+  it("takes http:// and https:// as typed, and refuses what is no address", async () => {
+    await panelFor("projects/drafts/");
+    expect(typeWebId("http://pod.example/a#me")).toBe("");
+    expect(typeWebId("https://pod.example/b#me")).toBe("");
+    const listed = [AGENT, "http://pod.example/a#me", "https://pod.example/b#me"];
+    for (const nonsense of ["", "hello", "John.Smith", "and/or", "1.5/2", "mailto:a@b.example", "a@b.example/x", "javascript:alert(1)", "javascript:a.b/x", "ftp://pod.example/x", "//pod.example/x", "/profile/card#me", "pod.example/a b"]) {
+      expect(typeWebId(nonsense), nonsense).toBe("That is not a WebID: it starts with https:// and usually ends with #me.");
+    }
+    expect(named()).toEqual(listed);
+  });
+
   it("writes nothing when the rules changed after the panel read them", async () => {
     await panelFor("projects/drafts/");
     choose('input[value="me"]');
@@ -832,6 +884,16 @@ ${entries}`;
     await until(() => writes.length && app.querySelectorAll(".fcard").length === 2);
     expect(writes[0]).toMatchObject({ method: "PUT", url: LIST, ifMatch: '"f1"' });
     expect(writes[0].body).toContain("Fablab guide");
+  });
+
+  it("takes the address out of an old open link pasted there", async () => {
+    await go({ name: "following" });
+    app.querySelector<HTMLButtonElement>("#follow-open")!.click();
+    app.querySelector<HTMLInputElement>("#follow-address")!.value = `https://backoffice.example/?open=${X}guide.md`;
+    app.querySelector<HTMLFormElement>("#follow-form")!.requestSubmit();
+    await until(() => writes.length && app.querySelectorAll(".fcard").length === 2);
+    expect(writes[0].body).toContain(`<${X}guide.md>`);
+    expect(writes[0].body).not.toContain("backoffice.example");
   });
 
   it("opens a followed folder read only, and says its owner may see the reads", async () => {

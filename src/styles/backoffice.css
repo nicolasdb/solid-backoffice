@@ -3,6 +3,12 @@
   kit's audit and both themes keep applying.
 */
 
+/* `hidden` hides, whatever `display` a class sets (.field, .actions, .stack,
+   .plain-list, .people, a table row on a phone): a class outweighs the
+   browser's own [hidden] rule. */
+[hidden] { display: none !important; }
+
+
 .step {
   display: flex;
   flex-direction: column;
@@ -299,6 +305,8 @@ solid-account { display: contents; }
 .you-grid,
 .member-grid {
   display: grid;
+  /* 0, not auto: a select is as wide as its longest option, and would widen the page on a phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-8);
   align-items: start;
 }
@@ -781,6 +789,11 @@ button.copyable {
 button.copyable code { overflow-wrap: anywhere; }
 button.copyable:hover code { color: var(--text-primary); }
 
+/* A copy that failed shows the address, or the lines, to copy by hand. */
+.toast { width: max-content; } /* up to its max-width: without it, half a phone's */
+.toast-message { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.toast-copy { -webkit-user-select: all; user-select: all; }
+
 .copy-icon {
   width: 14px;
   height: 14px;
@@ -836,6 +849,7 @@ button.copyable:hover .copy-icon { fill: var(--accent); }
 .places { position: relative; }
 .places-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* as .member-grid: the place picker's longest name */
   gap: var(--space-8);
   align-items: start;
 }

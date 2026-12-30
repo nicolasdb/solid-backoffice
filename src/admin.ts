@@ -360,12 +360,12 @@ function isLocal(): boolean {
 
 /** The link that opens a backoffice with the collective's invitation: the one its own provider names, else this one. */
 export function invitationLink(collective: Collective, base?: string | null): string {
-  return appLink("collective", collective.configUrl, base);
+  return appLink(collective.configUrl, base);
 }
 
 /** The invitation link as shown: the app's host, then the config's last two segments. */
 export function invitationFace(link: string): string {
-  return linkFace(link, "collective");
+  return linkFace(link);
 }
 
 /**
