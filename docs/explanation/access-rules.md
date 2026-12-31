@@ -83,8 +83,9 @@ The save finishes first.
 
 When everything was checked and nothing is open to them, there is no message.
 The app never changes these rules by itself: they may be on purpose. The
-message stays until you dismiss it, undo "Stop sharing" or sign out, and the
-look goes on when you open another screen. Another save inside the same folder,
+message stays until you dismiss it, undo "Stop sharing" or sign out, or until a
+new look finds nothing left to say. The look goes on when you open another
+screen. Another save inside the same folder,
 or moving, renaming or deleting something in it, looks again; an item moved out
 of the folder stays named until it is closed itself, even when the folder is
 deleted. Taking access away on another folder replaces the message; any other
@@ -100,7 +101,8 @@ at that moment, only you. The collective's agent and your own agents are added
 to them; when the rules that apply already let them in, nothing is written.
 Stopping takes the collective's agent out and leaves the rest, unless you
 choose otherwise: to follow the folder above again, which deletes the folder's
-own rules, or to keep only you and your agents.
+own rules, or to keep only you and your agents. If the agent reads through a
+folder above, stopping here does not close that.
 → [Sharing](sharing.md#folder)
 
 A file you set apart inside the shared folder keeps its own rules: if they
