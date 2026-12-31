@@ -1562,6 +1562,78 @@ describe("still open inside, after a save that takes access away", () => {
     expect(note()).toBeNull();
   });
 
+  /** public.md, named in the message, moved out to elsewhere/. */
+  async function movedOut(): Promise<string> {
+    await onlyMe();
+    await until(note);
+    const { movedStillOpen } = await import("./still-open-view");
+    const to = POD + "elsewhere/public.md";
+    pod[POD + "elsewhere/"] = { body: listing(["public.md"]), etag: '"e"' };
+    pod[to] = pod[POD + "projects/public.md"];
+    pod[to + ".acl"] = { body: byName("public.md", to), etag: '"out"' };
+    delete pod[POD + "projects/public.md"];
+    delete pod[POD + "projects/public.md.acl"];
+    pod[POD + "projects/"] = { body: listing(["drafts/"]), etag: '"p2"' };
+    await movedStillOpen(POD + "projects/public.md", to);
+    expect(listed()).toEqual(["public.md"]);
+    return to;
+  }
+
+  it("closing an item that was moved out looks again, and the message goes", async () => {
+    await movedOut();
+    app.querySelector<HTMLButtonElement>("[data-still]")!.click();
+    await until(() => app.querySelector("#access fieldset"));
+    expect(app.querySelector("#drawer-title")!.textContent).toBe("Who can access public.md");
+    choose('input[value="me"]');
+    writes.length = 0;
+    await save();
+    await until(() => !box()!.textContent!.trim());
+  });
+
+  it("deleting the closed folder keeps what was moved out of it, until that goes too", async () => {
+    const out = await movedOut();
+    const { movedStillOpen } = await import("./still-open-view");
+    for (const url of Object.keys(pod)) if (url.startsWith(POD + "projects/")) delete pod[url];
+    await movedStillOpen(POD + "projects/", null);
+    expect(listed()).toEqual(["public.md"]);
+    expect(note()!.textContent).not.toContain("Not everything could be checked");
+    await movedStillOpen(out, null);
+    expect(note()).toBeNull();
+  });
+
+  for (const how of ["panel", "technical rules"]) it(`signing out while a save is on its way: no error, no look (${how})`, async () => {
+    const errors: unknown[] = [];
+    const caught = (err: unknown) => void errors.push(err);
+    process.on("unhandledRejection", caught);
+    await panelFor("projects/");
+    if (how === "panel") {
+      choose('input[value="me"]');
+      held = (url) => url === POD + "projects/.acl";
+      app.querySelector<HTMLFormElement>("#access")!.requestSubmit();
+    } else {
+      app.querySelector<HTMLButtonElement>("#raw-edit")!.click();
+      const area = app.querySelector<HTMLTextAreaElement>("#raw-acl")!;
+      area.value = acl("./", true);
+      area.dispatchEvent(new Event("input"));
+      await vi.waitFor(() => expect(app.querySelector("#raw-save:not([disabled])")).not.toBeNull());
+      app.querySelector<HTMLButtonElement>("#raw-save")!.click();
+      held = (url) => url === POD + "projects/.acl";
+      app.querySelector<HTMLButtonElement>("#raw-save")!.click();
+    }
+    await until(() => waiting.length);
+    held = null; // the save alone is held
+    forgetPlaces(); // signed out
+    await mount(""); // the next account, before the answer
+    await reading;
+    requests.length = 0;
+    await finish();
+    process.off("unhandledRejection", caught);
+    expect(document.querySelector(".toast")!.textContent).toContain("Saved");
+    expect(errors).toEqual([]);
+    expect(requests.filter((r) => r.includes("public.md"))).toEqual([]);
+    expect(box()!.textContent!.trim()).toBe("");
+  });
+
   it("says that what a named folder holds may be open too", async () => {
     pod[POD + "projects/drafts/.acl"] = { body: acl("./", true, PUBLIC), etag: '"open"' };
     await onlyMe();

@@ -675,6 +675,32 @@ describe("slice A — the member's side of the handshake", () => {
     expect(calls).toEqual([`stop ${POD}notes/ follow`, "choose null", "inbox Undo"]);
   });
 
+  it("signing out while the sharing stops: nothing is looked at", async () => {
+    profile.memberOf = [COLLECTIVE.group];
+    listed = true;
+    choices = { [COLLECTIVE.group]: POD + "notes/" };
+    agentGrants = [{ webId: COLLECTIVE.agent, modes: ["read"] }];
+    vi.mocked(authFetch).mockImplementation(async (url) =>
+      String(url) === POD + "notes/"
+        ? new Response(`<> <http://www.w3.org/ns/ldp#contains> <plan.md>.`, { headers: { "Content-Type": "text/turtle" } })
+        : new Response(null, { status: 404 })
+    );
+    const app = await render(tab(COLLECTIVE));
+    await click(app, "#unpublish-0");
+    stillNamed = [{ webId: COLLECTIVE.agent, modes: ["read"] }]; // plan.md, as in the next test
+    app.querySelector<HTMLInputElement>('input[value="only"]')!.checked = true;
+    const { bindStillOpen, endStillOpen, stillOpenBox } = await import("./still-open-view");
+    app.querySelector<HTMLButtonElement>("#stop-go-0")!.click();
+    endStillOpen(); // signed out: what forgetPlaces calls, which this file replaces
+    await vi.waitFor(() => expect(calls).toContain("inbox Undo"));
+    expect(calls).toContain(`stop ${POD}notes/ only`);
+    await new Promise((done) => setTimeout(done, 200)); // longer than the next test's look takes
+    app.innerHTML = stillOpenBox(COLLECTIVE.configUrl);
+    bindStillOpen(() => {});
+    expect(app.querySelector("#still-open")!.innerHTML).toBe("");
+    vi.mocked(authFetch).mockReset();
+  });
+
   for (const then of ["undo", "open"]) it(`after stopping, says what inside still lets the agent in: ${then}`, async () => {
     profile.memberOf = [COLLECTIVE.group];
     listed = true;

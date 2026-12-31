@@ -63,7 +63,7 @@ The app never changes these rules by itself: they may be on purpose. The
 message stays until you dismiss it or sign out, and the look goes on when you
 open another screen. Another save inside the same folder, or moving, renaming or
 deleting something in it, looks again; an item moved out of the folder stays
-named. Taking access away on another folder replaces the message; any other save
+named until it is closed itself, even when the folder is deleted. Taking access away on another folder replaces the message; any other save
 there leaves it alone. Other ways of
 taking access away do not look inside yet: an agent's folders under You,
 deleting an agent, removing a member of a collective you run.

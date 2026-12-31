@@ -134,6 +134,15 @@ describe("what is still open inside", () => {
     expect(await look([[ANYONE, "Read"]], [], () => true, moved)).toEqual({ open: ["box/b.md: public read"], check: [], complete: true });
   });
 
+  it("the folder is deleted: only what was moved out of it is looked at, and that is complete", async () => {
+    const out = POD + "other/a.md";
+    pod[out + ".acl"] = acl(out, [ANYONE, "Read"]);
+    const change = { url: F, before: rules(F, [ANYONE, "Read"]), saved: rules(F), gone: true };
+    const found = await stillOpen([change], [{ from: F + "a.md", to: out }], ME, POD, () => true);
+    expect(found).toEqual({ open: [{ url: out, path: "a.md", who: [{ who: "public", modes: ["read"] }] }], check: [], complete: true });
+    expect(asked.filter((a) => a.includes(F))).toEqual([]);
+  });
+
   it("can edit became can read: every item with rules of its own that still lets them read or change", async () => {
     tree("read.md", "edit.md");
     own("read.md", [named(INES), "Read"]);

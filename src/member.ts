@@ -36,7 +36,7 @@ import { bindButton, run, stepProgress } from "./bind";
 import { answerLabel, answerPill, bindCopy, collectiveHead, copyable, INBOX_NOTE, stateLabel, statePill } from "./steps";
 import { trimAddress } from "./ui/address";
 import { renderNewsSection, unseenIds } from "./news-view";
-import { arriving, bindStillOpen, forgetStillOpen, lookInside, stillOpenBox } from "./still-open-view";
+import { arriving, bindStillOpen, forgetStillOpen, lookAfterSave, stillOpenBox } from "./still-open-view";
 import { parentOf } from "./lib/files";
 import type { CollectiveView, ViewContext } from "./onboarding";
 
@@ -471,6 +471,7 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
       form?.addEventListener("submit", (event) => {
         event.preventDefault();
         const choice = (new FormData(form).get(`stop-${i}`) as StopChoice | null) ?? "keep";
+        const lookInside = lookAfterSave();
         void run(form.querySelector<HTMLButtonElement>(`#stop-go-${i}`)!, async () => {
           // Revoke, then tell: the collective's "Shares" is read from these messages.
           // The rules, then forget the folder (your agents stop writing

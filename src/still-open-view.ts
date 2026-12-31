@@ -48,6 +48,19 @@ export function forgetStillOpen(): void {
   paint();
 }
 
+/** Replaced at sign-out: a save still on its way then has nobody to tell. */
+let signIn = {};
+export function endStillOpen(): void {
+  signIn = {};
+  forgetStillOpen();
+}
+
+/** `lookInside` for a save about to be made: it does nothing once that person signed out. */
+export function lookAfterSave(): typeof lookInside {
+  const mine = signIn;
+  return async (...args) => (mine === signIn ? lookInside(...args) : undefined);
+}
+
 const host = () => document.querySelector<HTMLElement>("#still-open");
 
 /** The place of the message on a screen; `bindStillOpen` fills it. */
@@ -77,20 +90,23 @@ function paint(): void {
 export async function movedStillOpen(from: string, to: string | null): Promise<void> {
   const last = running ?? note;
   if (!last) return;
-  const folder = last.changes[0].url;
-  if (![folder, ...last.moved.map((m) => m.to)].some((u) => isIn(from, u) || isIn(u, from))) return;
-  const whole = isIn(folder, from);
-  if (whole && !to) return forgetStillOpen();
+  const { url: folder, gone } = last.changes[0];
+  if (![...(gone ? [] : [folder]), ...last.moved.map((m) => m.to)].some((u) => isIn(from, u) || isIn(u, from))) return;
+  const whole = !gone && isIn(folder, from);
   const at = (url: string) => (to && isIn(url, from) ? to + url.slice(from.length) : url);
   const moved = last.moved.filter((m) => to || !isIn(m.to, from)).map((m) => ({ from: whole ? at(m.from) : m.from, to: at(m.to) }));
+  if (!to && !moved.length && (whole || gone)) return forgetStillOpen();
   if (to && !whole && !last.moved.some((m) => m.to === from)) moved.push({ from, to });
-  await look({ ...last, changes: last.changes.map((c) => ({ ...c, url: at(c.url) })), moved, found: null });
+  const changes = last.changes.map((c) => (c.gone ? c : { ...c, url: at(c.url), gone: !to && isIn(c.url, from) }));
+  await look({ ...last, changes, moved, found: null });
 }
 
 /** After a save on `change.url`: says what inside is still open to whoever lost access. */
 export async function lookInside(change: Change, where: string, ctx: LookContext): Promise<void> {
   const last = running ?? note;
-  const again = last && change.url.startsWith(last.changes[0].url) ? last : null;
+  // What it is about: the closed folder, and what was moved out of it.
+  const about = last ? [...last.changes.slice(0, 1).filter((c) => !c.gone).map((c) => c.url), ...last.moved.map((m) => m.to)] : [];
+  const again = about.some((u) => isIn(change.url, u)) ? last : null;
   const took = tookAway(change);
   if (!again && !took) return;
   const changes = (again?.changes ?? []).map((c) => (c.url === change.url ? { ...c, saved: change.saved } : c));

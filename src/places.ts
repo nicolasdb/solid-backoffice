@@ -67,7 +67,7 @@ import { bindCopy, copyable, copyText } from "./steps";
 import { openFromInput, setOpen, switching } from "./invite";
 import { messageToSend, whoCanOpen, whyNot, within, type Answer } from "./who-opens";
 import { readName, readProfile } from "./lib/collective";
-import { arriving, bindStillOpen, forgetStillOpen, lookInside, movedStillOpen, stillOpenBox } from "./still-open-view";
+import { arriving, bindStillOpen, endStillOpen, lookAfterSave, movedStillOpen, stillOpenBox } from "./still-open-view";
 
 export interface PlacesContext {
   webId: string;
@@ -198,7 +198,7 @@ export function forgetPlaces(): void {
   wordChoice = null;
   copying = null;
   uploading = false;
-  forgetStillOpen();
+  endStillOpen();
   forgetAclLocations();
   forgetDiagrams();
   forgetPictures();
@@ -1221,6 +1221,9 @@ function bind(): void {
   const aside = frame.querySelector<HTMLElement>("#drawer");
   if (drawer && aside && draft?.url === drawer) {
     const open = draft;
+    const edit = raw;
+    const { webId } = ctx!;
+    const lookInside = lookAfterSave();
     bindAccess(aside, open, accessEnv(), {
       changed: () => drawKeepingFocus(),
       saved: (message, written) => {
@@ -1235,9 +1238,9 @@ function bind(): void {
     bindRules(aside, open, raw, ctx!.webId, {
       changed: () => drawKeepingFocus(),
       saved: (message) => {
-        const { base, text, aclUrl } = raw!;
+        const { base, text, aclUrl } = edit!;
         const before = { ...open.access, unclear: unknownChanged(base, text, aclUrl, open.url) };
-        const saved = checkRawAcl(text, open.url, aclUrl, ctx!.webId).rules!;
+        const saved = checkRawAcl(text, open.url, aclUrl, webId).rules!;
         raw = null;
         draft = null;
         rows.clear();

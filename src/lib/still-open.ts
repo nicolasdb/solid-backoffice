@@ -27,6 +27,8 @@ export interface Change {
   before: Before;
   /** What was saved, for when it cannot be read again. */
   saved: Before;
+  /** Deleted since: only what was moved out of it is left to look at. */
+  gone?: boolean;
 }
 
 /** An item moved or renamed since: its own rules went with it. */
@@ -149,19 +151,19 @@ export async function stillOpen(changes: Change[], moved: Moved[], owner: string
     }
   };
   const walk = async (): Promise<void> => {
-    for (const { url, before, saved } of changes) {
+    for (const { url, before, saved, gone } of changes) {
       // The rules as they are now, whichever way they were saved.
-      const now = await effectiveAccess(url, owner, podUrl).catch(() => null);
+      const now = gone ? null : await effectiveAccess(url, owner, podUrl).catch(() => null);
       const loss = { url, before, after: now?.access ?? saved };
       if (!someoneLost(loss)) continue;
       losses.push(loss);
-      if (!now || before.unclear) found.complete = false;
+      if ((!now && !gone) || before.unclear) found.complete = false;
     }
     if (!losses.length) return;
     const seen = new Set<string>();
-    const out = moved.filter((m) => !isIn(m.to, changes[0].url)).map((m) => ({ url: m.to, path: nameOf(m.to) }));
+    const out = moved.filter((m) => changes[0].gone || !isIn(m.to, changes[0].url)).map((m) => ({ url: m.to, path: nameOf(m.to) }));
     await each(out, checkOne);
-    let level: Place[] = [{ url: changes[0].url, path: "" }, ...out.filter((o) => o.url.endsWith("/"))];
+    let level: Place[] = [...(changes[0].gone ? [] : [{ url: changes[0].url, path: "" }]), ...out.filter((o) => o.url.endsWith("/"))];
     while (level.length && go()) {
       const items: Place[] = [];
       await each(level, async (folder) => {
