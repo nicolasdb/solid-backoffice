@@ -133,6 +133,9 @@ Nothing already collected is ever removed, by either side.
   removed in the meantime would get back in. If the folder above cannot be read
   again after a stop or an Undo, what was done stands, and the message says to
   look at who can access the folder.
+  After stopping, the page names what inside the folder the collective's agent,
+  or anyone else the choice shut out, can still open: items with rules of their
+  own ([access rules](access-rules.md#still-open-inside)).
 - **Leave**: your profile stops declaring the membership. Stopping sharing is
   a separate choice, offered at the same time.
 

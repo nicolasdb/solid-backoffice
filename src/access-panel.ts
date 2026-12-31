@@ -158,6 +158,13 @@ export async function saveDraft(draft: Draft, webId: string, podUrl: string): Pr
   await removeOwnRules(draft.url, draft.basedOn);
 }
 
+/** The rules Save leaves on the item, and on what is inside it. */
+export function savedRules(draft: Draft): AccessRules["inherits"] & Pick<AccessRules, "inherits"> {
+  if (draft.visibility === "inherit" && draft.parent) return draft.parent.access;
+  const rules = rulesOf(draft);
+  return { ...rules, inherits: insideAfter(draft.before, rules, askedOf(draft)) };
+}
+
 /** Who has something on the folder and not on what is inside: "anyone with the link (can read)"; empty when nobody. */
 export function folderOnlyWords(here: AccessRules["inherits"], inside: AccessRules["inherits"], label: (webId: string) => string): string {
   const left = (modes: Mode[], reach: Mode[] = []) => modes.filter((m) => !reach.includes(m));
@@ -300,7 +307,7 @@ export function renderAccess(draft: Draft | null, env: AccessEnv, loadError: str
   const inherit = draft.visibility === "inherit";
   const showPeople = draft.visibility === "people" || draft.visibility === "link";
   const rules = rulesOf(draft);
-  const folderOnly = draft.url.endsWith("/") ? folderOnlyWords(rules, insideAfter(draft.before, rules, askedOf(draft)), label) : "";
+  const folderOnly = draft.url.endsWith("/") ? folderOnlyWords(rules, savedRules(draft).inherits, label) : "";
   const kind = draft.url.endsWith("/") ? "folder" : "file";
 
   return `
@@ -355,8 +362,8 @@ export function renderAccess(draft: Draft | null, env: AccessEnv, loadError: str
 export interface AccessHooks {
   /** The draft changed: redraw the panel from it. */
   changed(): void;
-  /** Saved or restored: read everything again. */
-  saved(message: string): void;
+  /** Saved or restored: read everything again. `written`: the rules on the pod changed. */
+  saved(message: string, written?: boolean): void;
   /** Show another item's access (the parent it inherits from). */
   open(url: string): void;
 }
@@ -435,8 +442,8 @@ export function bindAccess(root: HTMLElement, draft: Draft, env: AccessEnv, hook
     save.disabled = true;
     try {
       await saveDraft(draft, env.webId, env.podUrl);
-      if (draft.visibility === "inherit") return hooks.saved(draft.own ? `${nameOf(draft.url)} follows ${placeName(draft.parent!.from, env.podUrl)} again.` : "");
-      hooks.saved(`Saved. ${nameOf(draft.url)}: who can access it is updated.`);
+      if (draft.visibility === "inherit") return hooks.saved(draft.own ? `${nameOf(draft.url)} follows ${placeName(draft.parent!.from, env.podUrl)} again.` : "", draft.own);
+      hooks.saved(`Saved. ${nameOf(draft.url)}: who can access it is updated.`, true);
     } catch (err) {
       draft.error = describePodError(err);
       if ((err as { code?: string }).code === "conflict") hooks.saved(draft.error);

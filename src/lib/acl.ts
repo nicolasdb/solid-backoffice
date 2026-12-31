@@ -311,7 +311,7 @@ export type Asked = Partial<Pick<AccessRules, "agents" | "public">>;
  * someone had on the folder only stays there unless `asked` for; one they did
  * not have reaches inside too.
  */
-export function insideAfter(current: AccessRules, next: RulesToWrite, asked: Asked = {}): AccessRules["inherits"] {
+export function insideAfter(current: RulesToWrite & Pick<AccessRules, "inherits">, next: RulesToWrite, asked: Asked = {}): AccessRules["inherits"] {
   const kept = (now: Mode[], here: Mode[], inside: Mode[], want: Mode[] = []) => now.filter((m) => !here.includes(m) || inside.includes(m) || want.includes(m));
   return {
     agents: next.agents.map(({ webId, modes }) => ({
@@ -500,6 +500,19 @@ export function sameAcl(a: string, b: string, aclUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Whether a hand edit changed or removed a rule this app does not understand: it cannot tell who that shuts out. */
+export function unknownChanged(before: string, after: string, aclUrl: string, resourceUrl: string): boolean {
+  const said = (turtle: string) => {
+    const { unknown } = parseAcl(turtle, aclUrl, resourceUrl, "");
+    if (!unknown.length) return "";
+    // A blank node has another name at each reading: those rules are compared whole.
+    return new Parser({ baseIRI: aclUrl }).parse(turtle).filter((q) => q.subject.termType === "BlankNode" || unknown.includes(q.subject.value))
+      .map((q) => JSON.stringify([q.predicate.value, q.object.termType, q.object.termType === "BlankNode" ? "" : q.object.value])).sort().join("\n");
+  };
+  const was = said(before);
+  return was !== "" && was !== said(after);
 }
 
 /** Writes an `.acl` as given, only if the item's rules are still `current`. */

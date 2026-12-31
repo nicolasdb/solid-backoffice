@@ -1410,3 +1410,124 @@ describe("4b — who can open it, said when the link is copied", () => {
     await until(() => document.querySelector(".toast-copy")?.textContent === message());
   });
 });
+
+describe("still open inside, after a save that takes access away", () => {
+  const PUBLIC = `<#p> a acl:Authorization; acl:agentClass <http://xmlns.com/foaf/0.1/Agent>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`;
+  const note = () => app.querySelector<HTMLElement>(".still-open");
+  const box = () => app.querySelector<HTMLElement>("#still-open");
+  const listed = () => [...app.querySelectorAll<HTMLElement>("[data-still]")].map((b) => b.textContent);
+  beforeEach(() => {
+    pod[POD + "projects/.acl"] = { body: acl("./", true, PUBLIC), etag: '"pubacl"' };
+    pod[POD + "projects/drafts/.acl"] = { body: acl("./", true), etag: '"closed"' };
+  });
+  async function onlyMe(folder = "projects/"): Promise<void> {
+    await panelFor(folder);
+    choose('input[value="me"]');
+    writes.length = 0;
+    await save();
+  }
+
+  it("says what is still open, under Save; an item opens its own panel; it stays until dismissed", async () => {
+    await onlyMe();
+    await until(note);
+    expect(note()!.textContent).toMatch(/Still open inside projects\/.*Anyone can read\s*public\.md/s);
+    expect(listed()).toEqual(["public.md"]);
+    await until(() => app.querySelector("#access-save"));
+    expect(app.querySelector("#access-save")!.compareDocumentPosition(note()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(writes).toHaveLength(1); // the save, and nothing else
+
+    app.querySelector<HTMLButtonElement>("[data-still]")!.click();
+    expect(app.querySelector("#drawer-title")!.textContent).toBe("Who can access public.md");
+    expect(note()).not.toBeNull();
+    app.querySelector<HTMLButtonElement>("#drawer-close")!.click();
+    expect(note()).not.toBeNull();
+    await open("projects/drafts/");
+    expect(note()).not.toBeNull();
+    app.querySelector<HTMLButtonElement>("#still-close")!.click();
+    expect(note()).toBeNull();
+    expect(document.activeElement!.hasAttribute("data-view-title")).toBe(true);
+  });
+
+  it("closing the item it named looks again, and the message goes", async () => {
+    await onlyMe();
+    await until(note);
+    app.querySelector<HTMLButtonElement>("[data-still]")!.click();
+    await until(() => app.querySelector("#access fieldset"));
+    choose('input[value="me"]');
+    await save();
+    await until(() => !note() && !box()!.textContent!.trim());
+    expect(document.querySelector(".toast")!.textContent).toContain("public.md");
+  });
+
+  it("the save is done and shown while the look still waits; leaving the screen drops it", async () => {
+    await panelFor("projects/");
+    held = (url) => url.startsWith(POD + "projects/public.md");
+    choose('input[value="me"]');
+    await save();
+    expect(document.querySelector(".toast")!.textContent).toContain("Saved.");
+    await vi.waitFor(() => expect(box()!.textContent).toContain("Looking for what is still open inside projects/"));
+    await until(() => app.querySelector<HTMLInputElement>('input[value="me"]')?.checked);
+    app.replaceChildren(); // another tab
+    release();
+    await settle();
+    await settle();
+    await mount("projects/");
+    await reading;
+    expect(box()!.textContent!.trim()).toBe("");
+  });
+
+  it("nothing found, or access given: silent", async () => {
+    delete pod[POD + "projects/public.md.acl"];
+    await onlyMe();
+    await until(() => requests.some((r) => r.endsWith("public.md.acl")));
+    await until(() => !box()!.textContent!.trim());
+    pod[POD + "projects/public.md.acl"] = { body: acl("public.md", false, PUBLIC.replace(/<\.\/>/g, "<public.md>").replace(/acl:default[^;]*;/, "")), etag: '"back"' };
+    choose('input[value="link"]');
+    writes.length = 0;
+    await save();
+    await settle();
+    await settle();
+    expect(box()!.textContent!.trim()).toBe("");
+  });
+
+  it("says when it could not check everything, and names rules it does not understand", async () => {
+    pod[POD + "projects/public.md.acl"] = { body: acl("public.md", false, `<#g> a acl:Authorization; acl:agentGroup <https://x.example/g#us>; acl:accessTo <public.md>; acl:mode acl:Read.`), etag: '"g"' };
+    await onlyMe();
+    await until(note);
+    expect(note()!.textContent).toMatch(/Could not check everything inside projects\/.*does not understand their rules\s*public\.md.*Not everything could be checked\. Something may still be open\./s);
+  });
+
+  it("Inherit from parent, and the technical rules, look too", async () => {
+    await panelFor("projects/");
+    choose('input[value="inherit"]');
+    writes.length = 0;
+    await save();
+    await until(note);
+    expect(listed()).toEqual(["public.md"]);
+
+    forgetPlaces();
+    pod[POD + "projects/.acl"] = { body: acl("./", true, PUBLIC), etag: '"pub2"' };
+    await panelFor("projects/");
+    app.querySelector<HTMLButtonElement>("#raw-edit")!.click();
+    const area = app.querySelector<HTMLTextAreaElement>("#raw-acl")!;
+    area.value = acl("./", true);
+    area.dispatchEvent(new Event("input"));
+    await vi.waitFor(() => expect(app.querySelector("#raw-save:not([disabled])")).not.toBeNull());
+    app.querySelector<HTMLButtonElement>("#raw-save")!.click();
+    app.querySelector<HTMLButtonElement>("#raw-save")!.click();
+    await until(note);
+    expect(listed()).toEqual(["public.md"]);
+  });
+
+  it("an item deleted from its menu is no longer named", async () => {
+    await onlyMe();
+    await until(note);
+    app.querySelector<HTMLButtonElement>("#drawer-close")!.click();
+    menuFor(POD + "projects/public.md");
+    [...app.querySelectorAll<HTMLButtonElement>("#item-menu button")].find((b) => b.textContent!.trim().startsWith("Delete"))!.click();
+    await until(() => app.querySelector("#delete-confirm:not([disabled])"));
+    app.querySelector<HTMLButtonElement>("#delete-confirm")!.click();
+    await until(() => document.querySelector(".toast")?.textContent?.includes("Deleted"));
+    expect(note()).toBeNull();
+  });
+});

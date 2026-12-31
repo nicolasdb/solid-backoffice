@@ -135,6 +135,10 @@ No, the other way round: the server uses the nearest `.acl`, starting from
 the item and going up. A file with its own public Read is public in a
 private folder. → [Access rules](explanation/access-rules.md#nearest-wins)
 
+**I closed a folder. Why does the app say something inside is still open?**
+That item has rules of its own, so the folder's do not reach it. Open it from
+the message to change it. → [Access rules](explanation/access-rules.md#still-open-inside)
+
 **What does "Inherit from parent" actually do?**
 Deletes the item's own `.acl`; it then follows the nearest folder above
 that has one. → [Access rules](explanation/access-rules.md#what-follows)

@@ -50,6 +50,8 @@ const seenIds = new Set<string>();
 const OUTSIDER = "https://pod.example/ana/profile/card#me";
 const shareRules = (agents: { webId: string; modes: string[] }[], pub: string[] = []) => ({ agents, public: pub, authenticated: [] });
 let plan: Record<string, unknown> = {};
+/** Once stopped: who the folder no longer names, and an item inside still does. */
+let stillNamed: { webId: string; modes: string[] }[] | null = null;
 /** Why a write of rules is refused; empty when it goes through. */
 let rulesRefused = "";
 /** Collectives besides COLLECTIVE that loadCollective knows. */
@@ -81,7 +83,13 @@ vi.mock("./lib/pod", () => ({
 vi.mock("./lib/acl", () => ({
   isValidWebId: (v: string) => v.startsWith("https://"),
   getAccess: async () => ({ agents: agentGrants }),
-  readAccess: async () => ({ agents: agentGrants }),
+  readAccess: async (url: string) => {
+    const agents = !stillNamed ? agentGrants : url.endsWith("/") ? [] : stillNamed;
+    return { ...shareRules(agents), unknown: [], inherits: shareRules(agents) };
+  },
+  FOAF_AGENT: "http://xmlns.com/foaf/0.1/Agent",
+  AUTHENTICATED: "http://www.w3.org/ns/auth/acl#AuthenticatedAgent",
+  insideAfter: (_now: unknown, next: unknown) => next,
   setAgentAccess: async (url: string, _o: string, agent: string, modes: string[]) =>
     void calls.push(`acl ${url} ${agent} ${modes.join(",")}`),
   setAuthenticatedAccess: async (url: string, _o: string, modes: string[]) =>
@@ -231,6 +239,7 @@ beforeEach(() => {
   seenIds.clear();
   extraCollectives = [];
   rulesRefused = "";
+  stillNamed = null;
   plan = {
     own: true,
     inside: shareRules([{ webId: OUTSIDER, modes: ["read"] }], ["read"]),
@@ -664,6 +673,33 @@ describe("slice A — the member's side of the handshake", () => {
     app.querySelector<HTMLInputElement>('input[value="follow"]')!.checked = true;
     await click(app, "#stop-go-0");
     expect(calls).toEqual([`stop ${POD}notes/ follow`, "choose null", "inbox Undo"]);
+  });
+
+  it("after stopping, says what inside still lets the agent in; the item opens in Pods; Undo takes the message away", async () => {
+    profile.memberOf = [COLLECTIVE.group];
+    listed = true;
+    choices = { [COLLECTIVE.group]: POD + "notes/" };
+    agentGrants = [{ webId: COLLECTIVE.agent, modes: ["read"] }];
+    vi.mocked(authFetch).mockImplementation(async (url) =>
+      String(url) === POD + "notes/"
+        ? new Response(`<> <http://www.w3.org/ns/ldp#contains> <plan.md>.`, { headers: { "Content-Type": "text/turtle" } })
+        : new Response(null, { status: 404 })
+    );
+    const app = await render(tab(COLLECTIVE));
+    await click(app, "#unpublish-0");
+    app.querySelector<HTMLInputElement>('input[value="only"]')!.checked = true;
+    // The folder no longer names the agent; plan.md, with rules of its own, does.
+    stillNamed = [{ webId: COLLECTIVE.agent, modes: ["read"] }];
+    await click(app, "#stop-go-0");
+    expect(calls).toEqual([`stop ${POD}notes/ only`, "choose null", "inbox Undo"]);
+    await vi.waitFor(() => expect(app.querySelector(".still-open")!.textContent).toMatch(/Still open inside notes\/.*HyperScope's agent can read\s*plan\.md/s));
+    app.querySelector<HTMLButtonElement>("[data-still]")!.click();
+    expect(location.hash).toBe("#/p/notes/");
+    const { arriving } = await import("./still-open-view");
+    expect(arriving.url).toBe(POD + "notes/plan.md");
+    document.querySelector<HTMLButtonElement>(".toast-undo")!.click();
+    await vi.waitFor(() => expect(document.querySelector(".still-open")).toBeNull());
+    vi.mocked(authFetch).mockReset();
   });
 
   it("says when another collective would lose the folder too", async () => {

@@ -36,6 +36,33 @@ higher up overrides it.
 Pods shows, for each item, whether its rules are its own or inherited, and
 from which folder ("Who can access it").
 
+## Still open inside
+
+So closing a folder does not close everything in it. After a save that takes
+access away from someone on a folder, or on the pod itself, the app looks
+inside and names what still lets them in. It does so after a save in "Who can
+access it", after a hand edit of the technical rules, and after "Stop sharing".
+The save finishes first.
+
+- **Named**: items at any depth with rules of their own that let in someone who
+  just lost access, by their WebID, as "anyone" or as "anyone signed in". When
+  "anyone" is taken off, that includes a person named only on the item: they
+  could open the folder too, and no longer can.
+- **Not named**: a folder that only shows its list, not what is inside; a
+  message box (add only), unless adding was taken away; you.
+- **Check these**: rules this app does not understand (a group, an app). They
+  may let someone in.
+- **Not everything could be checked**: some rules or a folder could not be
+  read or understood, or the look reached its limit: 500 items or 30 seconds,
+  the nearest levels first.
+
+When everything was checked and nothing is open to them, there is no message.
+The app never changes these rules by itself: they may be on purpose. The
+message stays until you dismiss it. Another save inside the same folder looks
+again; leaving the screen while it still looks drops the look. Other ways of
+taking access away do not look inside yet: an agent's folders under You,
+deleting an agent, removing a member of a collective you run.
+
 ## In sharing
 
 Sharing uses exactly this. The folder you picked gets rules of its own

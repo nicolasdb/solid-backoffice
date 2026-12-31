@@ -160,6 +160,11 @@ screenshots, or `failure.md`, to `test/browser/output/`. Never use Playwright's
   (`src/following-view.ts`) reads nothing from other pods.
   `src/raw-rules.ts` (C6) edits an item's own `.acl` by hand, desktop only:
   two taps, refused unless it parses and you keep Read and Control.
+- `src/lib/still-open.ts` — after a save that took access away on a folder:
+  what inside, with rules of its own, still lets those readers in (reads only,
+  500 items or 30 s; anything not read or understood makes it "not complete",
+  never "nothing"). `src/still-open-view.ts` is its one message, in Pods and
+  on a collective's page after Stop sharing, kept until dismissed.
 - `src/lib/agents.ts` — **provider-specific** (slice D): the account
   session (the provider's cookie; a password session exists for
   `test/pods/` only, the app never asks for one), agents at
