@@ -31,6 +31,7 @@ import {
 import { describePodError } from "./lib/pod";
 import { announce } from "./ui/a11y";
 import { esc, toast } from "./ui/patterns";
+import { change } from "./version";
 import { ANY_VERSION, bindButton, bindForm } from "./bind";
 import { routeHref } from "./router";
 import { bindCopy, copyable } from "./steps";
@@ -232,7 +233,7 @@ export function bindYou(app: HTMLElement, data: Loaded, ctx: ViewContext): void 
       const agent = button.dataset.removeAgent!;
       await updateOwnProfile(webId, profileEdits.removeDelegate(agent));
       toast("Agent removed from your profile.", {
-        undo: () => void updateOwnProfile(webId, profileEdits.addDelegate(agent)).then(rerender),
+        undo: () => void change(() => updateOwnProfile(webId, profileEdits.addDelegate(agent))).then(rerender, (err) => toast(`Undo did not finish. ${describePodError(err)}`)),
       });
     }, rerender)
   );

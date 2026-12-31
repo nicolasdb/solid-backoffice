@@ -5,7 +5,8 @@
 import { announce } from "./ui/a11y";
 
 const OTHER = "Another version of this app is online. Save what you are writing, then reload.";
-const REFUSED = "Nothing was changed: another version of this app is online. Reload, then do it again.";
+const REFUSED = "Nothing was changed: another version of this app is online. Copy anything you typed, reload, then do it again.";
+const LEFT = "Nothing was changed: you closed it or left before it started.";
 const NOT_LOADED = "a part of the app did not load. Check your connection, or reload if another version is online.";
 const UNSAVED = "Something you typed is not saved. Save it or copy it first: reloading loses it.";
 const RUNNING = "A change is still being made. Wait until it is done, then reload.";
@@ -14,13 +15,14 @@ const RUNNING = "A change is still being made. Wait until it is done, then reloa
 export const EVERY_MS = 10 * 60_000;
 export const GAP_MS = 60_000;
 
-/** `unsaved`: text typed and not saved, on screen or not. `running`: writes a reload would cut short. */
-export type Hooks = { unsaved(): boolean; running(): boolean; reload(): void };
+/** `unsaved`: text typed and not saved, on screen or not. `sending`: files on their way, outside `change`. */
+export type Hooks = { unsaved(): boolean; sending(): boolean; reload(): void };
 
 let hooks: Hooks;
 let mine = "";
 let theirs = "";
 let askedAt = Date.now();
+let running = 0;
 let bar: HTMLElement | null = null;
 
 /** The hashed files a page starts with: the same code has the same names, whoever built it. "" when it is not a build of the app. */
@@ -51,7 +53,7 @@ function show(words: string, button = "Reload"): void {
     bar.innerHTML = `<p></p><button type="button" class="small"></button>`;
     const reload = bar.querySelector("button")!;
     reload.addEventListener("click", () => {
-      if (hooks.running()) show(RUNNING);
+      if (running || hooks.sending()) show(RUNNING);
       else if (hooks.unsaved() && reload.textContent === "Reload") show(UNSAVED, "Reload anyway");
       else hooks.reload();
     });
@@ -63,12 +65,51 @@ function show(words: string, button = "Reload"): void {
   announce(words);
 }
 
-/** Before a change to rules, a move or a delete: asks now, and stops there when this tab runs another version. */
-export async function sameVersion(): Promise<void> {
+/** What closes, cancels or leads elsewhere. */
+const AWAY = 'a[href], [id$="-close"], [id$="-cancel"], [id$="-scrim"], [data-stop-cancel], [data-agent-cancel]';
+
+/**
+ * Asks now, and stops there when this tab runs another version. While it waits the page
+ * takes no click and no key, so what is then written is what was on screen at the press.
+ * Closing, cancelling or leaving meanwhile (Escape and Back too) means nothing is written.
+ */
+async function sameVersion(): Promise<void> {
+  const { body } = document;
+  const { href } = location;
+  const focused = document.activeElement as HTMLElement | null;
+  let away: HTMLElement | null | undefined;
+  const press = (event: Event) => {
+    if (event instanceof KeyboardEvent) return void (event.key === "Escape" && (away = body));
+    // An inert page does not say what was under the click: look, then close it again.
+    body.inert = false;
+    away ??= document.elementFromPoint((event as MouseEvent).clientX, (event as MouseEvent).clientY)?.closest<HTMLElement>(AWAY);
+    body.inert = true;
+  };
+  body.inert = true;
+  // Capture: the press that started this is past that point already, and is not one of them.
+  window.addEventListener("click", press, true);
+  window.addEventListener("keydown", press, true);
   await ask();
+  window.removeEventListener("click", press, true);
+  window.removeEventListener("keydown", press, true);
+  body.inert = false;
+  if (document.activeElement === body) focused?.focus({ preventScroll: true });
+  away?.click();
+  if (away || location.href !== href) throw new Error(LEFT);
   if (!theirs || theirs === mine) return;
   show(REFUSED);
   throw new Error(REFUSED);
+}
+
+/** Every change to rules, move and delete runs in here: refused on another version, and Reload waits until it ends. */
+export async function change<T>(action: () => Promise<T>, anyVersion = false): Promise<T> {
+  running++;
+  try {
+    if (!anyVersion) await sameVersion();
+    return await action();
+  } finally {
+    running--;
+  }
 }
 
 /** Called once, before anything is loaded on demand: a lazy part may add its own stylesheet to the page. */

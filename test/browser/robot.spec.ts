@@ -916,6 +916,86 @@ test("saving and reading, as a person", async () => {
   const plan = "# Plan\n\n```mermaid\nflowchart LR\n  Sow --> Water\n```\n";
   const bar = tab1.getByRole("region", { name: "Another version" });
   const files = ["src/version.ts", "src/bind.ts", "src/item-actions.ts", "src/main.ts (watchVersion)"];
+  const aclUrl = `${plansUrl}.acl`;
+  const drawer = tab1.getByRole("dialog", { name: "Who can access plans/" });
+  const openDrawer = async () => {
+    await button(tab1, "More for plans/").click();
+    await button(tab1.getByRole("dialog", { name: "plans/" }), "Change who can access it").click();
+    await expect(drawer.getByRole("radio", { name: "Only me" })).toBeEnabled();
+  };
+  /** Presses `press`, then really clicks where `other` is while the app's server has not answered yet. */
+  const pressThenClick = async (press: Locator, other: Locator) => {
+    const box = (await other.boundingBox())!;
+    const mark = app.asked.length;
+    app.slow = 1_500;
+    await press.click();
+    await expect.poll(() => app.asked.slice(mark).includes("/")).toBe(true);
+    await tab1.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await tab1.keyboard.type("x");
+  };
+  await run.check(
+    {
+      page: tab1,
+      expected: `With a slow app server: "Only me", Save, then a click on "Anyone with the link" during the wait writes "Only me". Save, then ✕ during the wait, writes nothing.`,
+      cause: "The page still takes input while a change waits for the server's answer, or closing the drawer does not stop the change.",
+      files: ["src/version.ts (sameVersion)", "src/access-panel.ts"],
+    },
+    async () => {
+      expect((await put(planUrl, plan)).ok, "the note is on the pod").toBe(true);
+      // Away and back: My pod is on screen already, and would not be read again.
+      await row(tab1, "profile/").getByRole("link").click();
+      await expect(row(tab1, "card")).toBeVisible();
+      await side(tab1).getByRole("link", { name: /^My pod/ }).click();
+      await openDrawer();
+      await drawer.getByRole("radio", { name: "Only me" }).check();
+      await pressThenClick(button(drawer, "Save"), drawer.getByRole("radio", { name: "Anyone with the link" }));
+      await expect(tab1.locator(".toast")).toContainText("who can access it is updated", { timeout: 10_000 });
+      app.slow = 0;
+      await closeMessage(tab1);
+      const rules = await onPod(aclUrl);
+      expect(rules, "the rules written").not.toContain("foaf/0.1/Agent");
+      await expect(drawer.getByRole("radio", { name: "Only me" })).toBeChecked();
+
+      await drawer.getByRole("radio", { name: "Anyone with the link" }).check();
+      const mark = watch.mark();
+      await pressThenClick(button(drawer, "Save"), button(drawer, "Close"));
+      await expect(drawer).toHaveCount(0);
+      app.slow = 0;
+      expect(watch.requests.slice(mark).filter((r) => r.method === "PUT"), "writes after ✕").toEqual([]);
+      expect(await onPod(aclUrl), "the rules after ✕").toBe(rules);
+    }
+  );
+  const typeRules = async () => {
+    await openDrawer();
+    await drawer.getByText("Technical rules", { exact: true }).click();
+    await button(drawer, "Edit these rules").click();
+    const area = drawer.locator("#raw-acl");
+    await area.click();
+    await tab1.keyboard.press("Control+End");
+    await tab1.keyboard.type("\n# by hand");
+    await expect(drawer.locator("#raw-save")).toBeEnabled();
+    return area;
+  };
+  await run.check(
+    {
+      page: tab1,
+      expected: "Technical rules, same slow server: Cancel during the wait writes nothing.",
+      cause: "Cancel does not stop a change that waits for the server's answer.",
+      files: ["src/version.ts (sameVersion)", "src/raw-rules.ts"],
+    },
+    async () => {
+      const rules = await onPod(aclUrl);
+      await typeRules();
+      await drawer.locator("#raw-save").click();
+      const mark = watch.mark();
+      await pressThenClick(button(drawer, "Save anyway: I checked these rules"), drawer.locator("#raw-cancel"));
+      await expect(drawer.locator("#raw-acl")).toHaveCount(0);
+      app.slow = 0;
+      expect(watch.requests.slice(mark).filter((r) => r.method === "PUT"), "writes after Cancel").toEqual([]);
+      expect(await onPod(aclUrl), "the rules after Cancel").toBe(rules);
+      await button(drawer, "Close").click();
+    }
+  );
   await run.check(
     {
       page: tab1,
@@ -924,11 +1004,6 @@ test("saving and reading, as a person", async () => {
       files: [...files, "src/ui/mermaid.ts"],
     },
     async () => {
-      expect((await put(planUrl, plan)).ok, "the note is on the pod").toBe(true);
-      // Away and back: My pod is on screen already, and would not be read again.
-      await row(tab1, "profile/").getByRole("link").click();
-      await expect(row(tab1, "card")).toBeVisible();
-      await side(tab1).getByRole("link", { name: /^My pod/ }).click();
       await row(tab1, "plans/").getByRole("link").click();
       await expect(row(tab1, "plan.md")).toBeVisible();
       await swapVersion(join(OUTPUT, "app"));
@@ -957,6 +1032,33 @@ test("saving and reading, as a person", async () => {
       await closeMessage(tab1);
       expect(await onPod(planUrl), "the note on the pod").toBe(typed);
       await button(tab1, "Close").click();
+    }
+  );
+  await run.check(
+    {
+      page: tab1,
+      expected: "Rules typed by hand, then Save in the old tab: refused in the drawer, the text still there, nothing written. The message at the top, whose click would close the drawer, is not shown until it is closed; the same on a phone.",
+      cause: "The message shows under or over the open drawer, or the old version wrote the rules.",
+      files: ["src/styles/backoffice.css (.version-bar)", "src/version.ts", "src/raw-rules.ts"],
+    },
+    async () => {
+      await crumbs(tab1).getByRole("link", { name: "My pod" }).click();
+      await expect(bar).toBeVisible();
+      const rules = await onPod(aclUrl);
+      const area = await typeRules();
+      await drawer.locator("#raw-save").click();
+      await button(drawer, "Save anyway: I checked these rules").click();
+      await expect(drawer.getByRole("alert")).toContainText("Nothing was changed: another version of this app is online.");
+      await expect(area).toHaveValue(/# by hand$/);
+      await expect(bar).toBeHidden();
+      await run.screen(tab1, "other-version-rules");
+      const size = tab1.viewportSize()!;
+      await tab1.setViewportSize({ width: 360, height: 740 });
+      await expect(bar).toBeHidden();
+      await tab1.setViewportSize(size);
+      expect(await onPod(aclUrl), "the rules on the pod").toBe(rules);
+      await button(drawer, "Close").click();
+      await expect(bar).toBeVisible();
     }
   );
   /** From wherever the tab is, up to the question; answers its button. */

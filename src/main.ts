@@ -25,8 +25,7 @@ import { captureInvite } from "./invite";
 import { renderWelcome } from "./signup";
 import { wireThemeButton } from "./ui/theme";
 import { watchVersion } from "./version";
-import { isRunning } from "./bind";
-import { hasUnsaved, isWriting } from "./places";
+import { hasUnsaved, isSending } from "./places";
 import "./styles/backoffice.css";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
@@ -36,7 +35,7 @@ trackInputModality();
 wireThemeButton(app);
 watchVersion({
   unsaved: () => hasUnsaved() || [...app.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].some((el) => el.value !== el.defaultValue),
-  running: () => isRunning() || isWriting(),
+  sending: isSending,
   reload: () => location.reload(),
 });
 

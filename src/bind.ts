@@ -5,13 +5,10 @@
  */
 import { describePodError } from "./lib/pod";
 import { announce } from "./ui/a11y";
-import { sameVersion } from "./version";
+import { change } from "./version";
 
 /** For an action that changes no rules and deletes nothing: an outdated tab may still do it. */
 export const ANY_VERSION = true;
-
-let running = 0;
-export const isRunning = () => running > 0;
 
 /**
  * "<Verb>… n of m" on the button while a slow action runs, so nobody
@@ -53,10 +50,8 @@ export async function run(button: HTMLButtonElement, action: () => Promise<void>
   const errorLine = button.closest(".step, .step-host")?.querySelector<HTMLElement>(".step-error");
   button.disabled = true;
   if (errorLine) errorLine.hidden = true;
-  running++;
   try {
-    if (!anyVersion) await sameVersion();
-    await action();
+    await change(action, anyVersion);
     after();
   } catch (err) {
     button.disabled = false;
@@ -64,7 +59,5 @@ export async function run(button: HTMLButtonElement, action: () => Promise<void>
       errorLine.textContent = describePodError(err);
       errorLine.hidden = false;
     }
-  } finally {
-    running--;
   }
 }

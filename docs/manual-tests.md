@@ -1265,7 +1265,9 @@ the steps above, it checks what the results did not write down:
 - step 8, added on 2026-12-31: the server's files are replaced under the open tab
   ([when another version is online](explanation/new-version.md)). A diagram that
   no longer loads gives the message; Reload warns about text not saved; saving
-  works; Delete is refused and writes nothing; after the reload, Delete works;
+  works; Delete and hand-typed rules are refused and write nothing; after the
+  reload, Delete works. Before that, with a slow app server: a click during the
+  wait does not change what Save writes, and closing or cancelling writes nothing;
 - after each save, follow, favourite, unfollow and delete, the pod itself, read
   apart from the browser;
 - after each step, that no error in the page went uncaught.

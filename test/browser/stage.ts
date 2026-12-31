@@ -86,15 +86,19 @@ export interface AppServer {
   url: string;
   /** Every path the browser really asked this server for: a file taken from its cache is not here. */
   asked: string[];
+  /** How long `/` waits before it is answered: a slow server. */
+  slow: number;
   stop(): Promise<void>;
 }
 
 /** Serves the build with deploy/nginx-site.conf's cache headers, and the robot's own /instance.json. */
 export async function serveApp(dir: string, instance: object): Promise<AppServer> {
   const asked: string[] = [];
+  const app: AppServer = { url: "", asked, slow: 0, stop: () => close(server) };
   const server = createServer(async (req, res) => {
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
     asked.push(path);
+    if (path === "/" && app.slow) await new Promise((go) => setTimeout(go, app.slow));
     if (path === "/instance.json") {
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" });
       return res.end(JSON.stringify(instance));
@@ -112,7 +116,8 @@ export async function serveApp(dir: string, instance: object): Promise<AppServer
     }
   });
   const port = await listen(server);
-  return { url: `http://localhost:${port}/`, asked, stop: () => close(server) };
+  app.url = `http://localhost:${port}/`;
+  return app;
 }
 
 /**

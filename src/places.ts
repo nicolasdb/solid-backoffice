@@ -975,9 +975,9 @@ export function hasUnsaved(): boolean {
   return isDirty(editing) || rawDirty(raw) || Boolean(draft?.dirty);
 }
 
-/** Files on their way: a reload would leave an upload, a move or a delete half done. */
-export function isWriting(): boolean {
-  return uploading || Boolean(copying) || Boolean(changes.change?.progress);
+/** Files on their way: a reload would leave an upload or a Markdown copy half done. */
+export function isSending(): boolean {
+  return uploading || Boolean(copying);
 }
 
 /** Someone is typing, or has a change to the permissions not saved yet. */

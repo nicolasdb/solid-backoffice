@@ -37,6 +37,8 @@ server.
 | Read, write and save a text, upload, follow, save your name | It works. A save is refused only if someone changed the file since. |
 | Change who can access something, share, stop sharing, manage members or agents, set up a collective, rename, move, delete | Refused before the first write. Nothing is changed, and the message says why. |
 
+The Undo of one of these is refused in the same way.
+
 There is no "do it anyway". A mistake in old code that writes rules can open
 closed files to anyone, and a delete cannot be undone; a reload takes seconds.
 Saving a text stays possible because it is how someone gets their work out of
@@ -46,10 +48,27 @@ When the server gives no answer within four seconds, the change goes ahead,
 unless the tab already knows of another version: the app's server being
 down must not stop someone from closing a folder on their pod.
 
+During that wait the page takes no click and no key, so what is written is
+what was on screen at the press. The exception is a way out: closing,
+cancelling, following a link, Escape or the browser's Back. Then nothing is
+written.
+
 ## What a reload could lose
 
 Nothing reloads by itself. Reload first looks for text that is not saved: a
 file open in Pods, even when another screen is showing, a draft of who can
 access something, or a field typed in. It then says so, and only a second
-press ("Reload anyway") goes on. While a move, an upload or another change is
-being made, it does not reload at all.
+press ("Reload anyway") goes on. While a move, a delete, an upload, an Undo or
+another change is being made, it does not reload at all, whatever screen is open.
+
+While the panel for who can access something is open, the message at the top is
+hidden: a click on it would close the panel and drop what was typed there. A
+refused Save is explained in the panel, with the text still there to copy.
+
+## Limits
+
+- A copy of `dist/` that is replaced file by file, as on the dev copy, can be
+  half done when someone reloads: `index.html` is new and its script is not
+  there yet, so the page is blank. Reloading once more, when the copy is done,
+  is enough. The published image is replaced as a whole.
+- A tab opened on a version from before this message existed cannot be told.

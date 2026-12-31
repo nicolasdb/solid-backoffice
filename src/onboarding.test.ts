@@ -65,6 +65,14 @@ const OPENFAB = {
   sharing: false as const,
 };
 
+/** This tab runs another version than the server's (src/version.ts). */
+let outdated = false;
+vi.mock("./version", () => ({
+  change: async (action: () => Promise<unknown>, any = false) => {
+    if (outdated && !any) throw new Error("Nothing was changed.");
+    return action();
+  },
+}));
 vi.mock("./lib/auth", async () => {
   const { createIdentities } = await import("solid-kit-core");
   return { authFetch: vi.fn(), identities: createIdentities("backoffice:identities"), switchTo: vi.fn(), endAppSession: vi.fn() };
@@ -629,6 +637,26 @@ describe("slice A — the member's side of the handshake", () => {
     calls.length = 0;
     document.querySelector<HTMLButtonElement>(".toast-undo")!.click();
     await vi.waitFor(() => expect(calls).toEqual([`restore ${POD}notes/`, `choose ${POD}notes/`, "inbox Announce"]));
+  });
+
+  it.each(["stop sharing", "leave", "remove an agent"])("Undo of %s in an outdated tab is refused, and says so", async (what) => {
+    profile.memberOf = [COLLECTIVE.group];
+    profile.delegates = [POD + "profile/claude#me"];
+    listed = true;
+    choices = { [COLLECTIVE.group]: POD + "notes/" };
+    agentGrants = [{ webId: COLLECTIVE.agent, modes: ["read"] }];
+    const app = await render(what === "remove an agent" ? "#/you" : tab(COLLECTIVE));
+    if (what === "stop sharing") await click(app, "#unpublish-0");
+    await click(app, { "stop sharing": "#stop-go-0", leave: "#leave-0", "remove an agent": "[data-remove-agent]" }[what]!);
+    calls.length = 0;
+    outdated = true;
+    try {
+      document.querySelector<HTMLButtonElement>(".toast-undo")!.click();
+      await vi.waitFor(() => expect(document.querySelector(".toast")?.textContent).toContain("Undo did not finish. Nothing was changed."));
+      expect(calls).toEqual([]);
+    } finally {
+      outdated = false;
+    }
   });
 
   it("a stop done but not checked again is a stop: told, forgotten, and said so; its Undo too", async () => {

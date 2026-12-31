@@ -66,7 +66,7 @@ async function answer(url: string, init: RequestInit = {}): Promise<Response> {
 vi.mock("./lib/auth", () => ({ authFetch: (url: string, init?: RequestInit) => answer(url, init) }));
 
 const { docx } = await import("./lib/docx.fixture");
-const { mountPlaces, showPlaces, forgetPlaces, whoCanRead, when, sortItems } = await import("./places");
+const { mountPlaces, showPlaces, forgetPlaces, hasUnsaved, isSending, whoCanRead, when, sortItems } = await import("./places");
 const { forgetReads } = await import("./lib/read");
 
 const acl = (target: string, folder: boolean, extra = "") => `@prefix acl: <http://www.w3.org/ns/auth/acl#>.
@@ -715,8 +715,14 @@ describe("C3 — writing files", () => {
     Object.defineProperty(input, "files", {
       value: [new File(["x"], "new.txt", { type: "text/plain" }), new File(["y"], "readme.md", { type: "text/markdown" })],
     });
+    expect(isSending()).toBe(false);
+    held = (url) => url.endsWith("new.txt");
     input.dispatchEvent(new Event("change"));
+    await until(() => waiting.length);
+    expect(isSending(), "Reload is told").toBe(true);
+    release();
     await until(() => document.querySelector(".toast"));
+    expect(isSending()).toBe(false);
     expect(writes.map((w) => [w.url, w.ifNoneMatch])).toEqual([
       [POD + "projects/new.txt", "*"],
       [POD + "projects/readme.md", "*"],
@@ -760,8 +766,10 @@ describe("C3 — writing files", () => {
     await mount("projects/readme.md");
     await reading;
     app.querySelector<HTMLButtonElement>("#edit")!.click();
+    expect(hasUnsaved()).toBe(false);
     type("#source", "half written");
     await open("projects/");
+    expect(hasUnsaved(), "Reload is told, with another screen open").toBe(true);
     await open("projects/readme.md");
     expect(app.querySelector<HTMLTextAreaElement>("#source")!.value).toBe("half written");
 

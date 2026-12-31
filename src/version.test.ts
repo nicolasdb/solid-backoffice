@@ -22,6 +22,8 @@ const bar = () => document.querySelector<HTMLElement>(".version-bar");
 const words = () => bar()?.querySelector("p")?.textContent ?? null;
 const press = (name: string) =>
   [...bar()!.querySelectorAll("button")].find((b) => b.textContent === name)!.click();
+/** A change that would write nothing itself. */
+const sameVersion = () => version.change(async () => {});
 const later = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const comeBack = async () => {
   document.dispatchEvent(new Event("visibilitychange"));
@@ -43,15 +45,15 @@ beforeEach(async () => {
   });
   for (const target of [window, document]) {
     const add = target.addEventListener.bind(target);
-    vi.spyOn(target, "addEventListener").mockImplementation(((type: string, fn: EventListenerOrEventListenerObject | null) => {
+    vi.spyOn(target, "addEventListener").mockImplementation(((type: string, fn: EventListenerOrEventListenerObject | null, options?: boolean) => {
       listeners.push([target, type, fn!]);
-      add(type, fn!);
+      add(type, fn!, options);
     }) as typeof target.addEventListener);
   }
   document.head.innerHTML = `<script type="module" src="/assets/main-OLD.js"></script><link rel="stylesheet" href="/assets/main-1.css">`;
   document.body.innerHTML = `<div id="app"></div>`;
   version = await import("./version");
-  const hooks: Hooks = { unsaved: () => typed, running: () => writing, reload };
+  const hooks: Hooks = { unsaved: () => typed, sending: () => writing, reload };
   version.watchVersion(hooks);
 });
 
@@ -85,6 +87,12 @@ describe("when it asks", () => {
     for (let i = 0; i < 5; i++) await comeBack();
     expect(fetched).toHaveBeenCalledTimes(1);
   });
+});
+
+it("asks when the network is back", async () => {
+  await later(version.GAP_MS);
+  window.dispatchEvent(new Event("online"));
+  expect(fetched).toHaveBeenCalledTimes(1);
 });
 
 describe("what counts as another version", () => {
@@ -127,6 +135,32 @@ describe("the message", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for a change under way, whatever is on screen by then", async () => {
+    const { bindActions } = await import("./item-actions");
+    served = page("OLD");
+    let finish!: (r: Response) => void;
+    pod.authFetch.mockReset().mockImplementation(() => new Promise((go) => (finish = go)));
+    const root = document.createElement("div");
+    root.innerHTML = `<div id="change-form"><button id="delete-confirm"></button></div>`;
+    const url = "https://pod.example/ines/a.md";
+    const state: { change: import("./item-actions").Change | null } = { change: { kind: "delete", url, count: 0, progress: null, error: null } };
+    const done = vi.fn();
+    bindActions(root, url, state, { webId: "", podUrl: "https://pod.example/ines/", folders: [] }, { changed() {}, done });
+    root.querySelector<HTMLElement>("#delete-confirm")!.click();
+    await later(0);
+    expect(pod.authFetch).toHaveBeenCalled();
+    state.change = null; // another folder opened
+    served = page("NEW");
+    await later(version.EVERY_MS);
+    press("Reload");
+    expect(reload).not.toHaveBeenCalled();
+    expect(words()).toMatch(/still being made/);
+    finish(new Response(null, { status: 500 }));
+    await later(0);
+    press("Reload");
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it("does not cut a write short", () => {
     writing = true;
     press("Reload");
@@ -135,25 +169,83 @@ describe("the message", () => {
   });
 
   it("says that nothing was changed, once a change was refused", async () => {
-    await expect(version.sameVersion()).rejects.toThrow(/^Nothing was changed/);
+    await expect(sameVersion()).rejects.toThrow(/^Nothing was changed/);
     expect(words()).toMatch(/^Nothing was changed/);
   });
 });
 
 describe("before a change", () => {
   it("asks now, and stops it when another version is online", async () => {
-    await expect(version.sameVersion()).resolves.toBeUndefined();
+    await expect(sameVersion()).resolves.toBeUndefined();
     served = page("NEW");
-    await expect(version.sameVersion()).rejects.toThrow(/Reload/);
+    await expect(sameVersion()).rejects.toThrow(/reload/);
   });
 
   it("lets it through when the server does not answer, unless another version was already seen", async () => {
     served = null;
-    await expect(version.sameVersion()).resolves.toBeUndefined();
+    await expect(sameVersion()).resolves.toBeUndefined();
     served = page("NEW");
-    await expect(version.sameVersion()).rejects.toThrow();
+    await expect(sameVersion()).rejects.toThrow();
     served = null;
-    await expect(version.sameVersion()).rejects.toThrow();
+    await expect(sameVersion()).rejects.toThrow();
+  });
+
+  describe("while it waits for the answer", () => {
+    let answer: () => void;
+    const action = vi.fn(async () => {});
+    beforeEach(() => {
+      action.mockClear();
+      document.body.insertAdjacentHTML("beforeend", `<button id="save">Save</button><button id="drawer-close">✕</button><input id="field">`);
+      vi.stubGlobal("fetch", () => new Promise<Response>((go) => (answer = () => go(new Response(served)))));
+    });
+    const start = () => version.change(action).then(() => "done", (err: Error) => err.message);
+    /** A click as an inert page gives it: on the root, with only its place on the screen. */
+    const clickOn = (id: string) => {
+      document.elementFromPoint = () => (document.body.inert ? null : document.getElementById(id));
+      document.documentElement.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    };
+
+    it("takes no input, then gives the focus back; another press on Save changes nothing", async () => {
+      document.getElementById("save")!.focus();
+      const ends = start();
+      expect(document.body.inert).toBe(true);
+      const { busy } = await import("./ui/typing");
+      expect(busy(document.createElement("div")), "a quiet redraw waits").toBe(true);
+      clickOn("save");
+      clickOn("field");
+      expect(document.body.inert).toBe(true);
+      document.getElementById("save")!.blur();
+      answer();
+      expect(await ends).toBe("done");
+      expect(action).toHaveBeenCalledTimes(1);
+      expect(document.body.inert).toBe(false);
+      expect(document.activeElement!.id).toBe("save");
+    });
+
+    it("does not take the press that started it for one that closes", async () => {
+      document.elementFromPoint = () => document.getElementById("drawer-close"); // by keyboard, a click is at 0, 0
+      let ends!: Promise<string>;
+      document.getElementById("save")!.addEventListener("click", () => (ends = start()));
+      document.getElementById("save")!.click();
+      answer();
+      expect(await ends).toBe("done");
+    });
+
+    it.each([
+      ["closing", () => clickOn("drawer-close")],
+      ["Escape", () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))],
+      ["Back", () => history.replaceState(null, "", "#/c")],
+    ])("%s meanwhile writes nothing", async (_, leave) => {
+      const closed = vi.fn();
+      document.getElementById("drawer-close")!.addEventListener("click", closed);
+      const ends = start();
+      leave();
+      answer();
+      expect(await ends).toMatch(/^Nothing was changed: you closed it or left/);
+      expect(action).not.toHaveBeenCalled();
+      expect(closed).toHaveBeenCalledTimes(_ === "closing" ? 1 : 0);
+      history.replaceState(null, "", "/");
+    });
   });
 
   it("stops an action bound with run before its first write, except one marked for any version", async () => {
