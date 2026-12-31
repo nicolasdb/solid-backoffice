@@ -7,7 +7,7 @@
  *
  * Save takes two taps. The first shows what will change and arms the
  * button; the second writes. It stays disabled unless the text is valid
- * Turtle and you keep Control, and the write is refused if anyone changed
+ * Turtle and you keep Read and Control, and the write is refused if anyone changed
  * the rules since they were opened (`saveRawAcl`).
  */
 import { checkRawAcl, howToKeepControl, presetOf, saveRawAcl, type AccessRules, type Mode } from "./lib/acl";
@@ -109,7 +109,7 @@ export function renderRules(draft: Draft, raw: RawEdit | null, env: RulesEnv, op
   const check = checkRawAcl(raw.text, draft.url, raw.aclUrl, env.owner);
   const before = checkRawAcl(raw.base, draft.url, raw.aclUrl, env.owner).rules;
   const changes = check.rules && before ? describeChanges(before, check.rules, env.label) : [];
-  const ok = !check.parseError && check.ownerKeepsControl;
+  const ok = !check.parseError && check.ownerKeepsControl && check.ownerKeepsRead;
   const line = (good: boolean, text: string) =>
     `<span class="check-line${good ? "" : " is-warn"}"><span aria-hidden="true">${good ? "✓" : "✗"}</span> ${text}</span>`;
 
@@ -129,6 +129,7 @@ export function renderRules(draft: Draft, raw: RawEdit | null, env: RulesEnv, op
       <div class="checks-list" role="status">
         ${line(!check.parseError, check.parseError ? `Not valid Turtle: ${esc(check.parseError)}` : "The rules read as valid Turtle")}
         ${line(check.ownerKeepsControl, check.ownerKeepsControl ? `You keep Control of <code>${esc(nameOf(draft.url))}</code>` : `You would lose Control. ${esc(howToKeepControl(draft.url))}`)}
+        ${line(check.ownerKeepsRead, check.ownerKeepsRead ? "You can still read it, and open these rules again" : "You would lose Read, and could not open these rules again here. Your own rule needs acl:Read as well as acl:Control.")}
         ${line(true, `Saved only if nobody changed them since you opened them (${time(raw.openedAt)})`)}
       </div>
       ${raw.error ? `<p class="error" role="alert">${esc(raw.error)}</p>` : ""}

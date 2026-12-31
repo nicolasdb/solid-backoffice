@@ -286,6 +286,21 @@ describe("the technical rules, edited by hand (C6)", () => {
     expect((await getAccess(drop, amina.webId)).etag).toBe(own.etag);
   });
 
+  it("refuses Control without Read: Amina could not open the rules again", async () => {
+    const { createFolder } = await import("../../src/lib/files");
+    const { getAccess, saveRawAcl, setAccess } = aclLib;
+    const folder = await createFolder(amina.pod, "no-read");
+    await setAccess(folder, amina.webId, { agents: [], public: [], authenticated: [] }, null);
+    const own = await getAccess(folder, amina.webId);
+    const text = (await (await current.fetch(own.aclUrl)).text()).replace("acl:Read, acl:Write, acl:Control", "acl:Write, acl:Control");
+    await expect(saveRawAcl(folder, amina.webId, text, own.etag)).rejects.toThrow(/take Read away/);
+    // Written past the check, to see what it avoids.
+    const put = await current.fetch(own.aclUrl, { method: "PUT", headers: { "Content-Type": "text/turtle" }, body: text });
+    expect(put.ok).toBe(true);
+    expect((await current.fetch(own.aclUrl)).status).toBe(200); // Control is still there
+    await expect(getAccess(folder, amina.webId)).rejects.toMatchObject({ status: 403 });
+  });
+
   /** Each way of writing Amina's rule: the check's answer beside what the server does with it. */
   it("accepts only rules that leave Amina Control, of the folder and what is in it", async () => {
     const { createFolder, createFile } = await import("../../src/lib/files");

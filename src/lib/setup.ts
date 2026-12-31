@@ -20,7 +20,7 @@
  *   never a group (ADR 006 §2). Every rule goes through `acl.ts`.
  */
 import { Parser } from "n3";
-import { getAccess, isValidWebId, PRESETS, readAccess, setAccess, type AgentGrant, type Mode } from "./acl";
+import { getAccess, isValidWebId, PRESETS, reaches, readAccess, setAccess, type AgentGrant, type Mode } from "./acl";
 import { authFetch } from "./auth";
 import { createOnly, followedBy, listFolder, type FileError } from "./files";
 import { agentName } from "./agents";
@@ -383,10 +383,11 @@ async function addRules(url: string, podUrl: string, owner: string, wanted: Rule
     const unchanged =
       sameModes(next.public, current.public) &&
       sameModes(next.authenticated, current.authenticated) &&
-      next.agents.every((a) => sameModes(a.modes, current.agents.find((c) => c.webId === a.webId)?.modes ?? []));
+      wanted.agents.every((a) => a.webId === owner || reaches(current, url, a.webId, a.modes)) &&
+      (!url.endsWith("/") || wanted.public.every((m) => current.inherits.public.includes(m)));
     if (unchanged) return false;
   }
-  await setAccess(url, owner, next, current.inherited ? null : current.etag);
+  await setAccess(url, owner, next, current.inherited ? null : current.etag, wanted);
   return true;
 }
 

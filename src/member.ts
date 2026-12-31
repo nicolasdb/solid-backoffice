@@ -26,7 +26,8 @@ import { presetOf, type AccessRules } from "./lib/acl";
 import { chooseFolder } from "./lib/shared-folders";
 import { followMove } from "./lib/follow-move";
 import { ensureInbox } from "./lib/newcomer";
-import { accessSentence } from "./access-panel";
+import { describePodError } from "./lib/pod";
+import { accessSentence, folderOnlyWords } from "./access-panel";
 import { buildAnnounce, buildJoin, buildUndoAnnounce, profileEdits, sendToInbox, updateOwnProfile, type Collective } from "./lib/collective";
 import { deleteMessage, readPerson, readRoster } from "./lib/admin";
 import { announce } from "./ui/a11y";
@@ -162,6 +163,7 @@ export function changeWords(before: Rules, after: Rules, label: (webId: string) 
   return words;
 }
 
+const UNCHECKED = "The folder above could not be checked again after that: look at who can access this folder in Pods.";
 const CHOICE_TITLE: Record<StopChoice, string> = {
   keep: "Keep everything else as it is",
   follow: "Follow the folder above again",
@@ -192,12 +194,16 @@ export function renderStopPanel(plan: StopPlan, i: number, view: CollectiveView,
   const keep = plan.options.find((o) => o.choice === "keep")!.rules;
   const options = plan.options
     .map((o, n) => {
+      const folderOnly = o.choice === "follow" ? "" : folderOnlyWords(o.rules, plan.inside, label);
       const changes = o.choice === "keep" ? [] : changeWords(keep, o.rules, label);
       const named = (r: Rules, agent: string | undefined) => r.agents.some((a) => a.webId === agent && a.modes.includes("read"));
       const notes = [
         ...alsoSharedWith.filter((c) => named(keep, c.agent) && !named(o.rules, c.agent)).map((c) => `${esc(c.name)} loses access too.`),
         ...(named(o.rules, collective.agent) ? [`${name}'s agent is still named, by the folder above.`] : []),
-        ...(o.rules.public.includes("read") ? [`It stays public: anyone with the link, ${name} included, can still read it. It is no longer shared with ${name}.`] : []),
+        ...(o.rules.public.includes("read")
+          ? [`It stays public: anyone with the link, ${name} included, can still ${o.choice === "follow" || plan.inside.public.includes("read") ? "read it" : "see the folder's list, not open what is inside"}. It is no longer shared with ${name}.`]
+          : []),
+        ...(folderOnly ? [`On the folder only, not on what is inside: ${esc(folderOnly)}.`] : []),
       ];
       const from = o.from ? ` (<code>${esc(pathOf(o.from, ctx.podUrl) || "your pod")}</code>)` : "";
       return `
@@ -211,6 +217,11 @@ export function renderStopPanel(plan: StopPlan, i: number, view: CollectiveView,
         </label>`;
     })
     .join("");
+  const no = plan.notFollowed;
+  const why = no?.why === "you" ? "it would leave you without access." : "it would let in someone who cannot open everything here now. You can still choose it in Pods.";
+  const notOffered = no
+    ? `<p class="meta">Following the folder above again (<code>${esc(pathOf(no.from, ctx.podUrl) || "your pod")}</code>) is not offered: ${why}</p>`
+    : "";
   const still = alsoSharedWith.length ? `<p class="meta">Still shared with ${alsoSharedWith.map((c) => esc(c.name)).join(" and ")}.</p>` : "";
   return `
     <form class="stack" id="stop-form-${i}">
@@ -218,6 +229,7 @@ export function renderStopPanel(plan: StopPlan, i: number, view: CollectiveView,
         <legend>Stop sharing <code>${esc(path)}</code> with ${name}. After this, who can open the folder?</legend>
         ${options}
       </fieldset>
+      ${notOffered}
       ${still}
       <p class="meta">Copies ${name} already made stay.</p>
       <p class="actions">
@@ -458,18 +470,21 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
           // there for this collective), then tell.
           const step = stepProgress(form.querySelector<HTMLButtonElement>(`#stop-go-${i}`)!, "Stopping");
           step(0, 3);
-          await stopSharingAs(plan, webId, choice);
+          const left = await stopSharingAs(plan, webId, choice);
           step(1, 3);
           await chooseFolder(ctx.podUrl, webId, collective.group, null, profile.delegates);
           step(2, 3);
           await sendToInbox(collective.inbox, buildUndoAnnounce(webId, folderUrl, collective.group));
           step(3, 3);
-          toast(`The folder is no longer shared with ${collective.name}. Copies it already made stay.`, {
+          toast(`The folder is no longer shared with ${collective.name}. Copies it already made stay.${plan.unchecked ? ` ${UNCHECKED}` : ""}`, {
             undo: () =>
-              void restoreRules(plan, webId)
-                .then(() => chooseFolder(ctx.podUrl, webId, collective.group, folderUrl, profile.delegates))
+              void restoreRules(plan, webId, left)
+                // No readers named: your agents still allowed there read it, one removed since does not come back.
+                .then(() => chooseFolder(ctx.podUrl, webId, collective.group, folderUrl, []))
                 .then(() => sendToInbox(collective.inbox, buildAnnounce(webId, folderUrl, collective.group)))
-                .then(rerender),
+                .then(rerender)
+                .then(() => plan.unchecked && toast(`The folder is shared with ${collective.name} again. ${UNCHECKED}`))
+                .catch((err) => toast(`Undo did not finish. ${describePodError(err)}`)),
           });
         }, rerender);
       });

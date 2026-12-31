@@ -103,8 +103,17 @@ Nothing already collected is ever removed, by either side.
     agents and anyone else the folder names keep their access.
   - *Follow the folder above again*: the folder's own `.acl` is deleted,
     so it follows what the folder above passes on. Offered when it has
-    rules of its own.
+    rules of its own, and only if the folder above lets in nobody new and
+    keeps you in: otherwise the screen says why it is not offered. Pods can
+    still do it, unless it would leave you out.
   - *Only you and your agents*: offered while anyone else is still named.
+
+  No choice, nor its Undo, opens anything to someone who could not open it
+  before. A rule that covers the folder but not what is inside (`acl:accessTo`
+  without `acl:default`, common from other apps) stays that way, and the
+  screen names who it is for. An agent with Read on the folder only is not
+  counted as shared with: sharing gives it Read on what is inside too, and
+  none of its other modes there.
 
   The screen says when another collective would lose the folder too, and
   when the collective could still read it through the folder above. A
@@ -113,11 +122,17 @@ Nothing already collected is ever removed, by either side.
   not that anyone may read it. Stopping also forgets the folder in
   `settings/collectives.ttl`, so your agents stop writing there for that
   collective, and the picker is offered again. One
-  conditional write, based on the rules read when the question was asked;
+  conditional write, based on the rules read when the question was asked
+  (when the server sends them without a version tag, nothing is changed and
+  the screen says why);
   then the collective is told (an `as:Undo` of your announcement, ADR 006
   §1 step 5), so its members table stops listing the folder. Nothing new is
   collected; earlier copies stay. The message's Undo puts the rules back
-  exactly as they were, and announces again.
+  exactly as they were, and announces again. It refuses when they changed
+  since you stopped, here or in the folder above that it now follows: someone
+  removed in the meantime would get back in. If the folder above cannot be read
+  again after a stop or an Undo, what was done stands, and the message says to
+  look at who can access the folder.
 - **Leave**: your profile stops declaring the membership. Stopping sharing is
   a separate choice, offered at the same time.
 

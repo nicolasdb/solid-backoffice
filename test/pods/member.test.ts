@@ -108,11 +108,11 @@ describe("a member sets themselves up (slice A)", () => {
     const plan = await stopPlan(folder, neil.webId, neil.pod, agent, delegates);
     expect(plan.options.map((o) => o.choice)).toEqual(["keep", "follow", "only"]); // the outsider is still named
     expect(plan.options[1].from).toBe(neil.pod);
-    await stopSharingAs(plan, neil.webId, "only");
+    const left = await stopSharingAs(plan, neil.webId, "only");
     expect(await as("hsagent", folder)).toBe(403);
     expect(await as("outsider", folder)).toBe(403); // only Neil and his agent now
     expect(await as("ines", folder)).toBe(200);
-    await restoreRules(plan, neil.webId); // the toast's Undo: back as it was, the agent too
+    await restoreRules(plan, neil.webId, left); // the toast's Undo: back as it was, the agent too
     expect(await as("hsagent", folder)).toBe(200);
     expect(await as("outsider", folder)).toBe(200);
 
@@ -194,10 +194,10 @@ describe("a member sets themselves up (slice A)", () => {
     const folder = parent + "story/";
     const mine = cast.ines.webId;
     const root = await getAccess(neil.pod, neil.webId);
-    // Put back as it was, byte for byte: setAccess would re-emit the root's
-    // public Read WITH acl:default, and the whole pod would turn public.
     const original = await (await current.fetch(root.aclUrl)).text();
-    await setAccess(neil.pod, neil.webId, { ...root, public: ["read"] }, root.etag); // public all the way down
+    // The root's public Read is the root's only, and saving keeps it so: taken out, then given again, it reaches everything.
+    await setAccess(neil.pod, neil.webId, { ...root, public: [] }, root.etag);
+    await setAccess(neil.pod, neil.webId, { ...root, public: ["read"] }, (await getAccess(neil.pod, neil.webId)).etag);
     const anon = async (url: string) => (await fetch(url)).status;
     try {
       await shareFolder(folder, neil.webId, neil.pod, cast.hsagent.webId, [mine]);

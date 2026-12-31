@@ -25,7 +25,7 @@
  * added to, the roster gets only the lines it lacks.
  */
 import { DataFactory, Parser, Writer, type Quad, type Term } from "n3";
-import { aclLocation, getAccess, setAgentAccess, type Mode } from "./acl";
+import { aclLocation, getAccess, reaches, setAgentAccess, type Mode } from "./acl";
 import { authFetch } from "./auth";
 import { readWithEtag, writeIfMatch, type ConditionalError } from "./conditional";
 import { forwardingTarget, loadCollective, parseCollectiveConfig, type Collective } from "./collective";
@@ -128,12 +128,12 @@ async function completeRoster(url: string, quads: Quad[]): Promise<void> {
   await writeIfMatch(url, text + (text.endsWith("\n") ? "" : "\n") + ntriples(missing), etag);
 }
 
-/** Adds Read for one WebID, keeping any modes it has (a confronter keeps Write). */
-async function addRead(target: string, owner: string, webId: string): Promise<void> {
+/** Adds Read for one WebID, inside too, keeping any modes it has where it has them (a confronter keeps Write). */
+export async function addRead(target: string, owner: string, webId: string): Promise<void> {
   const current = await getAccess(target, owner);
   const modes = current.agents.find((a) => a.webId === webId)?.modes ?? [];
-  if (!current.inherited && modes.includes("read")) return;
-  await setAgentAccess(target, owner, webId, [...new Set<Mode>([...modes, "read"])]);
+  if (reaches(current, target, webId, ["read"])) return;
+  await setAgentAccess(target, owner, webId, [...new Set<Mode>([...modes, "read"])], ["read"]);
 }
 
 async function del(url: string): Promise<void> {
