@@ -154,8 +154,10 @@ export function addPerson(draft: Draft, webId: string): void {
 export async function saveDraft(draft: Draft, webId: string, podUrl: string): Promise<void> {
   if (draft.visibility !== "inherit") return void (await setAccess(draft.url, webId, rulesOf(draft), draft.basedOn, askedOf(draft)));
   if (!draft.own) return;
-  if (!(await followedBy(draft.url, webId, podUrl))?.access.ownerInside) throw new Error(`Following the folder above would leave you without access to ${nameOf(draft.url)}. Nothing was saved.`);
+  const now = await followedBy(draft.url, webId, podUrl);
+  if (!now?.access.ownerInside) throw new Error(`Following the folder above would leave you without access to ${nameOf(draft.url)}. Nothing was saved.`);
   await removeOwnRules(draft.url, draft.basedOn);
+  draft.parent = now; // what it follows from here on
 }
 
 /** The rules Save leaves on the item, and on what is inside it. */

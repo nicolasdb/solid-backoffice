@@ -67,7 +67,7 @@ import { bindCopy, copyable, copyText } from "./steps";
 import { openFromInput, setOpen, switching } from "./invite";
 import { messageToSend, whoCanOpen, whyNot, within, type Answer } from "./who-opens";
 import { readName, readProfile } from "./lib/collective";
-import { arriving, bindStillOpen, dropStillOpen, forgetStillOpen, lookInside, stillOpenBox } from "./still-open-view";
+import { arriving, bindStillOpen, forgetStillOpen, lookInside, movedStillOpen, stillOpenBox } from "./still-open-view";
 
 export interface PlacesContext {
   webId: string;
@@ -1228,7 +1228,6 @@ function bind(): void {
         rows.clear();
         if (message) toast(message);
         void showPlaces(route, false);
-        // Not after its reads: one that hangs would keep the look from starting.
         if (written) void lookInside({ url: open.url, before: open.access, saved: savedRules(open) }, "pods", ctx!);
       },
       open: (target) => openDrawer(target),
@@ -1268,7 +1267,7 @@ function bind(): void {
       changed: () => drawKeepingFocus(),
       done: (from, to, message) => {
         forgetUnder(from);
-        dropStillOpen(from);
+        void movedStillOpen(from, to);
         toast(message);
         menu = null;
         draft = null;

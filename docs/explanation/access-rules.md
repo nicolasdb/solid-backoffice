@@ -44,9 +44,11 @@ inside and names what still lets them in. It does so after a save in "Who can
 access it", after a hand edit of the technical rules, and after "Stop sharing".
 The save finishes first.
 
-- **Named**: items at any depth with rules of their own that let in someone who
-  just lost access, by their WebID, as "anyone" or as "anyone signed in". When
-  "anyone" is taken off, that includes a person named only on the item: they
+- **Named**: items at any depth with rules of their own where someone who just
+  lost any access can still read or change, by their WebID, as "anyone with the
+  link" or as "anyone signed in", with all they can do there. So "Can edit"
+  turned into "Can read" names items they can still only read, too. When anyone
+  is taken off, that includes a person named only on the item: they
   could open the folder too, and no longer can.
 - **Not named**: a folder that only shows its list, not what is inside; a
   message box (add only), unless adding was taken away; you.
@@ -58,8 +60,11 @@ The save finishes first.
 
 When everything was checked and nothing is open to them, there is no message.
 The app never changes these rules by itself: they may be on purpose. The
-message stays until you dismiss it. Another save inside the same folder looks
-again; leaving the screen while it still looks drops the look. Other ways of
+message stays until you dismiss it or sign out, and the look goes on when you
+open another screen. Another save inside the same folder, or moving, renaming or
+deleting something in it, looks again; an item moved out of the folder stays
+named. Taking access away on another folder replaces the message; any other save
+there leaves it alone. Other ways of
 taking access away do not look inside yet: an agent's folders under You,
 deleting an agent, removing a member of a collective you run.
 

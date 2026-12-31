@@ -55,7 +55,7 @@ export interface ViewContext {
   webId: string;
   podUrl: string;
   profile: MemberDeclaration;
-  rerender: () => unknown;
+  rerender: () => void;
 }
 
 export interface CollectiveView {
@@ -395,7 +395,7 @@ async function compose(
   rosters: Map<string, Roster>,
   webId: string,
   podUrl: string,
-  rerender: () => unknown,
+  rerender: () => void,
   signOut: () => void
 ): Promise<{ tabs: ReturnType<typeof tabsFor>; body: string; bind: () => void }> {
   const ctx: ViewContext = { webId, podUrl, profile: data.profile, rerender };

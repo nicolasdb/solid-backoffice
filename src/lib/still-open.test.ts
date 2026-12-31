@@ -61,9 +61,9 @@ function tree(...paths: string[]): void {
   for (const [url, items] of inside) pod[url] = [...items].map((i) => `<${url}> <http://www.w3.org/ns/ldp#contains> <${i}>.`).join("\n");
 }
 /** The folder went from `was` to `now`: what is found, in words. */
-async function look(was: Grant[], now: Grant[], wanted = () => true) {
+async function look(was: Grant[], now: Grant[], wanted = () => true, moved: { from: string; to: string }[] = []) {
   pod[F + ".acl"] = acl(F, ...now);
-  const found = await stillOpen([{ url: F, before: rules(F, ...was), saved: rules(F, ...now) }], ME, POD, wanted, () => {});
+  const found = await stillOpen([{ url: F, before: rules(F, ...was), saved: rules(F, ...now) }], moved, ME, POD, wanted);
   return found && { ...found, open: found.open.map((o) => `${o.path}: ${o.who.map((w) => `${w.who} ${w.modes}`).join("; ")}`), check: found.check.map((c) => c.path) };
 }
 
@@ -116,11 +116,29 @@ describe("what is still open inside", () => {
     expect((await look([[ANYONE, "Read"]], [[named(BOB), "Read"]]))!.open).toEqual([]);
   });
 
-  it("can edit became can read: only what can still be changed", async () => {
+  it("lost reading: what can still be changed is open too, with all each one can do", async () => {
+    tree("w-anyone.md", "w-ines.md", "both.md");
+    own("w-anyone.md", [ANYONE, "Write"]);
+    own("w-ines.md", [named(INES), "Write"]);
+    own("both.md", [ANYONE, "Read"], [named(INES), "Read Write"]);
+    expect((await look([[ANYONE, "Read"], [named(INES), "Read"]], []))!.open).toEqual([
+      `both.md: public read; ${INES} read,write`, "w-anyone.md: public write", `w-ines.md: ${INES} write`]);
+  });
+
+  it("an item moved out of the folder is still looked at, and what it holds", async () => {
+    tree("a.md");
+    const out = POD + "other/box/";
+    pod[out] = `<${out}> <http://www.w3.org/ns/ldp#contains> <${out}b.md>.`;
+    pod[out + "b.md.acl"] = acl(out + "b.md", [ANYONE, "Read"]);
+    const moved = [{ from: F + "box/", to: out }];
+    expect(await look([[ANYONE, "Read"]], [], () => true, moved)).toEqual({ open: ["box/b.md: public read"], check: [], complete: true });
+  });
+
+  it("can edit became can read: every item with rules of its own that still lets them read or change", async () => {
     tree("read.md", "edit.md");
     own("read.md", [named(INES), "Read"]);
     own("edit.md", [named(INES), "Read Write"]);
-    expect((await look([[named(INES), "Read Append Write"]], [[named(INES), "Read"]]))!.open).toEqual([`edit.md: ${INES} read,write`]);
+    expect((await look([[named(INES), "Read Append Write"]], [[named(INES), "Read"]]))!.open).toEqual([`edit.md: ${INES} read,write`, `read.md: ${INES} read`]);
   });
 
   it("a message box only when adding is what was taken", async () => {
@@ -144,15 +162,15 @@ describe("what is still open inside", () => {
     expect(asked.some((r) => r.includes("a.md"))).toBe(false);
     const again = { url: F, before: rules(F), saved: rules(F, [ANYONE, "Read"]) };
     pod[F + ".acl"] = 0;
-    expect(await stillOpen([again], ME, POD, () => true, () => {})).toBeNull();
+    expect(await stillOpen([again], [], ME, POD, () => true)).toBeNull();
     // Something was lost: what was saved is known, the look goes on and says it is not sure.
-    const found = await stillOpen([{ ...again, before: rules(F, [named(INES), "Read"]), saved: rules(F) }], ME, POD, () => true, () => {});
+    const found = await stillOpen([{ ...again, before: rules(F, [named(INES), "Read"]), saved: rules(F) }], [], ME, POD, () => true);
     expect(found).toMatchObject({ open: [{ path: "a.md" }], complete: false });
   });
 
   it("several saves: each looks only under its own folder", async () => {
     tree("a.md", "sub/b.md");
-    own("a.md", [named(INES), "Read"], [ANYONE, "Read"]);
+    own("a.md", [named(INES), "Read"]);
     own("sub/", [named(BOB), "Read"]);
     own("sub/b.md", [named(INES), "Read"], [named(BOB), "Read"]);
     pod[F + ".acl"] = acl(F, [named(INES), "Read"]);
@@ -160,8 +178,8 @@ describe("what is still open inside", () => {
     const found = await stillOpen([
       { url: F, before: rules(F, [ANYONE, "Read"], [named(INES), "Read"]), saved: rules(F) },
       { url: F + "sub/", before: rules(F + "sub/", [named(INES), "Read"]), saved: rules(F + "sub/") },
-    ], ME, POD, () => true, () => {});
-    expect(found!.open.map((o) => [o.path, o.who.map((w) => w.who)])).toEqual([["a.md", ["public"]], ["sub/b.md", [INES, BOB]]]);
+    ], [], ME, POD, () => true);
+    expect(found!.open.map((o) => [o.path, o.who.map((w) => w.who)])).toEqual([["sub/b.md", [INES, BOB]]]);
   });
 });
 
@@ -193,7 +211,7 @@ describe("never surer than what was read", () => {
     tree("a.md");
     own("a.md", [ANYONE, "Read"]);
     pod[F + ".acl"] = acl(F);
-    const found = await stillOpen([{ url: F, before: { ...rules(F), unclear: true }, saved: rules(F) }], ME, POD, () => true, () => {});
+    const found = await stillOpen([{ url: F, before: { ...rules(F), unclear: true }, saved: rules(F) }], [], ME, POD, () => true);
     expect(found).toMatchObject({ open: [{ path: "a.md" }], complete: false });
   });
 
@@ -216,6 +234,15 @@ describe("never surer than what was read", () => {
     const looked = look(...lost);
     await vi.advanceTimersByTimeAsync(LIMIT_MS + 100);
     expect(await looked).toEqual({ open: ["a.md: public read"], check: [], complete: false });
+  });
+
+  it("the folder's own rules never answer: the same limit, and not complete", async () => {
+    vi.useFakeTimers();
+    tree("a.md");
+    hang = F + ".acl";
+    const looked = look(...lost);
+    await vi.advanceTimersByTimeAsync(LIMIT_MS + 100);
+    expect(await looked).toEqual({ open: [], check: [], complete: false });
   });
 
   it("stops asking once nobody waits for it, and never calls that complete", async () => {

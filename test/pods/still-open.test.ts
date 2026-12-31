@@ -68,7 +68,7 @@ for (const layout of ["folders", "hosts"]) {
     }
 
     const files = ["follows.md", "anyone.md", "agent.md", "odd%20name%20%C3%A9%26.md", "group.md", "signed.md",
-      "list/in.md", "sub/in.md", "sub/closed.md", "sub/deep/person.md"];
+      "w-anyone.md", "w-person.md", "both.md", "list/in.md", "sub/in.md", "sub/closed.md", "sub/deep/person.md"];
     let count = 0;
     async function make(...grants: Grant[]): Promise<string> {
       const folder = `${owner.pod}still-${++count}/`;
@@ -78,6 +78,9 @@ for (const layout of ["folders", "hosts"]) {
       await rules(folder + "agent.md", [named(agent), "Read Write"]);
       await rules(folder + files[3], [named(agent), "Read"]);
       await rules(folder + "signed.md", [SIGNED_IN, "Read"]);
+      await rules(folder + "w-anyone.md", [PUBLIC, "Write"]);
+      await rules(folder + "w-person.md", [named(person), "Write"]);
+      await rules(folder + "both.md", [PUBLIC, "Read"], [named(person), "Read Write"]);
       await rules(folder + "list/", [PUBLIC, "Read", "here"]);
       await rules(folder + "sub/", [PUBLIC, "Read"]);
       await rules(folder + "sub/closed.md");
@@ -87,32 +90,34 @@ for (const layout of ["folders", "hosts"]) {
 <#g> a acl:Authorization; acl:agentGroup <${owner.pod}group.ttl#us>; acl:accessTo <${folder}group.md>; acl:mode acl:Read.`);
       return folder;
     }
-    /** The files each reader can really read. */
-    async function really(folder: string, who: string): Promise<string[]> {
+    /** The files each reader can really read, or replace. */
+    async function really(folder: string, who: string, mode: "read" | "write" = "read"): Promise<string[]> {
       const read = await Promise.all(files.map(async (f) => {
-        const res = await readers[who](folder + f);
+        const res = await readers[who](folder + f, mode === "write" ? { method: "PUT", headers: { "Content-Type": "text/plain" }, body: "x" } : {});
         await res.arrayBuffer();
         return res.ok ? [f] : [];
       }));
       return read.flat();
     }
     const look = (folder: string, before: Parameters<typeof stillOpen>[0][0]["before"], saved = before) =>
-      stillOpen([{ url: folder, before, saved }], owner.webId, owner.pod, () => true, () => {});
-    /** The files the app says `who` can still read: named, or in a named folder without nearer rules. */
-    function said(folder: string, found: NonNullable<Awaited<ReturnType<typeof stillOpen>>>, who: string): string[] {
+      stillOpen([{ url: folder, before, saved }], [], owner.webId, owner.pod, () => true);
+    /** The files the app says `who` can still read, or change: named, or in a named folder without nearer rules. */
+    function said(folder: string, found: NonNullable<Awaited<ReturnType<typeof stillOpen>>>, who: string, mode: "read" | "write" = "read"): string[] {
       const as = who === "public" ? ["public"] : who === "authenticated" ? ["public", "authenticated"] : ["public", "authenticated", who];
-      const isIn = (url: string) => found.open.some((o) => o.url === url && o.who.some((w) => as.includes(w.who) && w.modes.includes("read")));
-      const ownRules = ["anyone.md", "agent.md", files[3], "group.md", "signed.md", "sub/closed.md", "sub/deep/person.md"];
+      const isIn = (url: string) => found.open.some((o) => o.url === url && o.who.some((w) => as.includes(w.who) && w.modes.includes(mode)));
+      const ownRules = ["anyone.md", "agent.md", files[3], "group.md", "signed.md", "w-anyone.md", "w-person.md", "both.md", "sub/closed.md", "sub/deep/person.md"];
       return files.filter((f) => isIn(folder + f) || (!ownRules.includes(f) && f.includes("/") && isIn(folder + f.slice(0, f.indexOf("/") + 1))));
     }
 
     it("public and a person taken off: what is named is what each reader still opens", async () => {
-      const folder = await make([PUBLIC, "Read"], [named(agent), "Read"]);
+      const folder = await make([PUBLIC, "Read"], [named(agent), "Read"], [named(person), "Read"]);
       const draft = await loadDraft(folder, owner.webId, owner.pod);
       draft.visibility = "me";
       await saveDraft(draft, owner.webId, owner.pod);
       const found = (await look(folder, draft.access, savedRules(draft)))!;
-      for (const who of Object.keys(readers)) expect([who, said(folder, found, who)]).toEqual([who, await really(folder, who)]);
+      for (const who of Object.keys(readers)) {
+        for (const mode of ["read", "write"] as const) expect([who, mode, said(folder, found, who, mode)]).toEqual([who, mode, await really(folder, who, mode)]);
+      }
       expect(found.check.map((c) => c.path)).toEqual(["group.md"]);
       expect(found.complete).toBe(false); // group.md's rules are not understood
       expect(found.open.map((o) => o.path)).toContain("odd name é&.md");

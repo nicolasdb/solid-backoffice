@@ -675,7 +675,7 @@ describe("slice A — the member's side of the handshake", () => {
     expect(calls).toEqual([`stop ${POD}notes/ follow`, "choose null", "inbox Undo"]);
   });
 
-  it("after stopping, says what inside still lets the agent in; the item opens in Pods; Undo takes the message away", async () => {
+  for (const then of ["undo", "open"]) it(`after stopping, says what inside still lets the agent in: ${then}`, async () => {
     profile.memberOf = [COLLECTIVE.group];
     listed = true;
     choices = { [COLLECTIVE.group]: POD + "notes/" };
@@ -693,12 +693,18 @@ describe("slice A — the member's side of the handshake", () => {
     await click(app, "#stop-go-0");
     expect(calls).toEqual([`stop ${POD}notes/ only`, "choose null", "inbox Undo"]);
     await vi.waitFor(() => expect(app.querySelector(".still-open")!.textContent).toMatch(/Still open inside notes\/.*HyperScope's agent can read\s*plan\.md/s));
-    app.querySelector<HTMLButtonElement>("[data-still]")!.click();
-    expect(location.hash).toBe("#/p/notes/");
-    const { arriving } = await import("./still-open-view");
-    expect(arriving.url).toBe(POD + "notes/plan.md");
-    document.querySelector<HTMLButtonElement>(".toast-undo")!.click();
-    await vi.waitFor(() => expect(document.querySelector(".still-open")).toBeNull());
+    if (then === "undo") {
+      document.querySelector<HTMLButtonElement>(".toast-undo")!.click();
+      await vi.waitFor(() => expect(calls).toContain(`restore ${POD}notes/`));
+      await vi.waitFor(() => expect(app.querySelector(".still-open")).toBeNull());
+      expect(app.querySelector("#still-open")).not.toBeNull(); // the same page, without it
+    } else {
+      app.querySelector<HTMLButtonElement>("[data-still]")!.click();
+      expect(location.hash).toBe("#/p/notes/");
+      const { arriving, forgetStillOpen } = await import("./still-open-view");
+      expect(arriving.url).toBe(POD + "notes/plan.md");
+      forgetStillOpen();
+    }
     vi.mocked(authFetch).mockReset();
   });
 

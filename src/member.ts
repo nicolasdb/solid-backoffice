@@ -471,8 +471,6 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
       form?.addEventListener("submit", (event) => {
         event.preventDefault();
         const choice = (new FormData(form).get(`stop-${i}`) as StopChoice | null) ?? "keep";
-        let stopped: StopChoice | null = null;
-        let shown: unknown;
         void run(form.querySelector<HTMLButtonElement>(`#stop-go-${i}`)!, async () => {
           // Revoke, then tell: the collective's "Shares" is read from these messages.
           // The rules, then forget the folder (your agents stop writing
@@ -480,7 +478,14 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
           const step = stepProgress(form.querySelector<HTMLButtonElement>(`#stop-go-${i}`)!, "Stopping");
           step(0, 3);
           const left = await stopSharingAs(plan, webId, choice);
-          stopped = choice;
+          if (plan.own) {
+            // At once: the rules are saved, whatever happens to what follows.
+            const names = new Map([collective, ...view.alsoSharedWith].flatMap((c) => (c.agent ? [[c.agent, `${c.name}'s agent`] as const] : [])));
+            const before = { ...plan.now, inherits: plan.inside, unclear: choice === "follow" && plan.unknown };
+            const rules = plan.options.find((o) => o.choice === choice)!.rules;
+            const saved = { ...rules, inherits: choice === "follow" ? rules : insideAfter(before, rules) };
+            void lookInside({ url: folderUrl, before, saved }, collective.configUrl, { webId, podUrl: ctx.podUrl, names });
+          }
           step(1, 3);
           await chooseFolder(ctx.podUrl, webId, collective.group, null, profile.delegates);
           step(2, 3);
@@ -497,16 +502,7 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
                 .then(() => plan.unchecked && toast(`The folder is shared with ${collective.name} again. ${UNCHECKED}`))
                 .catch((err) => toast(`Undo did not finish. ${describePodError(err)}`)),
           });
-        }, () => (shown = rerender())).then(async () => {
-          // The rules may be saved and what follows refused: look all the same.
-          if (!stopped || !plan.own) return;
-          await shown;
-          const names = new Map([collective, ...view.alsoSharedWith].flatMap((c) => (c.agent ? [[c.agent, `${c.name}'s agent`] as const] : [])));
-          const before = { ...plan.now, inherits: plan.inside, unclear: stopped === "follow" && plan.unknown };
-          const rules = plan.options.find((o) => o.choice === stopped)!.rules;
-          const saved = { ...rules, inherits: stopped === "follow" ? rules : insideAfter(before, rules) };
-          await lookInside({ url: folderUrl, before, saved }, collective.configUrl, { webId, podUrl: ctx.podUrl, names });
-        });
+        }, rerender);
       });
     }, () => {
       unpublish.disabled = false; // nothing redraws here: the panel opened instead

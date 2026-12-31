@@ -1430,7 +1430,7 @@ describe("still open inside, after a save that takes access away", () => {
   it("says what is still open, under Save; an item opens its own panel; it stays until dismissed", async () => {
     await onlyMe();
     await until(note);
-    expect(note()!.textContent).toMatch(/Still open inside projects\/.*Anyone can read\s*public\.md/s);
+    expect(note()!.textContent).toMatch(/Still open inside projects\/.*These have rules of their own, so your change did not reach them\. Press a name to change who can access it\.\s+Anyone with the link can read\s*public\.md/s);
     expect(listed()).toEqual(["public.md"]);
     await until(() => app.querySelector("#access-save"));
     expect(app.querySelector("#access-save")!.compareDocumentPosition(note()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -1459,21 +1459,114 @@ describe("still open inside, after a save that takes access away", () => {
     expect(document.querySelector(".toast")!.textContent).toContain("public.md");
   });
 
-  it("the save is done and shown while the look still waits; leaving the screen drops it", async () => {
+  /** What waits for an answer goes on, until the message is there or gone. */
+  const finish = async () => {
+    release();
+    for (let i = 0; i < 40; i++) await settle();
+  };
+  const looking = () => box()?.textContent!.includes("Looking for what is still open inside projects/");
+  const byName = (name: string, address: string) =>
+    acl(name, false, `<#p> a acl:Authorization; acl:agentClass <http://xmlns.com/foaf/0.1/Agent>; acl:accessTo <${address}>; acl:mode acl:Read.`);
+
+  it("says it looks at once after the save, even while the folder's own rules do not answer", async () => {
+    await panelFor("projects/");
+    choose('input[value="me"]');
+    writes.length = 0;
+    held = (url) => url === POD + "projects/.acl" && writes.length > 0; // saved, then silent
+    app.querySelector<HTMLFormElement>("#access")!.requestSubmit();
+    await until(() => document.querySelector(".toast")?.textContent!.includes("Saved."));
+    expect(looking()).toBe(true);
+    await finish();
+    expect(listed()).toEqual(["public.md"]);
+  });
+
+  it("leaving while it looks: it goes on, and says what it found on the way back, until dismissed", async () => {
+    // Two levels: the second is not read yet when the screen is left.
+    pod[POD + "projects/drafts/"] = { body: listing(["deep.md"]), etag: '"d2"' };
+    pod[POD + "projects/drafts/deep.md"] = { body: "deep", type: "text/markdown", etag: '"deep"' };
+    pod[POD + "projects/drafts/deep.md.acl"] = { body: byName("deep.md", "deep.md"), etag: '"dp"' };
     await panelFor("projects/");
     held = (url) => url.startsWith(POD + "projects/public.md");
     choose('input[value="me"]');
     await save();
-    expect(document.querySelector(".toast")!.textContent).toContain("Saved.");
-    await vi.waitFor(() => expect(box()!.textContent).toContain("Looking for what is still open inside projects/"));
-    await until(() => app.querySelector<HTMLInputElement>('input[value="me"]')?.checked);
+    expect(looking()).toBe(true);
     app.replaceChildren(); // another tab
-    release();
-    await settle();
-    await settle();
+    await finish();
+    for (let visit = 0; visit < 2; visit++) {
+      await mount("");
+      await reading;
+      expect(listed()).toEqual(["drafts/deep.md", "public.md"]);
+      expect(note()!.textContent).not.toContain("Not everything could be checked");
+      app.replaceChildren();
+    }
+    forgetPlaces(); // signed out
     await mount("projects/");
     await reading;
     expect(box()!.textContent!.trim()).toBe("");
+  });
+
+  it("giving access elsewhere leaves it alone, running or shown", async () => {
+    await panelFor("projects/");
+    held = (url) => url.startsWith(POD + "projects/public.md");
+    choose('input[value="me"]');
+    await save();
+    const widen = async (value: string) => {
+      app.querySelector<HTMLButtonElement>("#drawer-close")!.click();
+      await open("");
+      menuFor(POD + "README");
+      await until(() => app.querySelector("#change-access:not([disabled])"));
+      app.querySelector<HTMLButtonElement>("#change-access")!.click();
+      await until(() => app.querySelector("#access fieldset"));
+      choose(`input[value="${value}"]`);
+      writes.length = 0;
+      await save();
+    };
+    pod[POD + "README"] = { body: "hello", type: "text/plain", etag: '"r"' };
+    pod[POD + "other/"] = { body: listing([]), etag: '"o"' };
+    await widen("link");
+    expect(looking()).toBe(true);
+    await finish();
+    expect(listed()).toEqual(["public.md"]);
+    const { lookInside } = await import("./still-open-view");
+    const { loadDraft, savedRules } = await import("./access-panel");
+    const draft = await loadDraft(POD + "other/", WEBID, POD);
+    const context = { webId: WEBID, podUrl: POD, names: new Map<string, string>() };
+    void lookInside({ url: draft.url, before: draft.access, saved: savedRules(draft) }, "pods", context); // unchanged
+    draft.visibility = "link";
+    void lookInside({ url: draft.url, before: draft.access, saved: savedRules(draft) }, "pods", context);
+    expect(listed()).toEqual(["public.md"]);
+  });
+
+  it("a renamed item keeps its place in the message, a moved one too, wherever it went", async () => {
+    await onlyMe();
+    await until(note);
+    const { movedStillOpen } = await import("./still-open-view");
+    const go = async (from: string, to: string) => {
+      const name = to.split("/").pop()!;
+      pod[to] = pod[from];
+      pod[to + ".acl"] = { body: byName(name, to), etag: '"moved"' };
+      delete pod[from];
+      delete pod[from + ".acl"];
+      pod[POD + "projects/"] = { body: listing(to.startsWith(POD + "projects/") ? [name] : []), etag: `"${to}"` };
+      await movedStillOpen(from, to);
+    };
+    await go(POD + "projects/public.md", POD + "projects/renamed.md");
+    expect(listed()).toEqual(["renamed.md"]);
+    await go(POD + "projects/renamed.md", POD + "elsewhere/out.md");
+    expect(listed()).toEqual(["out.md"]);
+    await go(POD + "elsewhere/out.md", POD + "further/out.md");
+    expect([...app.querySelectorAll<HTMLElement>("[data-still]")].map((b) => b.dataset.still)).toEqual([POD + "further/out.md"]);
+    delete pod[POD + "further/out.md"];
+    delete pod[POD + "further/out.md.acl"];
+    await movedStillOpen(POD + "further/out.md", null);
+    expect(note()).toBeNull();
+  });
+
+  it("says that what a named folder holds may be open too", async () => {
+    pod[POD + "projects/drafts/.acl"] = { body: acl("./", true, PUBLIC), etag: '"open"' };
+    await onlyMe();
+    await until(note);
+    expect(note()!.textContent).toContain("What is inside a folder named here may be open too.");
   });
 
   it("nothing found, or access given: silent", async () => {
@@ -1519,6 +1612,20 @@ describe("still open inside, after a save that takes access away", () => {
     expect(listed()).toEqual(["public.md"]);
   });
 
+  it("renaming from the menu looks again", async () => {
+    await onlyMe();
+    await until(note);
+    app.querySelector<HTMLButtonElement>("#drawer-close")!.click();
+    menuFor(POD + "projects/public.md");
+    app.querySelector<HTMLButtonElement>('[data-change="rename"]')!.click();
+    app.querySelector<HTMLInputElement>("#rename-name")!.value = "new.md";
+    const { listFolder } = await import("./lib/files");
+    pod[POD + "projects/"] = { body: listing(["drafts/", "new.md"]), etag: '"after"' };
+    expect((await listFolder(POD + "projects/")).length).toBe(2);
+    app.querySelector<HTMLFormElement>("#change-form")!.requestSubmit();
+    await vi.waitFor(() => expect(listed()).toEqual(["new.md"]));
+  });
+
   it("an item deleted from its menu is no longer named", async () => {
     await onlyMe();
     await until(note);
@@ -1526,8 +1633,9 @@ describe("still open inside, after a save that takes access away", () => {
     menuFor(POD + "projects/public.md");
     [...app.querySelectorAll<HTMLButtonElement>("#item-menu button")].find((b) => b.textContent!.trim().startsWith("Delete"))!.click();
     await until(() => app.querySelector("#delete-confirm:not([disabled])"));
+    pod[POD + "projects/"] = { body: listing(["drafts/"]), etag: '"less"' };
     app.querySelector<HTMLButtonElement>("#delete-confirm")!.click();
     await until(() => document.querySelector(".toast")?.textContent?.includes("Deleted"));
-    expect(note()).toBeNull();
+    await until(() => !box()!.textContent!.trim());
   });
 });

@@ -8,7 +8,7 @@
  * `LIMIT` items or `LIMIT_MS`, nearest levels first, `AT_ONCE` requests at a time.
  */
 import { AUTHENTICATED, FOAF_AGENT, readAccess, type AccessRules, type Mode, type ResourceAccess } from "./acl";
-import { effectiveAccess, listFolder } from "./files";
+import { effectiveAccess, listFolder, nameOf } from "./files";
 
 export const LIMIT = 500;
 export const LIMIT_MS = 30_000;
@@ -27,6 +27,12 @@ export interface Change {
   before: Before;
   /** What was saved, for when it cannot be read again. */
   saved: Before;
+}
+
+/** An item moved or renamed since: its own rules went with it. */
+export interface Moved {
+  from: string;
+  to: string;
 }
 
 export interface Place {
@@ -73,8 +79,6 @@ function lost({ before, after }: Loss, who: string): Set<Mode> {
     const still = reach(now, who);
     for (const m of before.unclear ? (["read", "append", "write"] as const) : reach(was, who)) if (!still.has(m)) gone.add(m);
   }
-  // Control of an item gives back everything else on it.
-  if (gone.size && !reach(after, who).has("control")) gone.add("control");
   return gone;
 }
 
@@ -86,10 +90,12 @@ function stillIn(access: ResourceAccess, isFolder: boolean, losses: Loss[], owne
   const grants = (here: Mode[], inside: Mode[] = []) => (isFolder ? [...new Set([...inside, ...here.filter((m) => m !== "read")])] : here);
   const named = losses.flatMap((l) => people(l.before).map((a) => a.webId));
   const found: OpenPlace["who"] = [];
+  // Whoever lost anything, with all they can do here; adding alone only if adding was lost.
   const add = (who: string, modes: Mode[], through: string[]) => {
     const gone = new Set(losses.flatMap((l) => through.flatMap((w) => [...lost(l, w)])));
+    if (!gone.size || (modes.every((m) => m === "append") && !gone.has("append"))) return;
     const covered = full(found.filter((f) => f.who === "public" || f.who === "authenticated").flatMap((f) => f.modes));
-    if ([...full(modes)].some((m) => gone.has(m) && !covered.has(m))) found.push({ who, modes });
+    if ([...full(modes)].some((m) => !covered.has(m))) found.push({ who, modes });
   };
   add("public", grants(access.public, access.inherits.public), ["public", "authenticated", ...named]);
   add("authenticated", grants(access.authenticated, access.inherits.authenticated), ["authenticated", ...named]);
@@ -100,24 +106,21 @@ function stillIn(access: ResourceAccess, isFolder: boolean, losses: Loss[], owne
   return found;
 }
 
+/** Whether the save took any access away from anyone on a folder. */
+export const tookAway = ({ url, before, saved }: Change) => url.endsWith("/") && someoneLost({ url, before, after: saved });
+
+export const isIn = (url: string, at: string) => url === at || (at.endsWith("/") && url.startsWith(at));
+
 /**
- * Looks inside the folders of `changes` (the first holds the others). Null
- * when nobody lost anything. `looking` is called once someone did, before the
- * look; it stops as soon as it is no longer `wanted`.
+ * Looks inside the folders of `changes` (the first holds the others), and at
+ * what was `moved` out of them. Null when nobody is shut out any more. It
+ * stops, within its limit, as soon as it is no longer `wanted`.
  */
-export async function stillOpen(changes: Change[], owner: string, podUrl: string, wanted: () => boolean, looking: () => void): Promise<Found | null> {
+export async function stillOpen(changes: Change[], moved: Moved[], owner: string, podUrl: string, wanted: () => boolean): Promise<Found | null> {
   const found: Found = { open: [], check: [], complete: true };
   const losses: Loss[] = [];
-  for (const { url, before, saved } of changes.filter((c) => c.url.endsWith("/"))) {
-    // The rules as they are now, whichever way they were saved.
-    const now = await effectiveAccess(url, owner, podUrl).catch(() => null);
-    const loss = { url, before, after: now?.access ?? saved };
-    if (!someoneLost(loss)) continue;
-    losses.push(loss);
-    if (!now || before.unclear) found.complete = false;
-  }
-  if (!losses.length) return null;
-  looking();
+  /** Where an item was when the folder was closed. */
+  const origin = (url: string) => moved.reduceRight((at, m) => (isIn(at, m.to) ? m.from + at.slice(m.to.length) : at), url);
 
   let over = false;
   const go = () => !over && wanted();
@@ -132,7 +135,7 @@ export async function stillOpen(changes: Change[], owner: string, podUrl: string
     try {
       // Read as nobody: an `.acl` where not even you are named is not one this app understands.
       const access = await readAccess(place.url, "");
-      const above = losses.filter((l) => place.url.startsWith(l.url) && place.url !== l.url);
+      const above = losses.filter((l) => [place.url, origin(place.url)].some((u) => u.startsWith(l.url) && u !== l.url));
       if (over || access.inherited || !above.length) return;
       const nobody = !access.agents.length && !access.public.length && !access.authenticated.length;
       if (access.unknown.length || nobody) found.check.push(place);
@@ -146,8 +149,19 @@ export async function stillOpen(changes: Change[], owner: string, podUrl: string
     }
   };
   const walk = async (): Promise<void> => {
+    for (const { url, before, saved } of changes) {
+      // The rules as they are now, whichever way they were saved.
+      const now = await effectiveAccess(url, owner, podUrl).catch(() => null);
+      const loss = { url, before, after: now?.access ?? saved };
+      if (!someoneLost(loss)) continue;
+      losses.push(loss);
+      if (!now || before.unclear) found.complete = false;
+    }
+    if (!losses.length) return;
     const seen = new Set<string>();
-    let level: Place[] = [{ url: changes[0].url, path: "" }];
+    const out = moved.filter((m) => !isIn(m.to, changes[0].url)).map((m) => ({ url: m.to, path: nameOf(m.to) }));
+    await each(out, checkOne);
+    let level: Place[] = [{ url: changes[0].url, path: "" }, ...out.filter((o) => o.url.endsWith("/"))];
     while (level.length && go()) {
       const items: Place[] = [];
       await each(level, async (folder) => {
@@ -173,6 +187,7 @@ export async function stillOpen(changes: Change[], owner: string, podUrl: string
   await Promise.race([walk(), new Promise<void>((done) => (timer = setTimeout(done, LIMIT_MS))).then(() => void (found.complete = false))]);
   clearTimeout(timer);
   over = true;
+  if (!losses.length && found.complete) return null;
   if (found.check.length) found.complete = false;
   const byPath = (a: Place, b: Place) => a.path.localeCompare(b.path, undefined, { numeric: true });
   found.open.sort(byPath);

@@ -2,15 +2,16 @@
  * The one message about what is still open inside a folder after a save took
  * access away (src/lib/still-open.ts looks; this says it). It sits in the page,
  * under what was saved: in Pods (the drawer, or above the list) and in a
- * collective's page after "Stop sharing". It stays until dismissed; a later
- * save inside the same folder looks again, one elsewhere that takes access
- * away replaces it. A look still running is dropped when its screen is left.
+ * collective's page after "Stop sharing". It stays until dismissed, and a look
+ * goes on to its end, whatever screen is open. A later save, move, rename or
+ * delete inside the same folder looks again; a save elsewhere that takes access
+ * away replaces it, and any other leaves it alone.
  * Memory only; it changes no rule.
  */
 import type { Mode } from "./lib/acl";
 import { readName } from "./lib/collective";
 import { nameOf } from "./lib/files";
-import { stillOpen, type Change, type Found, type OpenPlace, type Place } from "./lib/still-open";
+import { isIn, stillOpen, tookAway, type Change, type Found, type Moved, type OpenPlace, type Place } from "./lib/still-open";
 import { modesLabel } from "./raw-rules";
 import { announce, focusView } from "./ui/a11y";
 import { webIdName } from "./ui/address";
@@ -28,8 +29,8 @@ interface Note {
   /** The screen it was started from: "pods", or a collective's address. */
   where: string;
   changes: Change[];
-  folder: string;
-  names: Map<string, string>;
+  moved: Moved[];
+  ctx: LookContext;
   /** Null while looking. */
   found: Found | null;
 }
@@ -44,80 +45,85 @@ export const arriving: { url: string | null } = { url: null };
 
 export function forgetStillOpen(): void {
   running = note = arriving.url = null;
+  paint();
 }
 
 const host = () => document.querySelector<HTMLElement>("#still-open");
 
-/** The place of the message on a screen; empty when there is none to show there. */
+/** The place of the message on a screen; `bindStillOpen` fills it. */
 export function stillOpenBox(where: string): string {
-  return `<div id="still-open" data-where="${esc(where)}">${render(where)}</div>`;
+  return `<div id="still-open" data-where="${esc(where)}"></div>`;
 }
 
-/** Wires the message after a draw; `openItem` leads to an item's access panel. */
+/** Shows the message after a draw; `openItem` leads to an item's access panel. */
 export function bindStillOpen(openItem: (url: string) => void): void {
   open = openItem;
-  const box = host();
-  box?.querySelectorAll<HTMLElement>("[data-still]").forEach((b) => b.addEventListener("click", () => open(b.dataset.still!)));
-  box?.querySelector("#still-close")?.addEventListener("click", () => {
-    note = null;
-    paint();
-    focusView(document.querySelector<HTMLElement>("#drawer") ?? undefined);
-  });
+  paint();
 }
 
 function paint(): void {
   const box = host();
   if (!box) return;
   box.innerHTML = render(box.dataset.where!);
-  bindStillOpen(open);
+  box.querySelectorAll<HTMLElement>("[data-still]").forEach((b) => b.addEventListener("click", () => open(b.dataset.still!)));
+  box.querySelector("#still-close")?.addEventListener("click", () => {
+    note = null;
+    paint();
+    focusView(document.querySelector<HTMLElement>("#drawer") ?? undefined);
+  });
 }
 
-/** An item was moved, renamed or deleted: the message no longer names it, or what was in it. */
-export function dropStillOpen(url: string): void {
-  if (!note?.found) return;
-  const { open: listed, check, complete } = note.found;
-  const stays = (p: { url: string }) => p.url !== url && !(url.endsWith("/") && p.url.startsWith(url));
-  note.found = { open: listed.filter(stays), check: check.filter(stays), complete };
-  if (!stays(note.changes[0]) || (complete && !note.found.open.length)) note = null;
+/** An item was moved or renamed, or deleted (`to` null): looks again when the message is about it. */
+export async function movedStillOpen(from: string, to: string | null): Promise<void> {
+  const last = running ?? note;
+  if (!last) return;
+  const folder = last.changes[0].url;
+  if (![folder, ...last.moved.map((m) => m.to)].some((u) => isIn(from, u) || isIn(u, from))) return;
+  const whole = isIn(folder, from);
+  if (whole && !to) return forgetStillOpen();
+  const at = (url: string) => (to && isIn(url, from) ? to + url.slice(from.length) : url);
+  const moved = last.moved.filter((m) => to || !isIn(m.to, from)).map((m) => ({ from: whole ? at(m.from) : m.from, to: at(m.to) }));
+  if (to && !whole && !last.moved.some((m) => m.to === from)) moved.push({ from, to });
+  await look({ ...last, changes: last.changes.map((c) => ({ ...c, url: at(c.url) })), moved, found: null });
 }
 
 /** After a save on `change.url`: says what inside is still open to whoever lost access. */
 export async function lookInside(change: Change, where: string, ctx: LookContext): Promise<void> {
   const last = running ?? note;
   const again = last && change.url.startsWith(last.changes[0].url) ? last : null;
-  if (!again && !change.url.endsWith("/")) return;
-  const changes = [...(again?.changes ?? []), change];
-  const first = changes[0].url;
-  const mine: Note = { where, changes, folder: first === ctx.podUrl ? "My pod" : nameOf(first), names: ctx.names, found: null };
-  running = mine;
-  if (note && !note.found) note = null;
-  const wanted = () => running === mine && host()?.dataset.where === where;
-  const found = await stillOpen(changes, ctx.webId, ctx.podUrl, wanted, () => {
-    if (!wanted()) return;
-    note = mine;
-    paint();
-  });
+  const took = tookAway(change);
+  if (!again && !took) return;
+  const changes = (again?.changes ?? []).map((c) => (c.url === change.url ? { ...c, saved: change.saved } : c));
+  await look({ where, changes: took ? [...changes, change] : changes, moved: again?.moved ?? [], ctx, found: null });
+}
+
+async function look(mine: Note): Promise<void> {
+  const { webId, podUrl, names } = mine.ctx;
+  running = note = mine;
+  paint();
+  const found = await stillOpen(mine.changes, mine.moved, webId, podUrl, () => running === mine);
   const something = found && (found.open.length || found.check.length || !found.complete);
-  if (something && wanted()) {
-    const unnamed = [...new Set(found.open.flatMap((o) => o.who.map((w) => w.who)))].filter((w) => /^http/i.test(w) && !ctx.names.has(w));
-    const learn = async (webId: string) => {
-      const name = await readName(webId);
-      if (name) ctx.names.set(webId, name);
+  if (something) {
+    const unnamed = [...new Set(found.open.flatMap((o) => o.who.map((w) => w.who)))].filter((w) => /^http/i.test(w) && !names.has(w));
+    const learn = async (who: string) => {
+      const name = await readName(who);
+      if (name) names.set(who, name);
     };
     await within(Promise.all(unnamed.map(learn)), NAMES_MS).catch(() => {});
   }
-  if (running !== mine) return; // a later save looks for itself
-  const show = something && wanted();
+  if (running !== mine) return; // a later one looks for itself
   running = null;
-  if (show) note = { ...mine, found };
-  else if (note === mine || again) note = null;
+  note = something ? { ...mine, found } : null;
   paint();
-  if (!show) return;
-  announce(title(note!));
-  host()?.scrollIntoView?.({ block: "nearest" });
+  const box = host();
+  if (!note || !box?.firstElementChild) return;
+  announce(title(note));
+  if (box.closest(".drawer, .step")) box.scrollIntoView?.({ block: "nearest" });
 }
 
-const title = ({ found, folder }: Note) => (found!.open.length ? `Still open inside ${folder}` : `Could not check everything inside ${folder}`);
+const folderName = ({ changes, ctx }: Note) => (changes[0].url === ctx.podUrl ? "My pod" : nameOf(changes[0].url));
+
+const title = (n: Note) => `${n.found!.open.length ? "Still open" : "Could not check everything"} inside ${folderName(n)}`;
 
 function can(modes: Mode[]): string {
   const words = modesLabel(modes);
@@ -125,17 +131,17 @@ function can(modes: Mode[]): string {
 }
 
 function whoWords(item: OpenPlace, names: Map<string, string>): string {
-  const name = (who: string) => (who === "public" ? "Anyone" : who === "authenticated" ? "Anyone signed in" : (names.get(who) ?? webIdName(who)));
+  const name = (who: string) => (who === "public" ? "Anyone with the link" : who === "authenticated" ? "Anyone signed in" : (names.get(who) ?? webIdName(who)));
   return item.who.map((w) => `${name(w.who)} ${can(w.modes)}`).join(", ");
 }
 
 function render(where: string): string {
   if (!note || (where !== "pods" && where !== note.where)) return "";
-  if (!note.found) return `<p class="hint">Looking for what is still open inside ${esc(note.folder)}…</p>`;
-  const { found, names } = note;
+  if (!note.found) return `<p class="hint">Looking for what is still open inside ${esc(folderName(note))}…</p>`;
+  const { found, ctx } = note;
   const groups = new Map<string, Place[]>();
   for (const item of found.open) {
-    const words = whoWords(item, names);
+    const words = whoWords(item, ctx.names);
     groups.set(words, [...(groups.get(words) ?? []), item]);
   }
   const list = (words: string, places: Place[]) => `
@@ -144,7 +150,7 @@ function render(where: string): string {
   return `
     <section class="still-open" aria-labelledby="still-title">
       <div class="drawer-head"><h2 id="still-title">${esc(title(note))}</h2><button class="ghost small" type="button" id="still-close" aria-label="Dismiss">✕</button></div>
-      ${found.open.length ? `<p class="hint">These have rules of their own, so your change did not reach them. Open one to change it.</p>` : ""}
+      ${found.open.length ? `<p class="hint">These have rules of their own, so your change did not reach them. Press a name to change who can access it.${found.open.some((o) => o.url.endsWith("/")) ? " What is inside a folder named here may be open too." : ""}</p>` : ""}
       <div class="still-list">
         ${[...groups].sort(([a], [b]) => Number(b.startsWith("Anyone")) - Number(a.startsWith("Anyone"))).map(([words, places]) => list(words, places)).join("")}
         ${found.check.length ? list("Check these: this app does not understand their rules", found.check) : ""}
