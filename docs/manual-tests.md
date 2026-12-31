@@ -1267,6 +1267,8 @@ the steps above, it checks what the results did not write down:
 - step 5: later reads of `following.ttl`, until the end of step 6 and for at
   least 10 s after the last click, are 304 too;
 - step 6: the new size and the new time are the pod's, and differ from the old;
+- between steps 6 and 7: at 360, 390 and 411 px wide, the menu under the avatar
+  and each `···` menu of the folder open with all they hold inside the window;
 - step 7: with a second address in the list, following, favouriting and
   unfollowing the folder leave the other entry as it was, whether that one is a
   favourite or not; every write of the
@@ -1302,7 +1304,8 @@ a few minutes on the dev copy with a pod on https://pod.nicolasdb.eu/:
   server's. Step 3 above is about exactly that.
 - Sign-in with a Client ID Document (`/id.jsonld`), which deployed copies have:
   the robot, like `npm run dev`, has none.
-- Any browser but Chromium, a phone, any window but 1541×751, the dark and High
+- Any browser but Chromium, a real phone, any window but 1541×751 (but for the
+  menus, above), the dark and High
   contrast themes, the keyboard alone, a screen reader.
 - "Save mine over theirs", and two different people: both tabs are one person's.
 - A session that expires, a slow or cut network, a pod with many files.

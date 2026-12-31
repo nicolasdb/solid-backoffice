@@ -100,6 +100,9 @@ an instance pins it in `instance-template/.env`.
 - **A save is refused when the server gives no version tag** (ETag), instead of
   overwriting whatever is there. Not expected on our servers.
 - Saving and reading now come from solid-kit-core 0.5.0 (#99).
+- **On a phone, the menu under your avatar** opened partly outside the screen, on
+  the left, where nothing could scroll to it: the avatar sat in the middle of the
+  header. It is back at the right end, and the whole menu shows.
 
 ## 0.7.0 — 2026-12-23
 
