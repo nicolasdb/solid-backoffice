@@ -32,6 +32,7 @@ import { buildAnnounce, buildJoin, buildUndoAnnounce, profileEdits, sendToInbox,
 import { deleteMessage, readPerson, readRoster } from "./lib/admin";
 import { announce } from "./ui/a11y";
 import { esc, toast } from "./ui/patterns";
+import { change } from "./version";
 import { bindButton, run, stepProgress } from "./bind";
 import { answerLabel, answerPill, bindCopy, collectiveHead, copyable, INBOX_NOTE, stateLabel, statePill } from "./steps";
 import { trimAddress } from "./ui/address";
@@ -384,7 +385,7 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
       await updateOwnProfile(webId, profileEdits.leave(collective.group));
       if (view.answer) await deleteMessage(view.answer.url); // read, and acted on
       toast(`Your profile no longer says you belong to ${collective.name}.`, {
-        undo: () => void updateOwnProfile(webId, profileEdits.join(collective.group)).then(rerender),
+        undo: () => void change(() => updateOwnProfile(webId, profileEdits.join(collective.group))).then(rerender, (err) => toast(`Undo did not finish. ${describePodError(err)}`)),
       });
     }, rerender);
   }
@@ -494,11 +495,11 @@ export function bindMember(app: HTMLElement, view: CollectiveView, i: number, ct
           step(3, 3);
           toast(`The folder is no longer shared with ${collective.name}. Copies it already made stay.${plan.unchecked ? ` ${UNCHECKED}` : ""}`, {
             undo: () =>
-              void restoreRules(plan, webId, left)
+              void change(() => restoreRules(plan, webId, left)
                 .then(forgetStillOpen)
                 // No readers named: your agents still allowed there read it, one removed since does not come back.
                 .then(() => chooseFolder(ctx.podUrl, webId, collective.group, folderUrl, []))
-                .then(() => sendToInbox(collective.inbox, buildAnnounce(webId, folderUrl, collective.group)))
+                .then(() => sendToInbox(collective.inbox, buildAnnounce(webId, folderUrl, collective.group))))
                 .then(rerender)
                 .then(() => plan.unchecked && toast(`The folder is shared with ${collective.name} again. ${UNCHECKED}`))
                 .catch((err) => toast(`Undo did not finish. ${describePodError(err)}`)),

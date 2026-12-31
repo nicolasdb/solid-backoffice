@@ -41,6 +41,7 @@ function load(): Promise<Mermaid> {
     });
     return mermaid;
   });
+  loading.catch(() => (loading = null)); // asked again next time: the connection may be back
   return loading;
 }
 

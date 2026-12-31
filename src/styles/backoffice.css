@@ -1385,3 +1385,16 @@ button.warn { background: transparent; color: var(--warn); border-color: var(--w
 .still-open p { margin: 0; font-size: var(--text-small); }
 .still-list ul { display: flex; flex-wrap: wrap; column-gap: var(--space-5); list-style: none; margin: 0 0 var(--space-2); padding: 0; }
 .still-list .link-button { padding: var(--space-2) 0; text-align: left; text-decoration: underline; overflow-wrap: anywhere; }
+
+/* "Another version is online" (src/version.ts): in the page's flow, so it covers nothing, and kept in view. */
+.version-bar {
+  position: sticky;
+  top: 0;
+  z-index: 35;
+  flex-direction: row;
+  align-items: center;
+  background: linear-gradient(var(--warn-soft), var(--warn-soft)) var(--surface);
+}
+.version-bar p { flex: 1; }
+/* Under the access drawer a click on it would close the drawer and drop what was typed: a refusal is said in the drawer. */
+body:has(.drawer) .version-bar { display: none; }

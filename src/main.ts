@@ -24,6 +24,8 @@ import { renderMembership } from "./onboarding";
 import { captureInvite } from "./invite";
 import { renderWelcome } from "./signup";
 import { wireThemeButton } from "./ui/theme";
+import { watchVersion } from "./version";
+import { hasUnsaved, isSending } from "./places";
 import "./styles/backoffice.css";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
@@ -31,6 +33,11 @@ trackInputModality();
 // Once, on #app: every screen draws its theme button inside it, and a
 // listener added on each render would cycle the theme twice per click.
 wireThemeButton(app);
+watchVersion({
+  unsaved: () => hasUnsaved() || [...app.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].some((el) => el.value !== el.defaultValue),
+  sending: isSending,
+  reload: () => location.reload(),
+});
 
 /** Escapes text before it goes into innerHTML — WebIDs and errors are inputs. */
 function esc(value: string): string {

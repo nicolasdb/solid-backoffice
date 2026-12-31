@@ -12,6 +12,15 @@ an instance pins it in `instance-template/.env`.
   after "Stop sharing", a message names the items that still let those readers in
   and who they are; each name opens its access. It changes no rule. When not
   everything inside could be checked, it says so.
+- **A tab left open says when another version is online**, at the top of the
+  page, with a Reload button. It never reloads by itself, and warns before
+  a reload would lose text you have not saved. Until you reload, saving a text
+  still works, but changing who can access something, sharing, moving and
+  deleting are refused, with the reason. A diagram or a Word file that the old
+  version can no longer load gives this message, not "Failed to fetch
+  dynamically imported module". This starts with tabs opened on this version:
+  a tab still open on 0.6.3, or any version before this one, cannot be told.
+  Reload it once by hand.
 - **Files inside a folder could be opened to everyone by a change to the folder's
   rules.** A rule can cover a folder without what is inside it: a pod's own
   public address is like that, and so are rules some other apps write. Every

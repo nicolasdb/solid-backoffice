@@ -21,7 +21,7 @@ import { Parser } from "n3";
 import { createPerson, credentialsOf, signIn } from "../pods/accounts";
 import { startServer } from "../pods/server";
 import { OUTPUT, Run, type Check } from "./run";
-import { buildApp, freePort, openBrowser, serveApp, setTrap } from "./stage";
+import { buildApp, freePort, openBrowser, serveApp, setTrap, swapVersion } from "./stage";
 import { Watch } from "./watch";
 
 const PERSON = "nora";
@@ -111,7 +111,7 @@ test("saving and reading, as a person", async () => {
   );
   cleanup.push(() => server.stop());
 
-  const { pod, read } = await run.check(
+  const { pod, read, put } = await run.check(
     {
       expected: "An account with a pod is made on the throwaway server, and signs in for the robot's own reads.",
       cause: "The app's account creation, which the tests reuse, no longer fits the server's account API. `npm run test:pods` tells more.",
@@ -121,7 +121,7 @@ test("saving and reading, as a person", async () => {
       const person = await createPerson(server.base, PERSON);
       const session = await signIn(server.base, person);
       cleanup.push(() => session.logout());
-      return { pod: person.pod, read: (url: string) => session.fetch(url, { cache: "no-store" }) };
+      return { pod: person.pod, read: (url: string) => session.fetch(url, { cache: "no-store" }), put: (url: string, body: string) => session.fetch(url, { method: "PUT", headers: { "Content-Type": "text/markdown" }, body }) };
     }
   );
   const folderUrl = `${pod}${FOLDER}/`;
@@ -906,6 +906,211 @@ test("saving and reading, as a person", async () => {
     }
   );
   await tab2.close();
+  await stepEnds(tab1);
+
+  /* ── 8 · Another version under an open tab ───────────────────────────── */
+
+  run.begin("Step 8: another version under an open tab");
+  const plansUrl = `${pod}plans/`;
+  const planUrl = `${plansUrl}plan.md`;
+  const plan = "# Plan\n\n```mermaid\nflowchart LR\n  Sow --> Water\n```\n";
+  const bar = tab1.getByRole("region", { name: "Another version" });
+  const files = ["src/version.ts", "src/bind.ts", "src/item-actions.ts", "src/main.ts (watchVersion)"];
+  const aclUrl = `${plansUrl}.acl`;
+  const drawer = tab1.getByRole("dialog", { name: "Who can access plans/" });
+  const openDrawer = async () => {
+    await button(tab1, "More for plans/").click();
+    await button(tab1.getByRole("dialog", { name: "plans/" }), "Change who can access it").click();
+    await expect(drawer.getByRole("radio", { name: "Only me" })).toBeEnabled();
+  };
+  /** Presses `press`, then really clicks where `other` is while the app's server has not answered yet. */
+  const pressThenClick = async (press: Locator, other: Locator) => {
+    const box = (await other.boundingBox())!;
+    const mark = app.asked.length;
+    app.slow = 1_500;
+    await press.click();
+    await expect.poll(() => app.asked.slice(mark).includes("/")).toBe(true);
+    await tab1.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await tab1.keyboard.type("x");
+  };
+  await run.check(
+    {
+      page: tab1,
+      expected: `With a slow app server: "Only me", Save, then a click on "Anyone with the link" during the wait writes "Only me". Save, then ✕ during the wait, writes nothing.`,
+      cause: "The page still takes input while a change waits for the server's answer, or closing the drawer does not stop the change.",
+      files: ["src/version.ts (sameVersion)", "src/access-panel.ts"],
+    },
+    async () => {
+      expect((await put(planUrl, plan)).ok, "the note is on the pod").toBe(true);
+      // Away and back: My pod is on screen already, and would not be read again.
+      await row(tab1, "profile/").getByRole("link").click();
+      await expect(row(tab1, "card")).toBeVisible();
+      await side(tab1).getByRole("link", { name: /^My pod/ }).click();
+      await openDrawer();
+      await drawer.getByRole("radio", { name: "Only me" }).check();
+      await pressThenClick(button(drawer, "Save"), drawer.getByRole("radio", { name: "Anyone with the link" }));
+      await expect(tab1.locator(".toast")).toContainText("who can access it is updated", { timeout: 10_000 });
+      app.slow = 0;
+      await closeMessage(tab1);
+      const rules = await onPod(aclUrl);
+      expect(rules, "the rules written").not.toContain("foaf/0.1/Agent");
+      await expect(drawer.getByRole("radio", { name: "Only me" })).toBeChecked();
+
+      await drawer.getByRole("radio", { name: "Anyone with the link" }).check();
+      const mark = watch.mark();
+      await pressThenClick(button(drawer, "Save"), button(drawer, "Close"));
+      await expect(drawer).toHaveCount(0);
+      app.slow = 0;
+      expect(watch.requests.slice(mark).filter((r) => r.method === "PUT"), "writes after ✕").toEqual([]);
+      expect(await onPod(aclUrl), "the rules after ✕").toBe(rules);
+    }
+  );
+  const typeRules = async () => {
+    await openDrawer();
+    await drawer.getByText("Technical rules", { exact: true }).click();
+    await button(drawer, "Edit these rules").click();
+    const area = drawer.locator("#raw-acl");
+    await area.click();
+    await tab1.keyboard.press("Control+End");
+    await tab1.keyboard.type("\n# by hand");
+    await expect(drawer.locator("#raw-save")).toBeEnabled();
+    return area;
+  };
+  await run.check(
+    {
+      page: tab1,
+      expected: "Technical rules, same slow server: Cancel during the wait writes nothing.",
+      cause: "Cancel does not stop a change that waits for the server's answer.",
+      files: ["src/version.ts (sameVersion)", "src/raw-rules.ts"],
+    },
+    async () => {
+      const rules = await onPod(aclUrl);
+      await typeRules();
+      await drawer.locator("#raw-save").click();
+      const mark = watch.mark();
+      await pressThenClick(button(drawer, "Save anyway: I checked these rules"), drawer.locator("#raw-cancel"));
+      await expect(drawer.locator("#raw-acl")).toHaveCount(0);
+      app.slow = 0;
+      expect(watch.requests.slice(mark).filter((r) => r.method === "PUT"), "writes after Cancel").toEqual([]);
+      expect(await onPod(aclUrl), "the rules after Cancel").toBe(rules);
+      await button(drawer, "Close").click();
+    }
+  );
+  await run.check(
+    {
+      page: tab1,
+      expected: "With the server's files replaced, opening a note with a diagram gives the message at the top, and no raw import error.",
+      cause: "The failed import was not caught (`vite:preloadError`), or the check of the server's files did not see the change.",
+      files: [...files, "src/ui/mermaid.ts"],
+    },
+    async () => {
+      await row(tab1, "plans/").getByRole("link").click();
+      await expect(row(tab1, "plan.md")).toBeVisible();
+      await swapVersion(join(OUTPUT, "app"));
+      await expect(bar).toHaveCount(0);
+      await row(tab1, "plan.md").getByRole("link").click();
+      await expect(tab1.getByText("a part of the app did not load")).toBeVisible();
+      await expect(tab1.getByText("dynamically imported")).toHaveCount(0);
+      await expect(bar).toContainText("Another version of this app is online.");
+      await run.screen(tab1, "other-version");
+    }
+  );
+  await run.check(
+    {
+      page: tab1,
+      expected: "Text not saved: Reload says so and does not reload; Save still works.",
+      cause: "The button did not ask whether something is unsaved, or saving a text is held back like a change to rules.",
+      files: [...files, "src/places.ts (hasUnsaved)"],
+    },
+    async () => {
+      await button(tab1, "Edit").click();
+      const typed = await addLine(tab1, plan, "Harvest in July.");
+      await button(bar, "Reload").click();
+      await expect(bar).toContainText("Something you typed is not saved.");
+      await expect(editor(tab1)).toHaveValue(typed);
+      await pressForMessage(tab1, button(tab1, "Save"), "Saved plan.md.");
+      await closeMessage(tab1);
+      expect(await onPod(planUrl), "the note on the pod").toBe(typed);
+      await button(tab1, "Close").click();
+    }
+  );
+  await run.check(
+    {
+      page: tab1,
+      expected: "Rules typed by hand, then Save in the old tab: refused in the drawer, the text still there, nothing written. The message at the top, whose click would close the drawer, is not shown until it is closed; the same on a phone.",
+      cause: "The message shows under or over the open drawer, or the old version wrote the rules.",
+      files: ["src/styles/backoffice.css (.version-bar)", "src/version.ts", "src/raw-rules.ts"],
+    },
+    async () => {
+      await crumbs(tab1).getByRole("link", { name: "My pod" }).click();
+      await expect(bar).toBeVisible();
+      const rules = await onPod(aclUrl);
+      const area = await typeRules();
+      await drawer.locator("#raw-save").click();
+      await button(drawer, "Save anyway: I checked these rules").click();
+      await expect(drawer.getByRole("alert")).toContainText("Nothing was changed: another version of this app is online.");
+      await expect(area).toHaveValue(/# by hand$/);
+      await expect(bar).toBeHidden();
+      await run.screen(tab1, "other-version-rules");
+      const size = tab1.viewportSize()!;
+      await tab1.setViewportSize({ width: 360, height: 740 });
+      await expect(bar).toBeHidden();
+      await tab1.setViewportSize(size);
+      expect(await onPod(aclUrl), "the rules on the pod").toBe(rules);
+      await button(drawer, "Close").click();
+      await expect(bar).toBeVisible();
+    }
+  );
+  /** From wherever the tab is, up to the question; answers its button. */
+  const askDelete = async () => {
+    const up = crumbs(tab1).getByRole("link", { name: "My pod" });
+    if (await up.isVisible()) await up.click();
+    await button(tab1, "More for plans/").click();
+    const menu = tab1.getByRole("dialog", { name: "plans/" });
+    await button(menu, "Delete…").click();
+    await expect(button(menu, "Delete")).toBeEnabled();
+    return button(menu, "Delete");
+  };
+  await run.check(
+    {
+      page: tab1,
+      expected: "Delete is refused with the reason, and the pod still has the folder and the note.",
+      cause: "The old version went on with a delete after the server changed.",
+      files,
+    },
+    async () => {
+      const mark = watch.mark();
+      await (await askDelete()).click();
+      await expect(bar).toContainText("Nothing was changed: another version of this app is online.");
+      await run.screen(tab1, "other-version-delete");
+      expect(watch.requests.slice(mark).filter((r) => r.method !== "GET" && r.method !== "HEAD").map((r) => `${r.method} ${r.url}`), "writes").toEqual([]);
+      expect((await read(planUrl)).status, "the note on the pod").toBe(200);
+    }
+  );
+  await run.check(
+    {
+      page: tab1,
+      expected: "On a phone the message and its button stay inside the window. The button, by keyboard, opens the new version, where Delete works.",
+      cause: "The reload brought back the old page from the browser's cache, or the check takes the version it runs for another one.",
+      files,
+    },
+    async () => {
+      const size = tab1.viewportSize()!;
+      await tab1.setViewportSize({ width: 360, height: 740 });
+      const box = (await bar.getByRole("button").boundingBox())!;
+      expect(box.x >= 0 && box.x + box.width <= 360, `the button, from ${box.x}, ${box.width} wide`).toBe(true);
+      await run.screen(tab1, "other-version-phone");
+      await tab1.setViewportSize(size);
+      await bar.getByRole("button").press("Enter");
+      await expect(tab1.locator('script[type="module"][src^="/assets/other-main"]')).toHaveCount(1);
+      await expect(crumbs(tab1).or(button(tab1, "Sign in")).first()).toBeVisible({ timeout: 30_000 });
+      if (await button(tab1, "Sign in").isVisible()) await signInPages(tab1, false);
+      await expect(row(tab1, "plans/")).toBeVisible({ timeout: 30_000 });
+      await pressForMessage(tab1, await askDelete(), "Deleted plans/.");
+      await expect(bar).toHaveCount(0);
+      expect((await read(planUrl)).status, "the note on the pod").toBe(404);
+    }
+  );
   await stepEnds(tab1);
 
   const { screens, material } = run.counts;

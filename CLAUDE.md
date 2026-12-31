@@ -176,6 +176,12 @@ screenshots, or `failure.md`, to `test/browser/output/`. Never use Playwright's
   (`src/lib/provider.ts`, solid-kit ADR 010), and forgets it all at
   sign-out. `src/lib/provider.ts` also gives the server's pod layout, for
   the addresses the landing and sign-up show.
+- `src/version.ts` — an open tab notices that the server serves other files
+  than the ones it runs, and asks for a reload, never doing it by itself
+  (`docs/explanation/new-version.md`). `run` in `src/bind.ts`, the access
+  panel, the technical rules, the `···` menu and every Undo of such a change
+  run their writes inside its `change()`; an action that changes no rules, moves
+  nothing and deletes nothing passes `ANY_VERSION`.
 - `src/ui/address.ts` — addresses on screen without your provider's host
   (`…/neil/profile/card#me`). A whole WebID is copied with a click on the
   members lists (`copyable` in `src/steps.ts`, like the invitation link);

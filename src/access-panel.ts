@@ -38,6 +38,7 @@ import { trimAddress, webIdName } from "./ui/address";
 import { readTurtle } from "./lib/read";
 import { describePodError } from "./lib/pod";
 import { esc } from "./ui/patterns";
+import { change } from "./version";
 
 export interface Group {
   name: string;
@@ -443,7 +444,7 @@ export function bindAccess(root: HTMLElement, draft: Draft, env: AccessEnv, hook
     const save = root.querySelector<HTMLButtonElement>("#access-save")!;
     save.disabled = true;
     try {
-      await saveDraft(draft, env.webId, env.podUrl);
+      await change(() => saveDraft(draft, env.webId, env.podUrl));
       if (draft.visibility === "inherit") return hooks.saved(draft.own ? `${nameOf(draft.url)} follows ${placeName(draft.parent!.from, env.podUrl)} again.` : "", draft.own);
       hooks.saved(`Saved. ${nameOf(draft.url)}: who can access it is updated.`, true);
     } catch (err) {

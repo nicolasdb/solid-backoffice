@@ -5,6 +5,10 @@
  */
 import { describePodError } from "./lib/pod";
 import { announce } from "./ui/a11y";
+import { change } from "./version";
+
+/** For an action that changes no rules and deletes nothing: an outdated tab may still do it. */
+export const ANY_VERSION = true;
 
 /**
  * "<Verb>… n of m" on the button while a slow action runs, so nobody
@@ -22,31 +26,32 @@ export function stepProgress(button: HTMLButtonElement, verb: string, offset = 0
 }
 
 
-export function bindButton(button: HTMLButtonElement, action: () => Promise<void>, after: () => void): void {
-  button.addEventListener("click", () => run(button, action, after));
+export function bindButton(button: HTMLButtonElement, action: () => Promise<void>, after: () => void, anyVersion = false): void {
+  button.addEventListener("click", () => run(button, action, after, anyVersion));
 }
 
 export function bindForm(
   app: HTMLElement,
   selector: string,
   action: (form: HTMLFormElement) => Promise<void>,
-  after: () => void
+  after: () => void,
+  anyVersion = false
 ): void {
   const form = app.querySelector<HTMLFormElement>(selector);
   if (!form) return;
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    run(form.querySelector("button")!, () => action(form), after);
+    run(form.querySelector("button")!, () => action(form), after, anyVersion);
   });
 }
 
-export async function run(button: HTMLButtonElement, action: () => Promise<void>, after: () => void): Promise<void> {
+export async function run(button: HTMLButtonElement, action: () => Promise<void>, after: () => void, anyVersion = false): Promise<void> {
   // A card (.step), or a section holding a table (.step-host), shows its own error.
   const errorLine = button.closest(".step, .step-host")?.querySelector<HTMLElement>(".step-error");
   button.disabled = true;
   if (errorLine) errorLine.hidden = true;
   try {
-    await action();
+    await change(action, anyVersion);
     after();
   } catch (err) {
     button.disabled = false;
