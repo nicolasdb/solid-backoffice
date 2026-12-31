@@ -4,7 +4,7 @@ Versions follow `package.json`. A tag `v<version>` publishes the image
 `ghcr.io/nicolasdb/solid-backoffice:<version>` (`.github/workflows/ci.yml`);
 an instance pins it in `instance-template/.env`.
 
-## Unreleased
+## 0.8.0 — not released yet
 
 - **Files inside a folder could be opened to everyone by a change to the folder's
   rules.** A rule can cover a folder without what is inside it: a pod's own
@@ -63,8 +63,9 @@ an instance pins it in `instance-template/.env`.
 - **"Copy link" says who can open it**: only you, you and the people or agents
   in the rules, a number when there are more than three, anyone signed in, or
   anyone with the link. A web address in the rules is taken as written, so a
-  mistyped WebID is still named. The rules are read when you press; when the app does not
-  understand them, or may not read them, it says it cannot tell. Beside it,
+  mistyped WebID is still named. The rules are read when you press; when the
+  app does not understand them, or may not read them, it says it cannot tell.
+  Beside it,
   "Add a person" and "Make it public" open the access panel (nothing changes
   before Save, and the panel now says what public means), and "Copy a message
   to send" gives the item's name, your name, the link and how to open it.
@@ -79,6 +80,11 @@ an instance pins it in `instance-template/.env`.
   list" is said only when it is in your list. An `?open=` that is not an
   address no longer leaves an empty page after sign-in: the backoffice opens
   as usual.
+- **A folder's list is always current.** A file edited elsewhere could keep its
+  old size and date in the list. Folders are now read in full each time.
+- **A save is refused when the server gives no version tag** (ETag), instead of
+  overwriting whatever is there. Not expected on our servers.
+- Saving and reading now come from solid-kit-core 0.5.0 (#99).
 
 ## 0.7.0 — 2026-12-23
 
