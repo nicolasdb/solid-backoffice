@@ -79,6 +79,9 @@ an instance pins it in `instance-template/.env`.
   list" is said only when it is in your list. An `?open=` that is not an
   address no longer leaves an empty page after sign-in: the backoffice opens
   as usual.
+- **On a phone, the menu under your avatar** opened partly outside the screen, on
+  the left, where nothing could scroll to it: the avatar sat in the middle of the
+  header. It is back at the right end, and the whole menu shows.
 
 ## 0.7.0 — 2026-12-23
 

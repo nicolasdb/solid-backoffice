@@ -700,6 +700,9 @@ table.members .row-actions button { margin-top: var(--space-1); }
 
 @media (max-width: 40rem) {
   .app-top { padding-inline: var(--space-4); }
+  /* The tabs left the header for the bottom bar, and no longer push this to its
+     right end: from the middle, the avatar's menu would open past the left edge. */
+  .account { margin-left: auto; }
   .account-name { display: none; }
 
   .tabs {

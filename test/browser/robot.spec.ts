@@ -773,6 +773,54 @@ test("saving and reading, as a person", async () => {
   );
   await stepEnds(tab1);
 
+  /* ── On a phone: the menus ───────────────────────────────────────────── */
+
+  run.begin("Between steps 6 and 7: on a phone, every menu stays inside the window");
+  const desktop = tab1.viewportSize()!;
+  for (const width of [360, 390, 411]) {
+    await run.check(
+      {
+        page: tab1,
+        expected: `In a window ${width} px wide, the menu under the avatar and every "···" menu of ${FOLDER}/ open with all they hold inside the window, left and right.`,
+        cause:
+          "What a menu is placed against moved: the avatar is no longer at the right end of the header (its menu opens to the left from there), or a menu is wider than the window. What is cut off on the left cannot be scrolled to, and does not make the page wider.",
+        files: ["src/styles/backoffice.css (.account, .account-pop, .item-menu, and their phone rules under 40rem)", "src/shell.ts"],
+      },
+      async () => {
+        await tab1.setViewportSize({ width, height: 751 });
+        const inside = async (what: string, menu: Locator) => {
+          await expect(menu).toBeVisible();
+          const outside = await menu.evaluate((el) =>
+            [el, ...el.querySelectorAll("*")]
+              .map((part) => ({ part, box: part.getBoundingClientRect() }))
+              .filter(({ part, box }) => !part.matches(".visually-hidden") && box.width > 0 && (box.left < 0 || box.right > document.documentElement.clientWidth))
+              .map(({ part, box }) => `${part.tagName.toLowerCase()}.${part.className} from ${Math.round(box.left)} to ${Math.round(box.right)} px`)
+          );
+          expect(outside, `parts of ${what} outside a window ${width} px wide`).toEqual([]);
+        };
+        const avatar = tab1.locator(".account-menu > summary");
+        await avatar.click();
+        await inside("the menu under the avatar", tab1.locator(".account-pop"));
+        await run.screen(tab1, `phone-${width}-account`);
+        await avatar.click();
+        await expect(tab1.locator(".account-pop")).toBeHidden();
+        const more = tab1.getByRole("button", { name: /^More for / });
+        const count = await more.count();
+        expect(count, `"···" buttons in ${FOLDER}/`).toBeGreaterThan(0);
+        for (let i = 0; i < count; i++) {
+          const name = (await more.nth(i).getAttribute("aria-label"))!;
+          await more.nth(i).click();
+          await inside(`the menu "${name}"`, tab1.locator("#item-menu"));
+          if (i === 0) await run.screen(tab1, `phone-${width}-item`);
+          await tab1.keyboard.press("Escape");
+          await expect(tab1.locator("#item-menu")).toHaveCount(0);
+        }
+      }
+    );
+  }
+  await tab1.setViewportSize(desktop);
+  await stepEnds(tab1);
+
   /* ── 7 · Clean up ────────────────────────────────────────────────────── */
 
   run.begin("Step 7: clean up");
