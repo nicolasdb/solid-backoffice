@@ -21,7 +21,7 @@ import { Parser } from "n3";
 import { createPerson, credentialsOf, signIn } from "../pods/accounts";
 import { startServer } from "../pods/server";
 import { OUTPUT, Run, type Check } from "./run";
-import { buildApp, freePort, openBrowser, serveApp, setTrap } from "./stage";
+import { buildApp, freePort, openBrowser, serveApp, setTrap, swapVersion } from "./stage";
 import { Watch } from "./watch";
 
 const PERSON = "nora";
@@ -111,7 +111,7 @@ test("saving and reading, as a person", async () => {
   );
   cleanup.push(() => server.stop());
 
-  const { pod, read } = await run.check(
+  const { pod, read, put } = await run.check(
     {
       expected: "An account with a pod is made on the throwaway server, and signs in for the robot's own reads.",
       cause: "The app's account creation, which the tests reuse, no longer fits the server's account API. `npm run test:pods` tells more.",
@@ -121,7 +121,7 @@ test("saving and reading, as a person", async () => {
       const person = await createPerson(server.base, PERSON);
       const session = await signIn(server.base, person);
       cleanup.push(() => session.logout());
-      return { pod: person.pod, read: (url: string) => session.fetch(url, { cache: "no-store" }) };
+      return { pod: person.pod, read: (url: string) => session.fetch(url, { cache: "no-store" }), put: (url: string, body: string) => session.fetch(url, { method: "PUT", headers: { "Content-Type": "text/markdown" }, body }) };
     }
   );
   const folderUrl = `${pod}${FOLDER}/`;
@@ -906,6 +906,109 @@ test("saving and reading, as a person", async () => {
     }
   );
   await tab2.close();
+  await stepEnds(tab1);
+
+  /* ── 8 · Another version under an open tab ───────────────────────────── */
+
+  run.begin("Step 8: another version under an open tab");
+  const plansUrl = `${pod}plans/`;
+  const planUrl = `${plansUrl}plan.md`;
+  const plan = "# Plan\n\n```mermaid\nflowchart LR\n  Sow --> Water\n```\n";
+  const bar = tab1.getByRole("region", { name: "Another version" });
+  const files = ["src/version.ts", "src/bind.ts", "src/item-actions.ts", "src/main.ts (watchVersion)"];
+  await run.check(
+    {
+      page: tab1,
+      expected: "With the server's files replaced, opening a note with a diagram gives the message at the top, and no raw import error.",
+      cause: "The failed import was not caught (`vite:preloadError`), or the check of the server's files did not see the change.",
+      files: [...files, "src/ui/mermaid.ts"],
+    },
+    async () => {
+      expect((await put(planUrl, plan)).ok, "the note is on the pod").toBe(true);
+      // Away and back: My pod is on screen already, and would not be read again.
+      await row(tab1, "profile/").getByRole("link").click();
+      await expect(row(tab1, "card")).toBeVisible();
+      await side(tab1).getByRole("link", { name: /^My pod/ }).click();
+      await row(tab1, "plans/").getByRole("link").click();
+      await expect(row(tab1, "plan.md")).toBeVisible();
+      await swapVersion(join(OUTPUT, "app"));
+      await expect(bar).toHaveCount(0);
+      await row(tab1, "plan.md").getByRole("link").click();
+      await expect(tab1.getByText("a part of the app did not load")).toBeVisible();
+      await expect(tab1.getByText("dynamically imported")).toHaveCount(0);
+      await expect(bar).toContainText("Another version of this app is online.");
+      await run.screen(tab1, "other-version");
+    }
+  );
+  await run.check(
+    {
+      page: tab1,
+      expected: "Text not saved: Reload says so and does not reload; Save still works.",
+      cause: "The button did not ask whether something is unsaved, or saving a text is held back like a change to rules.",
+      files: [...files, "src/places.ts (hasUnsaved)"],
+    },
+    async () => {
+      await button(tab1, "Edit").click();
+      const typed = await addLine(tab1, plan, "Harvest in July.");
+      await button(bar, "Reload").click();
+      await expect(bar).toContainText("Something you typed is not saved.");
+      await expect(editor(tab1)).toHaveValue(typed);
+      await pressForMessage(tab1, button(tab1, "Save"), "Saved plan.md.");
+      await closeMessage(tab1);
+      expect(await onPod(planUrl), "the note on the pod").toBe(typed);
+      await button(tab1, "Close").click();
+    }
+  );
+  /** From wherever the tab is, up to the question; answers its button. */
+  const askDelete = async () => {
+    const up = crumbs(tab1).getByRole("link", { name: "My pod" });
+    if (await up.isVisible()) await up.click();
+    await button(tab1, "More for plans/").click();
+    const menu = tab1.getByRole("dialog", { name: "plans/" });
+    await button(menu, "Delete…").click();
+    await expect(button(menu, "Delete")).toBeEnabled();
+    return button(menu, "Delete");
+  };
+  await run.check(
+    {
+      page: tab1,
+      expected: "Delete is refused with the reason, and the pod still has the folder and the note.",
+      cause: "The old version went on with a delete after the server changed.",
+      files,
+    },
+    async () => {
+      const mark = watch.mark();
+      await (await askDelete()).click();
+      await expect(bar).toContainText("Nothing was changed: another version of this app is online.");
+      await run.screen(tab1, "other-version-delete");
+      expect(watch.requests.slice(mark).filter((r) => r.method !== "GET" && r.method !== "HEAD").map((r) => `${r.method} ${r.url}`), "writes").toEqual([]);
+      expect((await read(planUrl)).status, "the note on the pod").toBe(200);
+    }
+  );
+  await run.check(
+    {
+      page: tab1,
+      expected: "On a phone the message and its button stay inside the window. The button, by keyboard, opens the new version, where Delete works.",
+      cause: "The reload brought back the old page from the browser's cache, or the check takes the version it runs for another one.",
+      files,
+    },
+    async () => {
+      const size = tab1.viewportSize()!;
+      await tab1.setViewportSize({ width: 360, height: 740 });
+      const box = (await bar.getByRole("button").boundingBox())!;
+      expect(box.x >= 0 && box.x + box.width <= 360, `the button, from ${box.x}, ${box.width} wide`).toBe(true);
+      await run.screen(tab1, "other-version-phone");
+      await tab1.setViewportSize(size);
+      await bar.getByRole("button").press("Enter");
+      await expect(tab1.locator('script[type="module"][src^="/assets/other-main"]')).toHaveCount(1);
+      await expect(crumbs(tab1).or(button(tab1, "Sign in")).first()).toBeVisible({ timeout: 30_000 });
+      if (await button(tab1, "Sign in").isVisible()) await signInPages(tab1, false);
+      await expect(row(tab1, "plans/")).toBeVisible({ timeout: 30_000 });
+      await pressForMessage(tab1, await askDelete(), "Deleted plans/.");
+      await expect(bar).toHaveCount(0);
+      expect((await read(planUrl)).status, "the note on the pod").toBe(404);
+    }
+  );
   await stepEnds(tab1);
 
   const { screens, material } = run.counts;

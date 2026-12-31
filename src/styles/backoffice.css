@@ -1369,3 +1369,14 @@ button.warn { background: transparent; color: var(--warn); border-color: var(--w
   background: var(--surface-elevated);
   color: var(--text-primary);
 }
+
+/* "Another version is online" (src/version.ts): in the page's flow, so it covers nothing, and kept in view. */
+.version-bar {
+  position: sticky;
+  top: 0;
+  z-index: 35;
+  flex-direction: row;
+  align-items: center;
+  background: linear-gradient(var(--warn-soft), var(--warn-soft)) var(--surface);
+}
+.version-bar p { flex: 1; }

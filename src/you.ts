@@ -31,7 +31,7 @@ import {
 import { describePodError } from "./lib/pod";
 import { announce } from "./ui/a11y";
 import { esc, toast } from "./ui/patterns";
-import { bindButton, bindForm } from "./bind";
+import { ANY_VERSION, bindButton, bindForm } from "./bind";
 import { routeHref } from "./router";
 import { bindCopy, copyable } from "./steps";
 import type { Loaded, ViewContext } from "./onboarding";
@@ -210,7 +210,7 @@ export function bindYou(app: HTMLElement, data: Loaded, ctx: ViewContext): void 
     if (!name) throw new Error("Write the name people know you by.");
     await updateOwnProfile(webId, profileEdits.setName(name));
     announce("Name saved.");
-  }, rerender);
+  }, rerender, ANY_VERSION);
 
   bindForm(app, "#agent-form", async (form) => {
     const agent = (form.elements.namedItem("agent") as HTMLInputElement).value.trim();

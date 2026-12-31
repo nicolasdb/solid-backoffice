@@ -8,6 +8,7 @@ import { countInside, deleteTree, move, protectedReason, type Progress } from ".
 import { childUrl, nameOf, nameProblem, parentOf } from "./lib/files";
 import { describePodError } from "./lib/pod";
 import { esc } from "./ui/patterns";
+import { sameVersion } from "./version";
 
 export interface Change {
   kind: "rename" | "move" | "delete";
@@ -144,6 +145,7 @@ export function bindActions(root: HTMLElement, url: string, state: { change: Cha
       if (line) line.textContent = change.progress;
     };
     try {
+      await sameVersion();
       if (to) await move(url, to, env.webId, env.podUrl, report);
       else await deleteTree(url, env.podUrl, report);
       state.change = null;

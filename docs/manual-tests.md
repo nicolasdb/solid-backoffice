@@ -1262,6 +1262,10 @@ the steps above, it checks what the results did not write down:
   unfollowing the folder leave the other entry as it was, whether that one is a
   favourite or not; every write of the
   list names the version it changes; Delete leaves the rest of the pod as it was;
+- step 8, added on 2026-12-31: the server's files are replaced under the open tab
+  ([when another version is online](explanation/new-version.md)). A diagram that
+  no longer loads gives the message; Reload warns about text not saved; saving
+  works; Delete is refused and writes nothing; after the reload, Delete works;
 - after each save, follow, favourite, unfollow and delete, the pod itself, read
   apart from the browser;
 - after each step, that no error in the page went uncaught.

@@ -14,6 +14,7 @@ import { checkRawAcl, howToKeepControl, presetOf, saveRawAcl, type AccessRules, 
 import { nameOf } from "./lib/files";
 import { describePodError } from "./lib/pod";
 import { esc } from "./ui/patterns";
+import { sameVersion } from "./version";
 import type { Draft } from "./access-panel";
 
 export interface RawEdit {
@@ -185,6 +186,7 @@ export function bindRules(root: HTMLElement, draft: Draft, raw: RawEdit | null, 
     }
     raw.armed = false;
     try {
+      await sameVersion();
       await saveRawAcl(raw.url, owner, raw.text, raw.etag);
       hooks.saved(`Saved the technical rules of ${nameOf(raw.url)}.`);
     } catch (err) {

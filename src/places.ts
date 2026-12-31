@@ -970,6 +970,16 @@ function draw(focus: boolean): void {
   if (focus) focusView(frame);
 }
 
+/** Text or permissions changed and not saved, even when another screen is open. */
+export function hasUnsaved(): boolean {
+  return isDirty(editing) || rawDirty(raw) || Boolean(draft?.dirty);
+}
+
+/** Files on their way: a reload would leave an upload, a move or a delete half done. */
+export function isWriting(): boolean {
+  return uploading || Boolean(copying) || Boolean(changes.change?.progress);
+}
+
 /** Someone is typing, or has a change to the permissions not saved yet. */
 function inUse(): boolean {
   return (

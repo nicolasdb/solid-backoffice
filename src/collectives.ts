@@ -22,7 +22,7 @@ import {
 import { ensureInbox } from "./lib/newcomer";
 import { announce } from "./ui/a11y";
 import { esc, mountPending, renderError, toast } from "./ui/patterns";
-import { bindButton, bindForm } from "./bind";
+import { ANY_VERSION, bindButton, bindForm } from "./bind";
 import { bindFinishMove, finishMoveStep, runSummary, type RunView } from "./admin";
 import { bindSetup, renderSetupStep } from "./setup-view";
 import { pendingInvite, readFindInput, setInvite, type FindInput } from "./invite";
@@ -278,12 +278,12 @@ function bindFind(app: HTMLElement, data: Loaded, rerender: () => void): void {
     input.readOnly = false;
     submit.disabled = false;
     results.querySelectorAll<HTMLButtonElement>("[data-pick]").forEach((button) =>
-      bindButton(button, () => alone(() => open(button.dataset.pick!)), rerender)
+      bindButton(button, () => alone(() => open(button.dataset.pick!)), rerender, ANY_VERSION)
     );
     results.querySelector<HTMLElement>("h3")!.focus();
   }), () => {
     if (!listed) rerender();
-  });
+  }, ANY_VERSION);
 }
 
 /** The directory's matches, or an Error saying what to do when there is none. */
