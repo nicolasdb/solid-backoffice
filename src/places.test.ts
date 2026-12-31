@@ -1410,3 +1410,304 @@ describe("4b — who can open it, said when the link is copied", () => {
     await until(() => document.querySelector(".toast-copy")?.textContent === message());
   });
 });
+
+describe("still open inside, after a save that takes access away", () => {
+  const PUBLIC = `<#p> a acl:Authorization; acl:agentClass <http://xmlns.com/foaf/0.1/Agent>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`;
+  const note = () => app.querySelector<HTMLElement>(".still-open");
+  const box = () => app.querySelector<HTMLElement>("#still-open");
+  const listed = () => [...app.querySelectorAll<HTMLElement>("[data-still]")].map((b) => b.textContent);
+  beforeEach(() => {
+    pod[POD + "projects/.acl"] = { body: acl("./", true, PUBLIC), etag: '"pubacl"' };
+    pod[POD + "projects/drafts/.acl"] = { body: acl("./", true), etag: '"closed"' };
+  });
+  async function onlyMe(folder = "projects/"): Promise<void> {
+    await panelFor(folder);
+    choose('input[value="me"]');
+    writes.length = 0;
+    await save();
+  }
+
+  it("says what is still open, under Save; an item opens its own panel; it stays until dismissed", async () => {
+    await onlyMe();
+    await until(note);
+    expect(note()!.textContent).toMatch(/Still open inside projects\/.*These have rules of their own, so your change did not reach them\. Press a name to change who can access it\.\s+Anyone with the link can read\s*public\.md/s);
+    expect(listed()).toEqual(["public.md"]);
+    await until(() => app.querySelector("#access-save"));
+    expect(app.querySelector("#access-save")!.compareDocumentPosition(note()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(writes).toHaveLength(1); // the save, and nothing else
+
+    app.querySelector<HTMLButtonElement>("[data-still]")!.click();
+    expect(app.querySelector("#drawer-title")!.textContent).toBe("Who can access public.md");
+    expect(note()).not.toBeNull();
+    app.querySelector<HTMLButtonElement>("#drawer-close")!.click();
+    expect(note()).not.toBeNull();
+    await open("projects/drafts/");
+    expect(note()).not.toBeNull();
+    app.querySelector<HTMLButtonElement>("#still-close")!.click();
+    expect(note()).toBeNull();
+    expect(document.activeElement!.hasAttribute("data-view-title")).toBe(true);
+  });
+
+  it("closing the item it named looks again, and the message goes", async () => {
+    await onlyMe();
+    await until(note);
+    app.querySelector<HTMLButtonElement>("[data-still]")!.click();
+    await until(() => app.querySelector("#access fieldset"));
+    choose('input[value="me"]');
+    await save();
+    await until(() => !note() && !box()!.textContent!.trim());
+    expect(document.querySelector(".toast")!.textContent).toContain("public.md");
+  });
+
+  /** What waits for an answer goes on, until the message is there or gone. */
+  const finish = async () => {
+    release();
+    for (let i = 0; i < 40; i++) await settle();
+  };
+  const looking = () => box()?.textContent!.includes("Looking for what is still open inside projects/");
+  const byName = (name: string, address: string) =>
+    acl(name, false, `<#p> a acl:Authorization; acl:agentClass <http://xmlns.com/foaf/0.1/Agent>; acl:accessTo <${address}>; acl:mode acl:Read.`);
+
+  it("says it looks at once after the save, even while the folder's own rules do not answer", async () => {
+    await panelFor("projects/");
+    choose('input[value="me"]');
+    writes.length = 0;
+    held = (url) => url === POD + "projects/.acl" && writes.length > 0; // saved, then silent
+    app.querySelector<HTMLFormElement>("#access")!.requestSubmit();
+    await until(() => document.querySelector(".toast")?.textContent!.includes("Saved."));
+    expect(looking()).toBe(true);
+    await finish();
+    expect(listed()).toEqual(["public.md"]);
+  });
+
+  it("leaving while it looks: it goes on, and says what it found on the way back, until dismissed", async () => {
+    // Two levels: the second is not read yet when the screen is left.
+    pod[POD + "projects/drafts/"] = { body: listing(["deep.md"]), etag: '"d2"' };
+    pod[POD + "projects/drafts/deep.md"] = { body: "deep", type: "text/markdown", etag: '"deep"' };
+    pod[POD + "projects/drafts/deep.md.acl"] = { body: byName("deep.md", "deep.md"), etag: '"dp"' };
+    await panelFor("projects/");
+    held = (url) => url.startsWith(POD + "projects/public.md");
+    choose('input[value="me"]');
+    await save();
+    expect(looking()).toBe(true);
+    app.replaceChildren(); // another tab
+    await finish();
+    for (let visit = 0; visit < 2; visit++) {
+      await mount("");
+      await reading;
+      expect(listed()).toEqual(["drafts/deep.md", "public.md"]);
+      expect(note()!.textContent).not.toContain("Not everything could be checked");
+      app.replaceChildren();
+    }
+    forgetPlaces(); // signed out
+    await mount("projects/");
+    await reading;
+    expect(box()!.textContent!.trim()).toBe("");
+  });
+
+  it("giving access elsewhere leaves it alone, running or shown", async () => {
+    await panelFor("projects/");
+    held = (url) => url.startsWith(POD + "projects/public.md");
+    choose('input[value="me"]');
+    await save();
+    const widen = async (value: string) => {
+      app.querySelector<HTMLButtonElement>("#drawer-close")!.click();
+      await open("");
+      menuFor(POD + "README");
+      await until(() => app.querySelector("#change-access:not([disabled])"));
+      app.querySelector<HTMLButtonElement>("#change-access")!.click();
+      await until(() => app.querySelector("#access fieldset"));
+      choose(`input[value="${value}"]`);
+      writes.length = 0;
+      await save();
+    };
+    pod[POD + "README"] = { body: "hello", type: "text/plain", etag: '"r"' };
+    pod[POD + "other/"] = { body: listing([]), etag: '"o"' };
+    await widen("link");
+    expect(looking()).toBe(true);
+    await finish();
+    expect(listed()).toEqual(["public.md"]);
+    const { lookInside } = await import("./still-open-view");
+    const { loadDraft, savedRules } = await import("./access-panel");
+    const draft = await loadDraft(POD + "other/", WEBID, POD);
+    const context = { webId: WEBID, podUrl: POD, names: new Map<string, string>() };
+    void lookInside({ url: draft.url, before: draft.access, saved: savedRules(draft) }, "pods", context); // unchanged
+    draft.visibility = "link";
+    void lookInside({ url: draft.url, before: draft.access, saved: savedRules(draft) }, "pods", context);
+    expect(listed()).toEqual(["public.md"]);
+  });
+
+  it("a renamed item keeps its place in the message, a moved one too, wherever it went", async () => {
+    await onlyMe();
+    await until(note);
+    const { movedStillOpen } = await import("./still-open-view");
+    const go = async (from: string, to: string) => {
+      const name = to.split("/").pop()!;
+      pod[to] = pod[from];
+      pod[to + ".acl"] = { body: byName(name, to), etag: '"moved"' };
+      delete pod[from];
+      delete pod[from + ".acl"];
+      pod[POD + "projects/"] = { body: listing(to.startsWith(POD + "projects/") ? [name] : []), etag: `"${to}"` };
+      await movedStillOpen(from, to);
+    };
+    await go(POD + "projects/public.md", POD + "projects/renamed.md");
+    expect(listed()).toEqual(["renamed.md"]);
+    await go(POD + "projects/renamed.md", POD + "elsewhere/out.md");
+    expect(listed()).toEqual(["out.md"]);
+    await go(POD + "elsewhere/out.md", POD + "further/out.md");
+    expect([...app.querySelectorAll<HTMLElement>("[data-still]")].map((b) => b.dataset.still)).toEqual([POD + "further/out.md"]);
+    delete pod[POD + "further/out.md"];
+    delete pod[POD + "further/out.md.acl"];
+    await movedStillOpen(POD + "further/out.md", null);
+    expect(note()).toBeNull();
+  });
+
+  /** public.md, named in the message, moved out to elsewhere/. */
+  async function movedOut(): Promise<string> {
+    await onlyMe();
+    await until(note);
+    const { movedStillOpen } = await import("./still-open-view");
+    const to = POD + "elsewhere/public.md";
+    pod[POD + "elsewhere/"] = { body: listing(["public.md"]), etag: '"e"' };
+    pod[to] = pod[POD + "projects/public.md"];
+    pod[to + ".acl"] = { body: byName("public.md", to), etag: '"out"' };
+    delete pod[POD + "projects/public.md"];
+    delete pod[POD + "projects/public.md.acl"];
+    pod[POD + "projects/"] = { body: listing(["drafts/"]), etag: '"p2"' };
+    await movedStillOpen(POD + "projects/public.md", to);
+    expect(listed()).toEqual(["public.md"]);
+    return to;
+  }
+
+  it("closing an item that was moved out looks again, and the message goes", async () => {
+    await movedOut();
+    app.querySelector<HTMLButtonElement>("[data-still]")!.click();
+    await until(() => app.querySelector("#access fieldset"));
+    expect(app.querySelector("#drawer-title")!.textContent).toBe("Who can access public.md");
+    choose('input[value="me"]');
+    writes.length = 0;
+    await save();
+    await until(() => !box()!.textContent!.trim());
+  });
+
+  it("deleting the closed folder keeps what was moved out of it, until that goes too", async () => {
+    const out = await movedOut();
+    const { movedStillOpen } = await import("./still-open-view");
+    for (const url of Object.keys(pod)) if (url.startsWith(POD + "projects/")) delete pod[url];
+    await movedStillOpen(POD + "projects/", null);
+    expect(listed()).toEqual(["public.md"]);
+    expect(note()!.textContent).not.toContain("Not everything could be checked");
+    await movedStillOpen(out, null);
+    expect(note()).toBeNull();
+  });
+
+  for (const how of ["panel", "technical rules"]) it(`signing out while a save is on its way: no error, no look (${how})`, async () => {
+    const errors: unknown[] = [];
+    const caught = (err: unknown) => void errors.push(err);
+    process.on("unhandledRejection", caught);
+    await panelFor("projects/");
+    if (how === "panel") {
+      choose('input[value="me"]');
+      held = (url) => url === POD + "projects/.acl";
+      app.querySelector<HTMLFormElement>("#access")!.requestSubmit();
+    } else {
+      app.querySelector<HTMLButtonElement>("#raw-edit")!.click();
+      const area = app.querySelector<HTMLTextAreaElement>("#raw-acl")!;
+      area.value = acl("./", true);
+      area.dispatchEvent(new Event("input"));
+      await vi.waitFor(() => expect(app.querySelector("#raw-save:not([disabled])")).not.toBeNull());
+      app.querySelector<HTMLButtonElement>("#raw-save")!.click();
+      held = (url) => url === POD + "projects/.acl";
+      app.querySelector<HTMLButtonElement>("#raw-save")!.click();
+    }
+    await until(() => waiting.length);
+    held = null; // the save alone is held
+    forgetPlaces(); // signed out
+    await mount(""); // the next account, before the answer
+    await reading;
+    requests.length = 0;
+    await finish();
+    process.off("unhandledRejection", caught);
+    expect(document.querySelector(".toast")!.textContent).toContain("Saved");
+    expect(errors).toEqual([]);
+    expect(requests.filter((r) => r.includes("public.md"))).toEqual([]);
+    expect(box()!.textContent!.trim()).toBe("");
+  });
+
+  it("says that what a named folder holds may be open too", async () => {
+    pod[POD + "projects/drafts/.acl"] = { body: acl("./", true, PUBLIC), etag: '"open"' };
+    await onlyMe();
+    await until(note);
+    expect(note()!.textContent).toContain("What is inside a folder named here may be open too.");
+  });
+
+  it("nothing found, or access given: silent", async () => {
+    delete pod[POD + "projects/public.md.acl"];
+    await onlyMe();
+    await until(() => requests.some((r) => r.endsWith("public.md.acl")));
+    await until(() => !box()!.textContent!.trim());
+    pod[POD + "projects/public.md.acl"] = { body: acl("public.md", false, PUBLIC.replace(/<\.\/>/g, "<public.md>").replace(/acl:default[^;]*;/, "")), etag: '"back"' };
+    choose('input[value="link"]');
+    writes.length = 0;
+    await save();
+    await settle();
+    await settle();
+    expect(box()!.textContent!.trim()).toBe("");
+  });
+
+  it("says when it could not check everything, and names rules it does not understand", async () => {
+    pod[POD + "projects/public.md.acl"] = { body: acl("public.md", false, `<#g> a acl:Authorization; acl:agentGroup <https://x.example/g#us>; acl:accessTo <public.md>; acl:mode acl:Read.`), etag: '"g"' };
+    await onlyMe();
+    await until(note);
+    expect(note()!.textContent).toMatch(/Could not check everything inside projects\/.*does not understand their rules\s*public\.md.*Not everything could be checked\. Something may still be open\./s);
+  });
+
+  it("Inherit from parent, and the technical rules, look too", async () => {
+    await panelFor("projects/");
+    choose('input[value="inherit"]');
+    writes.length = 0;
+    await save();
+    await until(note);
+    expect(listed()).toEqual(["public.md"]);
+
+    forgetPlaces();
+    pod[POD + "projects/.acl"] = { body: acl("./", true, PUBLIC), etag: '"pub2"' };
+    await panelFor("projects/");
+    app.querySelector<HTMLButtonElement>("#raw-edit")!.click();
+    const area = app.querySelector<HTMLTextAreaElement>("#raw-acl")!;
+    area.value = acl("./", true);
+    area.dispatchEvent(new Event("input"));
+    await vi.waitFor(() => expect(app.querySelector("#raw-save:not([disabled])")).not.toBeNull());
+    app.querySelector<HTMLButtonElement>("#raw-save")!.click();
+    app.querySelector<HTMLButtonElement>("#raw-save")!.click();
+    await until(note);
+    expect(listed()).toEqual(["public.md"]);
+  });
+
+  it("renaming from the menu looks again", async () => {
+    await onlyMe();
+    await until(note);
+    app.querySelector<HTMLButtonElement>("#drawer-close")!.click();
+    menuFor(POD + "projects/public.md");
+    app.querySelector<HTMLButtonElement>('[data-change="rename"]')!.click();
+    app.querySelector<HTMLInputElement>("#rename-name")!.value = "new.md";
+    const { listFolder } = await import("./lib/files");
+    pod[POD + "projects/"] = { body: listing(["drafts/", "new.md"]), etag: '"after"' };
+    expect((await listFolder(POD + "projects/")).length).toBe(2);
+    app.querySelector<HTMLFormElement>("#change-form")!.requestSubmit();
+    await vi.waitFor(() => expect(listed()).toEqual(["new.md"]));
+  });
+
+  it("an item deleted from its menu is no longer named", async () => {
+    await onlyMe();
+    await until(note);
+    app.querySelector<HTMLButtonElement>("#drawer-close")!.click();
+    menuFor(POD + "projects/public.md");
+    [...app.querySelectorAll<HTMLButtonElement>("#item-menu button")].find((b) => b.textContent!.trim().startsWith("Delete"))!.click();
+    await until(() => app.querySelector("#delete-confirm:not([disabled])"));
+    pod[POD + "projects/"] = { body: listing(["drafts/"]), etag: '"less"' };
+    app.querySelector<HTMLButtonElement>("#delete-confirm")!.click();
+    await until(() => document.querySelector(".toast")?.textContent?.includes("Deleted"));
+    await until(() => !box()!.textContent!.trim());
+  });
+});

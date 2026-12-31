@@ -48,7 +48,7 @@ export function rawDirty(raw: RawEdit | null): boolean {
   return Boolean(raw && raw.text !== raw.base);
 }
 
-function modesLabel(modes: Mode[]): string {
+export function modesLabel(modes: Mode[]): string {
   const preset = presetOf(modes);
   if (preset === "read") return "can read";
   if (preset === "edit") return "can edit";

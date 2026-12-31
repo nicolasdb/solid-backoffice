@@ -182,6 +182,8 @@ export interface StopPlan {
   now: Rules;
   /** Its own rules as written, for Undo; null without any. */
   turtle: string | null;
+  /** Some of them are not understood by this app. */
+  unknown: boolean;
   /** What of them reaches inside the folder. */
   inside: Rules;
   /** Why following the folder above is not offered: it would let in someone new, or leave you out. */
@@ -205,7 +207,7 @@ export async function stopPlan(folderUrl: string, owner: string, podUrl: string,
   const followed = await followedBy(folderUrl, owner, podUrl);
   if (own.inherited) {
     const now = followed?.access ?? NOTHING;
-    return { folderUrl, own: false, basedOn: null, through: followed?.from ?? null, now, turtle: null, inside: now, notFollowed: null, podUrl, options: [{ choice: "keep", rules: now }] };
+    return { folderUrl, own: false, basedOn: null, through: followed?.from ?? null, now, turtle: null, unknown: false, inside: now, notFollowed: null, podUrl, options: [{ choice: "keep", rules: now }] };
   }
   const keep = withoutAgent(own, agent);
   const options: StopPlan["options"] = [{ choice: "keep", rules: keep }];
@@ -218,7 +220,7 @@ export async function stopPlan(folderUrl: string, owner: string, podUrl: string,
   const yours = keep.agents.filter((a) => delegates.includes(a.webId));
   const others = keep.agents.length > yours.length || keep.public.length > 0 || keep.authenticated.length > 0;
   if (others) options.push({ choice: "only", rules: { agents: yours, public: [], authenticated: [] } });
-  return { folderUrl, own: true, basedOn: own.etag, through: null, now: { agents: own.agents, public: own.public, authenticated: own.authenticated }, turtle: own.turtle, inside: own.inherits, notFollowed: followed && why ? { from: followed.from, why } : null, podUrl, options };
+  return { folderUrl, own: true, basedOn: own.etag, through: null, now: { agents: own.agents, public: own.public, authenticated: own.authenticated }, turtle: own.turtle, unknown: own.unknown.length > 0, inside: own.inherits, notFollowed: followed && why ? { from: followed.from, why } : null, podUrl, options };
 }
 
 /** Whether `next` lets anyone do what `before` does not, a person counted among anyone and anyone signed in. */

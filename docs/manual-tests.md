@@ -487,6 +487,15 @@ the provider, a real browser, a phone, both themes.
 7. The pod root (`···` beside the path) offers no Inherit. "Technical
    rules" at the bottom of the drawer opens the raw `.acl`, read only.
 
+8. In a folder that is **Anyone with the link**, give one file inside the same
+   access as rules of its own, and add a folder with another such file. Set
+   the outer folder to **Only me**, Save: "Saved" shows at once, then a message
+   under Save, "Still open inside <folder>", names both files with "Anyone
+   with the link can read". In a private window both still open, and the rest does not. Press
+   one: its own access opens, and the message is still there. Set it to **Only
+   me**, Save: the message names the other one only. Dismiss it with ✕. The
+   same on a phone, and on the pod itself.
+
 ### C3 · Write files
 
 1. In a folder: **New folder**, a name with a slash is refused in place;

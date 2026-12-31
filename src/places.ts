@@ -48,7 +48,7 @@ import {
   type Summary,
 } from "./lib/following";
 import { bindEditor, canEdit, isDirty, renderEditor, renderEditorActions, startEditing, type Editing } from "./editor";
-import { forgetAclLocations, type AccessRules } from "./lib/acl";
+import { checkRawAcl, forgetAclLocations, unknownChanged, type AccessRules } from "./lib/acl";
 import { describePodError, isAuthError } from "./lib/pod";
 import { routeHref, type Route } from "./router";
 import { renderMarkdown, sanitizeHtml, splitFrontMatter } from "./ui/markdown";
@@ -57,7 +57,7 @@ import { convertedFrom, copyNames, isWord, saveWordCopy, wordToHtml } from "./li
 import { diagramExpanded, drawDiagrams, forgetDiagrams } from "./ui/mermaid";
 import { busy } from "./ui/typing";
 import { esc, renderError, renderPending, renderProgress, setProgress, setProgressQueue, toast } from "./ui/patterns";
-import { accessChips, bindAccess, labelOf, loadDraft, renderAccess, rulesOf, type Draft, type Group } from "./access-panel";
+import { accessChips, bindAccess, labelOf, loadDraft, renderAccess, rulesOf, savedRules, type Draft, type Group } from "./access-panel";
 import { podLabel, podSource, webIdName } from "./ui/address";
 import { bindRules, rawDirty, renderRules, startRaw, type RawEdit } from "./raw-rules";
 
@@ -67,6 +67,7 @@ import { bindCopy, copyable, copyText } from "./steps";
 import { openFromInput, setOpen, switching } from "./invite";
 import { messageToSend, whoCanOpen, whyNot, within, type Answer } from "./who-opens";
 import { readName, readProfile } from "./lib/collective";
+import { arriving, bindStillOpen, endStillOpen, lookAfterSave, movedStillOpen, stillOpenBox } from "./still-open-view";
 
 export interface PlacesContext {
   webId: string;
@@ -197,6 +198,7 @@ export function forgetPlaces(): void {
   wordChoice = null;
   copying = null;
   uploading = false;
+  endStillOpen();
   forgetAclLocations();
   forgetDiagrams();
   forgetPictures();
@@ -703,6 +705,7 @@ function renderDrawer(): string {
     <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" id="drawer">
       <div class="drawer-head"><h2 id="drawer-title" tabindex="-1">Who can access ${esc(name)}</h2><button class="ghost small" type="button" id="drawer-close" aria-label="Close">✕</button></div>
       ${renderAccess(d, accessEnv(), d || draftError?.url !== url ? null : draftError.message)}
+      ${stillOpenBox("pods")}
       ${d ? renderRules(d, raw, rulesEnv(), technicalOpen === url) : ""}
     </aside>`;
 }
@@ -945,7 +948,12 @@ function accessEnv() {
   return { webId: ctx!.webId, podUrl: ctx!.podUrl, names: ctx!.names, delegates: delegatesOf, groups };
 }
 
+/** In the drawer when it is open, under what was saved; else above the page. */
 function renderPlaces(): string {
+  return (drawer ? "" : stillOpenBox("pods")) + renderPage();
+}
+
+function renderPage(): string {
   if (route.name === "following") {
     return `<div class="places-grid is-file">${renderSide()}${renderOverview(following ? sortFollowing(following, sortBy) : null, followingError, sortBy, followForm, when, ctx!.podUrl)}</div>`;
   }
@@ -1169,6 +1177,7 @@ function bind(): void {
   const askedBox = frame.querySelector<HTMLElement>("#asked");
   if (askedBox) bindAsked(askedBox);
   bindCopy(frame);
+  bindStillOpen((target) => openDrawer(target));
   frame.querySelectorAll<HTMLButtonElement>("[data-menu]").forEach((button) =>
     button.addEventListener("click", () => openMenu(button.dataset.menu!, button))
   );
@@ -1212,24 +1221,32 @@ function bind(): void {
   const aside = frame.querySelector<HTMLElement>("#drawer");
   if (drawer && aside && draft?.url === drawer) {
     const open = draft;
+    const edit = raw;
+    const { webId } = ctx!;
+    const lookInside = lookAfterSave();
     bindAccess(aside, open, accessEnv(), {
       changed: () => drawKeepingFocus(),
-      saved: (message) => {
+      saved: (message, written) => {
         draft = null;
         rows.clear();
         if (message) toast(message);
         void showPlaces(route, false);
+        if (written) void lookInside({ url: open.url, before: open.access, saved: savedRules(open) }, "pods", ctx!);
       },
       open: (target) => openDrawer(target),
     });
     bindRules(aside, open, raw, ctx!.webId, {
       changed: () => drawKeepingFocus(),
       saved: (message) => {
+        const { base, text, aclUrl } = edit!;
+        const before = { ...open.access, unclear: unknownChanged(base, text, aclUrl, open.url) };
+        const saved = checkRawAcl(text, open.url, aclUrl, webId).rules!;
         raw = null;
         draft = null;
         rows.clear();
         toast(message);
         void showPlaces(route, false);
+        void lookInside({ url: open.url, before, saved }, "pods", ctx!);
       },
       toggled: (isOpen) => {
         technicalOpen = isOpen ? open.url : null;
@@ -1253,6 +1270,7 @@ function bind(): void {
       changed: () => drawKeepingFocus(),
       done: (from, to, message) => {
         forgetUnder(from);
+        void movedStillOpen(from, to);
         toast(message);
         menu = null;
         draft = null;
@@ -1652,6 +1670,10 @@ export async function showPlaces(next: Route, focus = true): Promise<void> {
     followForm = null;
     raw = null;
     technicalOpen = null;
+  }
+  if (arriving.url && route.name === "places") {
+    drawer = arriving.url;
+    arriving.url = null;
   }
   if (addFollow && route.name === "following") followForm = { error: null, pending: false };
   addFollow = false;

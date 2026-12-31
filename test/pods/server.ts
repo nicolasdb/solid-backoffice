@@ -3,7 +3,8 @@
  *
  * Same major version as the provider (pocpod0 runs `solidproject/community-server:7`),
  * with the stock memory config. Never point these tests at the real provider:
- * they create accounts and write ACLs.
+ * they create accounts and write ACLs. `config`: another
+ * setup (test/pods/subdomains.json gives each pod a host of its own).
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { resolve } from "node:path";
@@ -13,12 +14,12 @@ export interface Server {
   stop(): Promise<void>;
 }
 
-export async function startServer(port = Number(process.env.PODS_PORT ?? 3456)): Promise<Server> {
+export async function startServer(port = Number(process.env.PODS_PORT ?? 3456), config = "@css:config/default.json"): Promise<Server> {
   const base = `http://localhost:${port}/`;
   const bin = resolve(process.cwd(), "node_modules/.bin/community-solid-server");
   const child: ChildProcess = spawn(
     bin,
-    ["-p", String(port), "-b", base, "-c", "@css:config/default.json", "-l", "warn"],
+    ["-p", String(port), "-b", base, "-c", config, "-l", "warn"],
     // Not the test runner's environment: with NODE_ENV=test, CSS's OIDC
     // discovery answers 500 ("jest is not defined").
     { stdio: ["ignore", "ignore", "pipe"], env: { PATH: process.env.PATH, HOME: process.env.HOME } }

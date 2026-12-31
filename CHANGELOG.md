@@ -6,6 +6,12 @@ an instance pins it in `instance-template/.env`.
 
 ## 0.8.0 — not released yet
 
+- **Closing a folder now says what inside is still open.** Taking "Anyone with
+  the link", a person or an agent off a folder, or off your pod itself, does not
+  reach the items inside that have rules of their own. After such a save, and
+  after "Stop sharing", a message names the items that still let those readers in
+  and who they are; each name opens its access. It changes no rule. When not
+  everything inside could be checked, it says so.
 - **Files inside a folder could be opened to everyone by a change to the folder's
   rules.** A rule can cover a folder without what is inside it: a pod's own
   public address is like that, and so are rules some other apps write. Every
