@@ -585,7 +585,7 @@ the provider, a real browser, a phone, both themes.
 2. Tap Save once: nothing is written; the button reads "Save anyway: I
    checked these rules". Wait ten seconds: it goes back to Save. Tap twice:
    saved; the drawer shows that person as Custom.
-3. Remove `acl:Control` from your own line, put your WebID in quotes in place
+3. Remove `acl:Control` or `acl:Read` from your own line, put your WebID in quotes in place
    of `<` and `>`, or break the Turtle: Save stays disabled and the check says
    why.
 4. Edit in two windows and save in both: the second is refused ("changed

@@ -6,6 +6,34 @@ an instance pins it in `instance-template/.env`.
 
 ## 0.8.0 — not released yet
 
+- **Files inside a folder could be opened to everyone by a change to the folder's
+  rules.** A rule can cover a folder without what is inside it: a pod's own
+  public address is like that, and so are rules some other apps write. Every
+  save wrote such rules again as covering everything inside. So stopping a
+  share, its Undo, sharing, moving the folder, or naming one more person in
+  "Who can access it" could let anyone read closed files. Rules now keep what
+  they covered. If you changed who can access your pod itself, or a folder like
+  this, with an earlier version, check it in "Who can access it".
+- **Undo after "Stop sharing"** refuses, and says why, when the folder's rules
+  changed since. It put back everything as it was, and so let back in someone
+  you had removed in the meantime.
+- **Stop sharing** no longer offers "Follow the folder above again" when that
+  would let in someone new or leave you out, and says why. "Inherit from
+  parent" is not offered either when it would leave you out.
+- **Sharing, accepting a member and an agent's folders** give exactly what they
+  say on what is inside the folder. An agent that could add to the folder itself
+  could, once shared with, add to everything in it; and someone who could read
+  only the folder itself still could not open its files.
+- **Who can access it** and the "Stop sharing" question name who reaches a folder
+  but not what is inside it. The question said anyone could read a folder whose
+  files are closed.
+- **Stop sharing** said it had worked, and changed nothing, when the server sent
+  the folder's rules without a version tag (ETag). It now refuses and says why:
+  without the tag, saving could erase someone else's change. "Inherit from
+  parent" and the technical rules already refused in that case, but gave another
+  reason. An Undo that fails now says so.
+- **Technical rules**: your own rule now needs Read as well as Control. Without
+  Read, the rules were saved, but the app could not open them again.
 - **Technical rules**: Save is refused when your own WebID, the item's address,
   or another part of your rule is written in quotes. The check said "You keep
   Control", but the server then refused you. The check now says how to write

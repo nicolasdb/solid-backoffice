@@ -55,7 +55,7 @@ vi.mock("./acl", async (importOriginal) => ({
   },
   getAccess: async (url: string) => {
     const own = acls.get(url);
-    return own ? { ...own, inherited: false, etag: "e", unknown: [] } : { agents: [], public: [], authenticated: [], inherited: true, etag: null, unknown: [] };
+    return own ? { ...own, inherits: own, inherited: false, etag: "e", unknown: [] } : { agents: [], public: [], authenticated: [], inherited: true, etag: null, unknown: [] };
   },
   setAccess: async (url: string, _owner: string, next: Rules, basedOn: string | null) => {
     if (!present.has(url)) throw new Error(`rules on missing ${url}`);

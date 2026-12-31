@@ -159,7 +159,7 @@ screenshots, or `failure.md`, to `test/browser/output/`. Never use Playwright's
   (C5) keeps what you follow in `settings/following.ttl`, so the list
   (`src/following-view.ts`) reads nothing from other pods.
   `src/raw-rules.ts` (C6) edits an item's own `.acl` by hand, desktop only:
-  two taps, refused unless it parses and you keep Control.
+  two taps, refused unless it parses and you keep Read and Control.
 - `src/lib/agents.ts` — **provider-specific** (slice D): the account
   session (the provider's cookie; a password session exists for
   `test/pods/` only, the app never asks for one), agents at

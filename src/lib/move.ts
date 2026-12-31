@@ -20,7 +20,7 @@
  * nothing is lost either way.
  */
 import { authFetch } from "./auth";
-import { aclLocation, forgetAclLocations, getAccess, serializeAcl, type AccessRules } from "./acl";
+import { aclLocation, forgetAclLocations, getAccess, serializeAcl, type RulesToWrite } from "./acl";
 import { listFolder, nameOf, parentOf } from "./files";
 
 export interface MoveError extends Error {
@@ -38,7 +38,7 @@ export interface Entry {
   url: string;
   isFolder: boolean;
   /** Its own rules; null when it follows its folder. */
-  rules: Pick<AccessRules, "agents" | "public" | "authenticated"> | null;
+  rules: RulesToWrite | null;
 }
 
 /** Paths from the pod root that the app itself depends on. */
@@ -65,7 +65,7 @@ export async function walk(url: string, owner: string): Promise<Entry[]> {
   const entry: Entry = {
     url,
     isFolder: url.endsWith("/"),
-    rules: access.inherited ? null : { agents: access.agents, public: access.public, authenticated: access.authenticated },
+    rules: access.inherited ? null : { agents: access.agents, public: access.public, authenticated: access.authenticated, inherits: access.inherits },
   };
   if (!entry.isFolder) return [entry];
   const children = await listFolder(url);
